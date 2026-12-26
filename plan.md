@@ -32,9 +32,11 @@
 
 ### Verified Facts
 - Ponytail plugin is installed globally at `C:\Users\supar\.gemini\config\plugins\ponytail\` (7 skills).
-- Unreal Engine 5 and Visual Studio 2022 are **NOT** installed on this PC yet (no `Epic Games` folder or `UnrealEditor.exe` found in standard paths).
+- **Unreal Engine 5.4.4** is installed at `C:\Users\supar\Epic Games\UE_5.4` (**36.0 GB**, 3/8 modules).
+- **Visual Studio Community 2022 (`17.14.47`)** is installed with `NativeGame` + **MSVC `14.38.33130`** pinned in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
+- **First C++ build PASSED:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** (zero errors, zero warnings).
 - Python **is** installed; `python tests/validate_catalog.py` currently passes:
-  `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
+  `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope + braking math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
 
 ### Files Currently in Repo (v0.1 Skeleton)
 - **Project & config:** `MyClassic.uproject`, `Config/DefaultEngine.ini`, `Config/DefaultInput.ini`, `Config/DefaultGame.ini`, `.gitignore`, `LICENSE`, `AGENTS.md`, `README.md`
@@ -51,9 +53,8 @@
 - **Docs:** `decision.md`, `plan.md`
 
 ### NOT Yet Verified / Not Yet Built
-- UE5 C++ compilation (`MyClassic.sln` / Live Coding / Win64 Development Editor build)
 - `scripts/import_catalog_ue.py` executed against live UE5 `unreal` Python bindings
-- Runtime feel of `BikePawn` ground-trace (`GroundClearanceCm`, `ECC_Visibility` hits)
+- Runtime feel of `BikePawn` ground-trace and braking (`GroundClearanceCm`, `TireGripMu`, `FrontBrakeBias`, `ECC_Visibility` hits)
 - Any 3D meshes (`.fbx`/`.glb`), PBR materials/textures, HDRIs, audio loops, `.umap` levels, or Blueprints
 - Interactive Garage UMG mod-builder menu
 - Real open-world map (World Partition), Indian environments, weather, traffic, or Chaos/suspension physics
@@ -91,8 +92,9 @@
 - [x] Create `decision.md` and `plan.md`
 - [x] Finalize all decisions below (user approved **"start"**)
 - [x] Initialize Git (`main` baseline + feature branch workflow)
-- [ ] Install **Epic Games Launcher → UE5.4** (slim options, ~40–55 GB) + **VS2022 Community (Game dev with C++)**
-- [ ] First compile of `MyClassic.uproject` + run `scripts/import_catalog_ue.py` inside UE5
+- [x] Install **Epic Games Launcher → UE5.4.4** (**36.0 GB**) + **VS2022 Community (Game dev with C++ + MSVC 14.38)**
+- [x] First compile of `MyClassic.uproject` (`UnrealEditor-MyClassic.dll` built **14/14**, 0 errors/warnings)
+- [ ] Run `scripts/import_catalog_ue.py` inside UE5 to generate `DA_classic_350` + 27 part DataAssets
 
 ### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder
 - [ ] Source & verify license for base Classic 350 3D model + key aftermarket parts (record in `CREDITS.md`)

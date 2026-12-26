@@ -108,3 +108,9 @@ Every technical and design decision is recorded here with the **reason** it was 
 ## D-017: Phase order — Garage first, Western Ghats first region, install UE5 first
 - **Context:** User confirmed Garage & Mod Builder first, Western Ghats as first open-world region, keyboard + 3rd-person camera for v1, and installing UE5 + VS2022 before heavy editor-dependent phases.
 - **Decision:** Lock Phase 1 = Garage & Mod Builder, Phase 2 = Western Ghats World Partition region, Phase 0 = UE5.4 + VS2022 install & first compile.
+
+## D-018: Pin MSVC 14.38.33130 via user-level `BuildConfiguration.xml`
+- **Context:** VS2022 Community `17.14.47` ships MSVC `14.44.35230`, which fails inside UE 5.4.4's `ConcurrentLinearAllocator.h` (`C4668`/`C4067` on `__has_feature`).
+- **Decision:** Installed `Microsoft.VisualStudio.Component.VC.14.38.17.8.x86.x64` side-by-side and pinned `<CompilerVersion>14.38.33130</CompilerVersion>` in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
+- **Why:** Keeps `MyClassic.Build.cs`, `Target.cs`, and UE engine headers 100% untouched and clean for contributors.
+- **Verified:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** with zero errors/warnings.
