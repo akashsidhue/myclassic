@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "Games",
+  "Description": "myclassic: open-source open-world 3D Indian motorcycle riding and real-world modification game (starting with Classic 350).",
+  "Modules": [
+    {
+      "Name": "MyClassic",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

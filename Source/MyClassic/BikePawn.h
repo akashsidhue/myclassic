@@ -1,0 +1,96 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "BikeModTypes.h"
+#include "BikePawn.generated.h"
+
+class UStaticMeshComponent;
+class USpringArmComponent;
+class UCameraComponent;
+class UAudioComponent;
+class UMaterialInterface;
+class USoundBase;
+
+UCLASS()
+class MYCLASSIC_API ABikePawn : public APawn
+{
+    GENERATED_BODY()
+
+public:
+    ABikePawn();
+
+    virtual void Tick(float DeltaTime) override;
+    virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
+    void ApplyBikeSpec(UBikeSpecData* Spec);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
+    bool EquipPart(UBikePartData* Part);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
+    void RemovePart(EBikePartSlot Slot);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Mods")
+    FBikeStats GetTotalStats() const { return CurrentStats; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Mods")
+    FName GetEquippedPartId(EBikePartSlot Slot) const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetSpeedKmh() const { return FMath::Abs(CurrentSpeedCmPerSec) * 0.036f; }
+
+protected:
+    virtual void BeginPlay() override;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMeshComponent> BaseBikeMesh;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+    TObjectPtr<USpringArmComponent> SpringArm;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+    TObjectPtr<UCameraComponent> Camera;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
+    TObjectPtr<UAudioComponent> ExhaustAudio;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UBikeSpecData> InitialBikeSpec;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<USoundBase> DefaultExhaustSound;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Ride")
+    float GroundClearanceCm = 0.0f;
+
+private:
+    void RecomputeStats();
+    void SetThrottleInput(float Value);
+    void SetSteerInput(float Value);
+    void AddLookYaw(float Value);
+    void AddLookPitch(float Value);
+    void StartBrake();
+    void StopBrake();
+
+    UPROPERTY(Transient)
+    TObjectPtr<UBikeSpecData> ActiveSpec;
+
+    UPROPERTY(Transient)
+    TMap<EBikePartSlot, TObjectPtr<UBikePartData>> EquippedParts;
+
+    UPROPERTY(Transient)
+    TMap<EBikePartSlot, TObjectPtr<UStaticMeshComponent>> EquippedPartMeshes;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInterface> OriginalBaseMaterial;
+
+    FBikeStats CurrentStats;
+    float ThrottleInput = 0.0f;
+    float SteerInput = 0.0f;
+    bool bBraking = false;
+    float CurrentSpeedCmPerSec = 0.0f;
+    float CurrentLeanDeg = 0.0f;
+    float CurrentPitchDeg = 0.0f;
+};

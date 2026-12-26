@@ -1,0 +1,267 @@
+{
+  "bike": {
+    "bike_id": "classic_350",
+    "display_name": "Classic 350 (J-Series)",
+    "base_stats": {
+      "weight_kg": 195.0,
+      "torque_nm": 27.0,
+      "peak_power_bhp": 20.2,
+      "exhaust_pitch": 1.0
+    },
+    "default_parts": [
+      "exh_stock_peashooter",
+      "hb_stock_touring",
+      "seat_stock_split",
+      "fw_spoke_19",
+      "rw_spoke_18",
+      "hl_stock_halogen",
+      "mir_stock_chrome",
+      "paint_halcyon_black"
+    ]
+  },
+  "parts": [
+    {
+      "part_id": "exh_stock_peashooter",
+      "display_name": "Stock Pea-Shooter",
+      "brand": "OEM",
+      "slot": "Exhaust",
+      "attach_socket": "socket_exhaust",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "exh_red_rooster_polestar",
+      "display_name": "Polestar Pro Free-Flow",
+      "brand": "Red Rooster Performance",
+      "slot": "Exhaust",
+      "attach_socket": "socket_exhaust",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -1.8, "torque_nm": 1.2, "peak_power_bhp": 1.1, "exhaust_pitch": -0.18 }
+    },
+    {
+      "part_id": "exh_aew_te101",
+      "display_name": "TE-101 Retro Thump",
+      "brand": "AEW",
+      "slot": "Exhaust",
+      "attach_socket": "socket_exhaust",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -1.4, "torque_nm": 0.8, "peak_power_bhp": 0.7, "exhaust_pitch": -0.14 }
+    },
+    {
+      "part_id": "exh_short_bottle",
+      "display_name": "Short Bottle Slip-On",
+      "brand": "Aftermarket",
+      "slot": "Exhaust",
+      "attach_socket": "socket_exhaust",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -2.1, "torque_nm": 0.5, "peak_power_bhp": 0.6, "exhaust_pitch": -0.10 }
+    },
+    {
+      "part_id": "hb_stock_touring",
+      "display_name": "Stock Chrome Handlebar",
+      "brand": "OEM",
+      "slot": "Handlebar",
+      "attach_socket": "socket_handlebar",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hb_ape_hanger_10",
+      "display_name": "10-inch Ape Hanger",
+      "brand": "Aftermarket",
+      "slot": "Handlebar",
+      "attach_socket": "socket_handlebar",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.9, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hb_cafe_clipon",
+      "display_name": "Low Cafe Clubman",
+      "brand": "Aftermarket",
+      "slot": "Handlebar",
+      "attach_socket": "socket_handlebar",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -0.4, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "seat_stock_split",
+      "display_name": "Stock Split Seat",
+      "brand": "OEM",
+      "slot": "Seat",
+      "attach_socket": "socket_seat",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "seat_touring_tan",
+      "display_name": "Touring Seat (Brown Tan)",
+      "brand": "GMA / OEM",
+      "slot": "Seat",
+      "attach_socket": "socket_seat",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.6, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "seat_single_bobber",
+      "display_name": "Single Spring Bobber",
+      "brand": "Aftermarket",
+      "slot": "Seat",
+      "attach_socket": "socket_seat",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -2.8, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "fw_spoke_19",
+      "display_name": "19\" Chrome Spoke Wheel",
+      "brand": "OEM",
+      "slot": "FrontWheel",
+      "attach_socket": "socket_front_wheel",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "fw_alloy_black_19",
+      "display_name": "19\" Machined Black Alloy",
+      "brand": "GMA / OEM",
+      "slot": "FrontWheel",
+      "attach_socket": "socket_front_wheel",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -1.2, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "rw_spoke_18",
+      "display_name": "18\" Chrome Spoke Wheel",
+      "brand": "OEM",
+      "slot": "RearWheel",
+      "attach_socket": "socket_rear_wheel",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "rw_alloy_black_18",
+      "display_name": "18\" Machined Black Alloy",
+      "brand": "GMA / OEM",
+      "slot": "RearWheel",
+      "attach_socket": "socket_rear_wheel",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -1.5, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "guard_butterfly_chrome",
+      "display_name": "Airfly Butterfly Engine Guard",
+      "brand": "GMA / OEM",
+      "slot": "CrashGuard",
+      "attach_socket": "socket_crash_guard",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 3.4, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "guard_zanskar_touring",
+      "display_name": "Heavy-Duty Touring Crash Bar",
+      "brand": "Zana",
+      "slot": "CrashGuard",
+      "attach_socket": "socket_crash_guard",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 4.2, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "ws_touring_tall",
+      "display_name": "Tall Clear Touring Windshield",
+      "brand": "GMA / OEM",
+      "slot": "Windshield",
+      "attach_socket": "socket_windshield",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 1.4, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "mir_stock_chrome",
+      "display_name": "Stock Round Chrome Mirrors",
+      "brand": "OEM",
+      "slot": "Mirrors",
+      "attach_socket": "socket_mirrors",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "mir_barend_black",
+      "display_name": "Touring Bar-End Mirrors",
+      "brand": "GMA / OEM",
+      "slot": "Mirrors",
+      "attach_socket": "socket_mirrors",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": -0.2, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hl_stock_halogen",
+      "display_name": "Stock Round Halogen + Visor",
+      "brand": "OEM",
+      "slot": "Headlamp",
+      "attach_socket": "socket_headlamp",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hl_led_grill_black",
+      "display_name": "Projector LED + X-Grill",
+      "brand": "Aftermarket",
+      "slot": "Headlamp",
+      "attach_socket": "socket_headlamp",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.3, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "pan_ladakh_aluminum",
+      "display_name": "Twin Aluminum Ladakh Panniers",
+      "brand": "Zana",
+      "slot": "Panniers",
+      "attach_socket": "socket_panniers",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 9.8, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "bash_brushed_aluminum",
+      "display_name": "Brushed Aluminum Sump Guard",
+      "brand": "GMA / OEM",
+      "slot": "BashPlate",
+      "attach_socket": "socket_bash_plate",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 1.6, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "paint_halcyon_black",
+      "display_name": "Halcyon Black",
+      "brand": "OEM",
+      "slot": "FuelTankPaint",
+      "attach_socket": "socket_tank",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "paint_signals_marsh_grey",
+      "display_name": "Signals Marsh Grey",
+      "brand": "OEM",
+      "slot": "FuelTankPaint",
+      "attach_socket": "socket_tank",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "paint_chrome_red",
+      "display_name": "Chrome Red",
+      "brand": "OEM",
+      "slot": "FuelTankPaint",
+      "attach_socket": "socket_tank",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "paint_stealth_black",
+      "display_name": "Stealth Black",
+      "brand": "OEM",
+      "slot": "FuelTankPaint",
+      "attach_socket": "socket_tank",
+      "compatible_bikes": ["classic_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    }
+  ]
+}

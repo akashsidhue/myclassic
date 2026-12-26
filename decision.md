@@ -1,0 +1,110 @@
+# myclassic — Engineering & Design Decisions
+
+Every technical and design decision is recorded here with the **reason** it was made, its **tradeoff**, and **when to revisit it**. Update this file whenever a decision changes.
+
+---
+
+## D-001: Project name `myclassic`, non-commercial open-source (MIT)
+- **Context:** User named the game `myclassic`, confirmed zero monetization, and chose open source.
+- **Decision:** Rename all project files/module from `IndiaRide` → `MyClassic` (`MyClassic.uproject`, `MYCLASSIC_API`), ship code under MIT `LICENSE`, and keep official-brand disclaimer in `Config/DefaultGame.ini` and `README.md`.
+- **Why:** Even non-commercial repos can face trademark/DMCA issues if official logos or ripped models are committed. Keeping code clean and assets swappable protects the open-source repo.
+- **Revisit when:** Publishing a public GitHub repo or accepting external asset PRs (verify every model/audio license in a `CREDITS.md`).
+
+## D-002: Unreal Engine 5 instead of Godot 4 or Three.js
+- **Context:** User expects high graphics quality, accepts ~40–55 GB install and slower compile times, wants open world as the main objective, and runs an i7-12700H + RTX 4060 Laptop (8 GB) + 16 GB RAM.
+- **Decision:** Use **Unreal Engine 5.4+** (C++ + Editor Python + native open-world features).
+- **Why:** Highest photorealism ceiling (Lumen, Nanite, Virtual Shadow Maps, Niagara weather) and native open-world tooling (World Partition, Large World Coordinates, HLOD).
+- **Tradeoff:** UE5 levels, Blueprints, Material graphs, and UMG widgets are binary `.uasset`/`.umap` files, so the AI cannot edit them directly—some manual Editor clicking is required compared to plain-text engines like Godot 4.
+- **Revisit when:** Manual UE5 Editor steps ever become a blocker for the user.
+
+## D-003: Always apply `/ponytail` (`full` default)
+- **Context:** User explicitly requested using `/ponytail` before any code changes to prevent bloated/messy code and make later optimization easy.
+- **Decision:** Installed `DietrichGebert/ponytail` globally at `C:\Users\supar\.gemini\config\plugins\ponytail\` and persisted the rule inside `AGENTS.md`.
+- **Why:** Forces minimal complete changes, reuses engine built-ins before inventing custom systems, marks known compromises with `shortcut:`, and requires a check for non-trivial logic.
+- **Revisit when:** User switches Ponytail level (`lite`, `full`, `ultra`, or `off`).
+
+## D-004: Open World via UE5-native systems from Day 1
+- **Context:** User clarified that **open world** is the main objective.
+- **Decision:** Rely on UE5's built-in **World Partition**, **Data Layers**, **One File Per Actor (OFPA)**, **HLOD**, **Nanite**, and **Large World Coordinates (LWC)**—no custom chunk streamer, region manager, or floating-origin code.
+- **Why:** Writing custom open-world streaming in C++ is massive bloat and slower/buggier than UE5's native stack.
+- **Revisit when:** A real open-world map is created in UE5 (use UE5's *Open World* map template) and profiled on the RTX 4060 Laptop.
+
+## D-005: Laptop-friendly high-graphics renderer config (`Config/DefaultEngine.ini`)
+- **Context:** Target reference machine is i7-12700H, RTX 4060 Laptop (**8 GB VRAM**), **16 GB RAM**.
+- **Decision:** Enable DX12 SM6, Lumen GI (`1`), Lumen Reflections (`1`), Virtual Shadow Maps (`1`), Nanite (`True`), Motion Blur off, and `r.Streaming.LimitPoolSizeToVRAM=1`. Hardware Ray Tracing is intentionally left off.
+- **Why:** Crisp semi-realistic → realistic lighting and reflections out of the box without hard-coding a huge texture pool that could OOM on 8 GB laptop VRAM or contributors' GPUs.
+- **Revisit when:** First benchmark inside UE5 on real 3D assets and open-world terrain.
+
+## D-006: Data-driven modular bikes & mods (`Source/MyClassic/BikeModTypes.h`, `Data/classic_350.json`)
+- **Context:** Starting with Royal Enfield Classic 350 (J-series) with heavy real-world aftermarket modifications, planning to expand to more bikes and community mod packs.
+- **Decision:** Use `EBikePartSlot` (12 slots), `UBikePartData` & `UBikeSpecData` (`UDataAsset`), `TSoftObjectPtr` for all meshes/materials/sounds, and additive `FBikeStats` (`WeightKg`, `TorqueNm`, `PeakPowerBhp`, `ExhaustPitch`) clamped to safe minimums in `RecomputeStats()`. Mirror the schema in `Data/classic_350.json`.
+- **Why:**
+  - `TSoftObjectPtr` keeps RAM low as the aftermarket catalog and open world grow.
+  - Recomputing stats from `BaseStats + sum(equipped StatDelta)` prevents floating-point or equip/unequip drift.
+  - JSON seed data lets non-C++ contributors author bikes/mods cleanly.
+- **Revisit when:** Adding multi-part assemblies (e.g., separate left/right mirrors or tank + decal layers) or custom engine maps/ECU tunes.
+
+## D-007: `ABikePawn` minimal socket swapping & ground-trace kinematics (`Source/MyClassic/BikePawn.*`)
+- **Context:** Need a working modular bike pawn immediately without pulling in `ChaosVehiclesPlugin` complexity before 3D meshes and terrain exist.
+- **Decision:**
+  - Reuse one `UStaticMeshComponent` per equipped slot, attached to named sockets on `BaseBikeMesh` (logs warning and falls back to root if socket missing).
+  - For `FuelTankPaint` with no separate mesh, apply `MaterialOverride` to slot `0` and cache `OriginalBaseMaterial` in both `ApplyBikeSpec()` and `EquipPart()` so removing paint always restores the original material.
+  - Reject incompatible parts when `CompatibleBikeIds` is non-empty and doesn't match `ActiveSpec->BikeId`.
+  - Use a lightweight `LineTraceSingleByChannel` (`ECC_Visibility`) ground trace to adjust height (`Z`) and slope pitch (`[-35°, 35°]`) across hills/ghats, marked with `shortcut:`.
+- **Why:** Smallest complete code that compiles with only `Core`, `CoreUObject`, `Engine`, `InputCore`, supports real modded stats (power-to-weight accel, top speed, exhaust pitch), and handles sloped open-world terrain.
+- **Revisit when:** Real bike 3D mesh, wheel spin, airborne/jump behavior, suspension feel, and off-road traction (Ladakh gravel, monsoon mud) are ready → replace with Chaos or custom motorcycle suspension physics.
+
+## D-008: `AGhatRoadActor` movable spline starter (`Source/MyClassic/GhatRoadActor.*`)
+- **Context:** Wanted a quick winding Indian ghat stretch to test slopes and corner leaning inside the Editor.
+- **Decision:** Built a single `AActor` using UE5's `USplineComponent` + `USplineMeshComponent` seeded with an ascending 4-point S-curve and `EComponentMobility::Movable`, marked with `shortcut:`.
+- **Why:** `Movable` avoids baked lightmap warnings under Lumen when dragging spline points in the Editor. Zero extra module deps.
+- **Revisit when:** Building 10+ km open-world highways → switch to UE5 native **Landscape Splines** or **PCG**.
+
+## D-009: Zero-asset `AGarageHUD` via `UCanvas` (`Source/MyClassic/GarageHUD.*`)
+- **Context:** Need live telemetry (speed, weight, torque, power, pitch, active parts) without creating binary UMG `.uasset` widgets first.
+- **Decision:** Subclass `AHUD` and draw directly with `UCanvas::DrawRect` / `DrawText`.
+- **Why:** Compiles cleanly with zero `UMG`/`Slate`/`SlateCore` dependencies and zero manual Blueprint wiring to see live mod stats.
+- **Revisit when:** Building the interactive clickable Garage Mod Builder UI (UMG widget).
+
+## D-010: Idempotent UE5 Editor Python importer (`scripts/import_catalog_ue.py`)
+- **Context:** Manually creating 27+ `UBikePartData` assets and `DA_classic_350` in UE5 Content Browser is tedious and error-prone.
+- **Decision:** One-click Editor Python script that reads `Data/classic_350.json`, updates existing assets or creates missing ones under `/Game/Bikes/<bike_id>/Parts/`, and converts C++ `PascalCase` enum values to UE5 Python `UPPER_SNAKE_CASE`.
+- **Why:** Supports repeatable open-source workflows whenever contributors edit JSON catalogs.
+- **Revisit when:** Extending JSON schema with mesh/material/audio soft-object paths or multiple bikes (`Data/*.json` loop).
+
+## D-011: Standalone validator (`tests/validate_catalog.py`)
+- **Context:** UE5 is not yet installed in this environment, so C++ compilation cannot run here.
+- **Decision:** Single zero-dependency Python script verifying `MyClassic.uproject`, `Data/classic_350.json` against `EBikePartSlot` parsed directly from `BikeModTypes.h`, duplicate IDs/slots, default stats, `import_catalog_ue.py` syntax & enum conversion, C++ `.h`/`.cpp` pairing, no stale `IndiaRide` references, and slope-pitch math.
+- **Why:** Catches structural/data/logic regressions immediately in <1 second without UE5.
+- **Revisit when:** Adding CI (GitHub Actions) or UE5 Automation Tests after UE5 is installed.
+
+## D-012: Free/licensed online 3D assets & CC0 textures/HDRIs
+- **Context:** User chose finding free/licensed 3D models online and adapting them, targeting semi-realistic pushing toward realistic, in an open-source repo.
+- **Decision:** Prefer **CC0** (Poly Haven, ambientCG) for HDRIs/textures and **CC0 / CC-BY** downloadable `.glb`/`.fbx` models (e.g., Sketchfab) with full attribution in a future `CREDITS.md`. Split merged bike meshes in Blender to match the 12 socket names.
+- **Why:** Realistic look without modeling from scratch for months, while keeping licensing clean for open source.
+- **Revisit when:** Selecting specific Classic 350 / aftermarket part models and verifying each license.
+
+## D-013: Finalized plan gate (resolved)
+- **Context:** User requested holding all code changes until `decision.md` and `plan.md` were finalized.
+- **Decision:** All 7 open questions finalized below (`D-014` to `D-017`); user approved **"start"**.
+
+## D-014: Target Unreal Engine 5.4
+- **Context:** User asked which UE5 version is best for `myclassic`.
+- **Decision:** Stay on **UE 5.4** (already set in `MyClassic.uproject` and `EngineIncludeOrderVersion.Unreal5_4`).
+- **Why:** Stable ecosystem, mature Lumen/Nanite/World Partition support, broad tutorial and plugin/asset compatibility without bleeding-edge 5.5/5.6 breakage for a first-time UE5 project.
+- **Revisit when:** A required plugin or asset explicitly requires UE 5.5+.
+
+## D-015: Sim-cade steering + realistic braking model
+- **Context:** User picked **realistic braking** for `myclassic` (with keyboard + 3rd-person chase camera in v1).
+- **Decision:** Keep accessible steering/leaning for v1, and implement **weight- and grip-scaled braking**: separate front/rear brake bias (70/30 default, `Space` = front+rear, `Shift` optional rear brake later), progressive brake build-up, nose-dive pitch under hard braking, and speed/mass-dependent stopping distance (`decel = mu * g * (baseMass / currentMass)`) instead of instant stopping.
+- **Why:** Gives authentic Royal Enfield Classic 350 weight (195 kg + heavy mods like Zana panniers +9.8 kg *actually* increase stopping feel) without requiring full Chaos tire physics on day 1.
+- **Revisit when:** Upgrading to Chaos / custom motorcycle suspension + gravel/wet-monsoon tire grip surfaces.
+
+## D-016: Git + feature branch workflow
+- **Context:** User wants code pushed to Git using feature branches so `main` never breaks.
+- **Decision:** Initialize Git with `main` as the clean baseline; implement every feature/slice on a dedicated branch (`feat/...`, `fix/...`) before merging to `main`. Never force-push or commit directly to `main` after baseline.
+- **Revisit when:** User supplies the remote GitHub repository URL.
+
+## D-017: Phase order — Garage first, Western Ghats first region, install UE5 first
+- **Context:** User confirmed Garage & Mod Builder first, Western Ghats as first open-world region, keyboard + 3rd-person camera for v1, and installing UE5 + VS2022 before heavy editor-dependent phases.
+- **Decision:** Lock Phase 1 = Garage & Mod Builder, Phase 2 = Western Ghats World Partition region, Phase 0 = UE5.4 + VS2022 install & first compile.

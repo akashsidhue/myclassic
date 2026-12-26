@@ -1,0 +1,110 @@
+"""Validate MyClassic UE5 project, open-world math, importer, and Classic 350 catalog."""
+
+import importlib.util
+import json
+import math
+import py_compile
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def parse_cpp_slots(header_path: Path) -> set[str]:
+    text = header_path.read_text(encoding="utf-8")
+    match = re.search(r"enum\s+class\s+EBikePartSlot\s*:\s*uint8\s*\{([^}]+)\}", text)
+    assert match, "EBikePartSlot enum not found in BikeModTypes.h"
+    return {tok.strip().rstrip(",") for tok in match.group(1).splitlines() if tok.strip()}
+
+
+def check_importer_script(slots: set[str]) -> None:
+    importer_path = ROOT / "scripts" / "import_catalog_ue.py"
+    py_compile.compile(str(importer_path), doraise=True)
+    spec = importlib.util.spec_from_file_location("import_catalog_ue", importer_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+    assert mod.pascal_to_ue_enum("FuelTankPaint") == "FUEL_TANK_PAINT"
+    for s in slots:
+        assert mod.pascal_to_ue_enum(s).isupper()
+
+
+def check_cpp_pairs() -> int:
+    src_dir = ROOT / "Source" / "MyClassic"
+    cpp_files = list(src_dir.glob("*.cpp"))
+    assert cpp_files, "No C++ sources found under Source/MyClassic"
+    for cpp in cpp_files:
+        assert cpp.with_suffix(".h").exists(), f"Missing header for {cpp.name}"
+    return len(cpp_files)
+
+
+def check_no_stale_name() -> None:
+    skip = {"validate_catalog.py", "README.md"}
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or "__pycache__" in path.parts or path.name in skip:
+            continue
+        assert "indiaride" not in path.name.lower(), f"Stale filename: {path}"
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        assert "indiaride" not in text.lower(), f"Stale 'IndiaRide' reference in {path}"
+
+
+def check_slope_pitch_math() -> None:
+    def pitch_deg(nx: float, nz: float) -> float:
+        # Matches BikePawn::Tick for horizontal forward = (+1, 0, 0)
+        return math.degrees(math.atan2(-nx, nz))
+
+    assert abs(pitch_deg(0.0, 1.0)) < 1e-6
+    assert pitch_deg(-0.5, 0.866) > 29.0  # uphill -> nose up (+pitch)
+    assert pitch_deg(0.5, 0.866) < -29.0  # downhill -> nose down (-pitch)
+
+
+def main() -> None:
+    uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
+    assert uproject["FileVersion"] == 3
+    assert any(m["Name"] == "MyClassic" for m in uproject["Modules"])
+
+    slots = parse_cpp_slots(ROOT / "Source" / "MyClassic" / "BikeModTypes.h")
+    catalog = json.loads((ROOT / "Data" / "classic_350.json").read_text(encoding="utf-8"))
+
+    bike = catalog["bike"]
+    parts = catalog["parts"]
+    parts_by_id = {}
+
+    for part in parts:
+        pid = part["part_id"]
+        assert pid not in parts_by_id, f"Duplicate part_id: {pid}"
+        assert part["slot"] in slots, f"Unknown slot '{part['slot']}' on {pid}"
+        assert part["attach_socket"], f"Missing attach_socket on {pid}"
+        parts_by_id[pid] = part
+
+    seen_default_slots = set()
+    total = dict(bike["base_stats"])
+    for pid in bike["default_parts"]:
+        assert pid in parts_by_id, f"Default part missing: {pid}"
+        part = parts_by_id[pid]
+        assert part["slot"] not in seen_default_slots, f"Duplicate default slot: {part['slot']}"
+        seen_default_slots.add(part["slot"])
+        compat = part["compatible_bikes"]
+        assert not compat or bike["bike_id"] in compat, f"Default part {pid} incompatible"
+        for k, v in part["stat_delta"].items():
+            total[k] += v
+
+    assert total["weight_kg"] >= 50.0
+    assert total["torque_nm"] >= 1.0
+    assert total["peak_power_bhp"] >= 1.0
+    assert 0.5 <= total["exhaust_pitch"] <= 2.0
+
+    check_importer_script(slots)
+    cpp_count = check_cpp_pairs()
+    check_no_stale_name()
+    check_slope_pitch_math()
+
+    print(
+        f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "
+        f"importer + rename + slope math checked | "
+        f"default build: {total['weight_kg']}kg, {total['torque_nm']}Nm, {total['peak_power_bhp']}bhp"
+    )
+
+
+if __name__ == "__main__":
+    main()
