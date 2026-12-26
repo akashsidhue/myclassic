@@ -4,7 +4,7 @@
 #include "GameFramework/HUD.h"
 #include "GarageHUD.generated.h"
 
-/** Minimal zero-asset HUD displaying live speed and modded bike specs. */
+/** Zero-asset clickable Garage Mod Builder and Ride telemetry HUD via UCanvas hitboxes. */
 UCLASS()
 class MYCLASSIC_API AGarageHUD : public AHUD
 {
@@ -12,4 +12,5 @@ class MYCLASSIC_API AGarageHUD : public AHUD
 
 public:
     virtual void DrawHUD() override;
+    virtual void NotifyHitBoxClick(FName BoxName) override;
 };

@@ -35,7 +35,8 @@
 - **Unreal Engine 5.4.4** is installed at `C:\Users\supar\Epic Games\UE_5.4` (**36.0 GB**, 3/8 modules).
 - **Visual Studio Community 2022 (`17.14.47`)** is installed with `NativeGame` + **MSVC `14.38.33130`** pinned in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
 - **First C++ build PASSED:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** (zero errors, zero warnings).
-- **Catalog importer PASSED:** `scripts/import_catalog_ue.py` ran headless in UE 5.4.4 (**22s**, exit 0) and generated `DA_classic_350.uasset` + all **27** `DA_Part_*.uasset` files under `Content/Bikes/classic_350/`.
+- **Catalog importer PASSED:** `scripts/import_catalog_ue.py` ran headless in UE 5.4.4 (**10s**, exit 0) and populated `DA_classic_350.uasset` (`DefaultParts` + all **27** `AvailableParts`) and all **27** `DA_Part_*.uasset` files under `Content/Bikes/classic_350/`.
+- **Phase 1 Garage slice compiled cleanly:** `MyClassicEditor Win64 Development` rebuilt **9/9** in **4.06s** (zero errors, zero warnings).
 - Python **is** installed; `python tests/validate_catalog.py` currently passes:
   `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope + braking math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
 
@@ -54,9 +55,9 @@
 - **Docs:** `decision.md`, `plan.md`
 
 ### NOT Yet Verified / Not Yet Built
-- Runtime feel of `BikePawn` ground-trace and braking (`GroundClearanceCm`, `TireGripMu`, `FrontBrakeBias`, `ECC_Visibility` hits)
+- Runtime feel of Garage hitbox clicks, orbit/zoom camera, `BikePawn` ground-trace, and realistic braking inside PIE
 - Any 3D meshes (`.fbx`/`.glb`), PBR materials/textures, HDRIs, audio loops, `.umap` levels, or Blueprints
-- Interactive Garage UMG mod-builder menu
+- Styled UMG Garage UI (current working version uses zero-asset `AHUD` hitboxes)
 - Real open-world map (World Partition), Indian environments, weather, traffic, or Chaos/suspension physics
 
 ## 4. Classic 350 Modding Scope (Seed Catalog)
@@ -96,11 +97,13 @@
 - [x] First compile of `MyClassic.uproject` (`UnrealEditor-MyClassic.dll` built **14/14**, 0 errors/warnings)
 - [x] Run `scripts/import_catalog_ue.py` inside UE5 (`DA_classic_350.uasset` + **27** part `.uasset` files generated)
 
-### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder
+### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder *(In Progress)*
+- [x] Zero-asset clickable Garage UI (`AGarageHUD` hitboxes across all 12 slots + `START TEST RIDE (G)`), orbit/zoom camera, `AvailableParts` on `UBikeSpecData`, and live re-import into `DA_classic_350.uasset`
+- [x] Shortlist verified free CC0/CC-BY HDRI/texture/model sources in `CREDITS.md`
 - [ ] Source & verify license for base Classic 350 3D model + key aftermarket parts (record in `CREDITS.md`)
 - [ ] Prep model in Blender (scale, orientation `+X` forward, pivot, 12 sockets)
 - [ ] Build moody sunlit Indian workshop scene with Poly Haven HDRI + PBR chrome/paint/leather
-- [ ] Minimal interactive Garage UI (swap parts across all 12 slots, see live `WeightKg` / `TorqueNm` / `PeakPowerBhp` / `ExhaustPitch`, preview exhaust thump, orbit camera)
+- [ ] Replace zero-asset `AHUD` buttons with styled UMG Garage UI once 3D bike is in place
 
 ### Phase 2 — First Open-World Region (Slice 1)
 - [ ] Create UE5 **Open World** template map (World Partition + Large World Coordinates + HLOD + Nanite)

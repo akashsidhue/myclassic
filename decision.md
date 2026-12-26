@@ -114,3 +114,13 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Decision:** Installed `Microsoft.VisualStudio.Component.VC.14.38.17.8.x86.x64` side-by-side and pinned `<CompilerVersion>14.38.33130</CompilerVersion>` in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
 - **Why:** Keeps `MyClassic.Build.cs`, `Target.cs`, and UE engine headers 100% untouched and clean for contributors.
 - **Verified:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** with zero errors/warnings.
+
+## D-019: Zero-asset clickable Garage Mod Builder (`AHUD` hitboxes + `AvailableParts`)
+- **Context:** Phase 1 first slice is the **Garage & Mod Builder** without forcing manual UMG/Slate Blueprint wiring before the user even sees mods swap.
+- **Decision:**
+  - Store `AvailableParts` on `UBikeSpecData` (populated automatically by `scripts/import_catalog_ue.py`).
+  - Add `CyclePartInSlot`, `GetEquippedPartDisplayName`, `bGarageMode` (default `true`), drag-to-orbit camera, and scroll zoom to `ABikePawn`.
+  - Render clickable `< Part >` rows across all 12 slots + `START TEST RIDE (G)` button in `AGarageHUD` via UE5's built-in `AHUD::AddHitBox` + `NotifyHitBoxClick`.
+  - Disable unused `AndroidFileServer` plugin in `MyClassic.uproject` to stop UE Editor from injecting a generated `SecurityToken` into `Config/DefaultEngine.ini`.
+- **Why:** Zero `UMG`/`Slate` module dependencies, zero manual binary widget setup, works immediately on placeholder or real meshes, and stays trivial to swap for a styled UMG widget later.
+- **Revisit when:** Replacing placeholder visuals with a styled UMG Garage UI and 3D Classic 350 `.fbx` model.

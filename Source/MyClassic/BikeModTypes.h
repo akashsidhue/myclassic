@@ -112,4 +112,8 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Parts")
     TArray<TObjectPtr<UBikePartData>> DefaultParts;
+
+    /** Full list of compatible parts exposed in the Garage mod builder. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Parts")
+    TArray<TObjectPtr<UBikePartData>> AvailableParts;
 };

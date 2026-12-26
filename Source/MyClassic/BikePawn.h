@@ -32,11 +32,26 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
     void RemovePart(EBikePartSlot Slot);
 
+    UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
+    bool CyclePartInSlot(EBikePartSlot Slot, int32 Direction = 1);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
+    void ToggleGarageMode();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
+    void SetGarageMode(bool bEnabled);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Garage")
+    bool IsGarageMode() const { return bGarageMode; }
+
     UFUNCTION(BlueprintPure, Category = "Bike|Mods")
     FBikeStats GetTotalStats() const { return CurrentStats; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Mods")
     FName GetEquippedPartId(EBikePartSlot Slot) const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Mods")
+    FText GetEquippedPartDisplayName(EBikePartSlot Slot) const;
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetSpeedKmh() const { return FMath::Abs(CurrentSpeedCmPerSec) * 0.036f; }
@@ -79,6 +94,12 @@ private:
     void AddLookPitch(float Value);
     void StartBrake();
     void StopBrake();
+    void ZoomCamera(float DeltaLength);
+    void ZoomIn();
+    void ZoomOut();
+    void ApplyInputMode();
+
+    bool bGarageMode = true;
 
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;

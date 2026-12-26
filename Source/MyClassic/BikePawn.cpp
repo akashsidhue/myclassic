@@ -5,7 +5,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/SoundBase.h"
 
@@ -40,6 +42,8 @@ void ABikePawn::BeginPlay()
     {
         ApplyBikeSpec(InitialBikeSpec);
     }
+
+    ApplyInputMode();
 }
 
 void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -52,6 +56,9 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAxis(TEXT("LookPitch"), this, &ABikePawn::AddLookPitch);
     PlayerInputComponent->BindAction(TEXT("Brake"), IE_Pressed, this, &ABikePawn::StartBrake);
     PlayerInputComponent->BindAction(TEXT("Brake"), IE_Released, this, &ABikePawn::StopBrake);
+    PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
+    PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
+    PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
 }
 
 void ABikePawn::ApplyBikeSpec(UBikeSpecData* Spec)
@@ -198,6 +205,107 @@ FName ABikePawn::GetEquippedPartId(EBikePartSlot Slot) const
     return NAME_None;
 }
 
+FText ABikePawn::GetEquippedPartDisplayName(EBikePartSlot Slot) const
+{
+    if (const TObjectPtr<UBikePartData>* Found = EquippedParts.Find(Slot))
+    {
+        return (*Found) ? (*Found)->DisplayName : FText::FromString(TEXT("None"));
+    }
+    return FText::FromString(TEXT("None"));
+}
+
+bool ABikePawn::CyclePartInSlot(EBikePartSlot Slot, int32 Direction)
+{
+    if (!ActiveSpec)
+    {
+        return false;
+    }
+
+    const bool bOptional = Slot == EBikePartSlot::CrashGuard
+        || Slot == EBikePartSlot::Windshield
+        || Slot == EBikePartSlot::Panniers
+        || Slot == EBikePartSlot::BashPlate;
+
+    TArray<UBikePartData*> Options;
+    if (bOptional)
+    {
+        Options.Add(nullptr);
+    }
+
+    for (UBikePartData* Part : ActiveSpec->AvailableParts)
+    {
+        if (!Part || Part->Slot != Slot)
+        {
+            continue;
+        }
+        if (Part->CompatibleBikeIds.Num() > 0 && !Part->CompatibleBikeIds.Contains(ActiveSpec->BikeId))
+        {
+            continue;
+        }
+        Options.Add(Part);
+    }
+
+    if (Options.Num() == 0)
+    {
+        return false;
+    }
+
+    UBikePartData* Current = EquippedParts.FindRef(Slot);
+    int32 CurrentIndex = Options.IndexOfByKey(Current);
+    if (CurrentIndex == INDEX_NONE)
+    {
+        CurrentIndex = 0;
+    }
+
+    const int32 Step = Direction >= 0 ? 1 : -1;
+    const int32 NextIndex = (CurrentIndex + Step + Options.Num()) % Options.Num();
+    if (Options[NextIndex])
+    {
+        return EquipPart(Options[NextIndex]);
+    }
+
+    RemovePart(Slot);
+    return true;
+}
+
+void ABikePawn::ToggleGarageMode()
+{
+    SetGarageMode(!bGarageMode);
+}
+
+void ABikePawn::SetGarageMode(bool bEnabled)
+{
+    bGarageMode = bEnabled;
+    if (bGarageMode)
+    {
+        CurrentSpeedCmPerSec = 0.0f;
+        CurrentLeanDeg = 0.0f;
+        CurrentBrakeForce = 0.0f;
+        ThrottleInput = 0.0f;
+        SteerInput = 0.0f;
+    }
+    ApplyInputMode();
+}
+
+void ABikePawn::ApplyInputMode()
+{
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        PC->bShowMouseCursor = bGarageMode;
+        PC->bEnableClickEvents = bGarageMode;
+        if (bGarageMode)
+        {
+            FInputModeGameAndUI Mode;
+            Mode.SetHideCursorDuringCapture(false);
+            PC->SetInputMode(Mode);
+        }
+        else
+        {
+            PC->SetInputMode(FInputModeGameOnly());
+        }
+    }
+}
+
 void ABikePawn::RecomputeStats()
 {
     CurrentStats = ActiveSpec ? ActiveSpec->BaseStats : FBikeStats{195.0f, 27.0f, 20.2f, 1.0f};
@@ -219,6 +327,15 @@ void ABikePawn::RecomputeStats()
 void ABikePawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+
+    if (bGarageMode)
+    {
+        if (ExhaustAudio && ExhaustAudio->IsPlaying())
+        {
+            ExhaustAudio->SetPitchMultiplier(0.8f * CurrentStats.ExhaustPitch);
+        }
+        return;
+    }
 
     // shortcut: ground-trace kinematics follow slopes across open-world terrain; swap for Chaos or custom suspension when jump/airborne physics are added
     const float PowerToWeight = CurrentStats.TorqueNm / CurrentStats.WeightKg;
@@ -307,12 +424,43 @@ void ABikePawn::SetSteerInput(float Value)
 
 void ABikePawn::AddLookYaw(float Value)
 {
+    if (bGarageMode)
+    {
+        const APlayerController* PC = Cast<APlayerController>(GetController());
+        if (!PC || (!PC->IsInputKeyDown(EKeys::RightMouseButton) && !PC->IsInputKeyDown(EKeys::LeftMouseButton)))
+        {
+            return;
+        }
+    }
     AddControllerYawInput(Value);
 }
 
 void ABikePawn::AddLookPitch(float Value)
 {
+    if (bGarageMode)
+    {
+        const APlayerController* PC = Cast<APlayerController>(GetController());
+        if (!PC || (!PC->IsInputKeyDown(EKeys::RightMouseButton) && !PC->IsInputKeyDown(EKeys::LeftMouseButton)))
+        {
+            return;
+        }
+    }
     AddControllerPitchInput(Value);
+}
+
+void ABikePawn::ZoomCamera(float DeltaLength)
+{
+    SpringArm->TargetArmLength = FMath::Clamp(SpringArm->TargetArmLength + DeltaLength, 180.0f, 650.0f);
+}
+
+void ABikePawn::ZoomIn()
+{
+    ZoomCamera(-35.0f);
+}
+
+void ABikePawn::ZoomOut()
+{
+    ZoomCamera(35.0f);
 }
 
 void ABikePawn::StartBrake()
