@@ -35,6 +35,7 @@
 - **Unreal Engine 5.4.4** is installed at `C:\Users\supar\Epic Games\UE_5.4` (**36.0 GB**, 3/8 modules).
 - **Visual Studio Community 2022 (`17.14.47`)** is installed with `NativeGame` + **MSVC `14.38.33130`** pinned in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
 - **First C++ build PASSED:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** (zero errors, zero warnings).
+- **Catalog importer PASSED:** `scripts/import_catalog_ue.py` ran headless in UE 5.4.4 (**22s**, exit 0) and generated `DA_classic_350.uasset` + all **27** `DA_Part_*.uasset` files under `Content/Bikes/classic_350/`.
 - Python **is** installed; `python tests/validate_catalog.py` currently passes:
   `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope + braking math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
 
@@ -53,7 +54,6 @@
 - **Docs:** `decision.md`, `plan.md`
 
 ### NOT Yet Verified / Not Yet Built
-- `scripts/import_catalog_ue.py` executed against live UE5 `unreal` Python bindings
 - Runtime feel of `BikePawn` ground-trace and braking (`GroundClearanceCm`, `TireGripMu`, `FrontBrakeBias`, `ECC_Visibility` hits)
 - Any 3D meshes (`.fbx`/`.glb`), PBR materials/textures, HDRIs, audio loops, `.umap` levels, or Blueprints
 - Interactive Garage UMG mod-builder menu
@@ -86,7 +86,7 @@
 
 ## 6. Phased Roadmap
 
-### Phase 0 — Environment & Plan Lock *(Current)*
+### Phase 0 — Environment & Plan Lock *(Complete)*
 - [x] Install Ponytail skill globally & save rules in `AGENTS.md`
 - [x] Rename repo to `myclassic`, set UE5 open-world defaults
 - [x] Create `decision.md` and `plan.md`
@@ -94,7 +94,7 @@
 - [x] Initialize Git (`main` baseline + feature branch workflow)
 - [x] Install **Epic Games Launcher → UE5.4.4** (**36.0 GB**) + **VS2022 Community (Game dev with C++ + MSVC 14.38)**
 - [x] First compile of `MyClassic.uproject` (`UnrealEditor-MyClassic.dll` built **14/14**, 0 errors/warnings)
-- [ ] Run `scripts/import_catalog_ue.py` inside UE5 to generate `DA_classic_350` + 27 part DataAssets
+- [x] Run `scripts/import_catalog_ue.py` inside UE5 (`DA_classic_350.uasset` + **27** part `.uasset` files generated)
 
 ### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder
 - [ ] Source & verify license for base Classic 350 3D model + key aftermarket parts (record in `CREDITS.md`)
