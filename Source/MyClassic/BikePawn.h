@@ -65,6 +65,12 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Ride")
     float GroundClearanceCm = 0.0f;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Braking", meta = (ClampMin = "0.1", ClampMax = "1.5"))
+    float TireGripMu = 0.85f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Braking", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float FrontBrakeBias = 0.70f;
+
 private:
     void RecomputeStats();
     void SetThrottleInput(float Value);
@@ -93,4 +99,5 @@ private:
     float CurrentSpeedCmPerSec = 0.0f;
     float CurrentLeanDeg = 0.0f;
     float CurrentPitchDeg = 0.0f;
+    float CurrentBrakeForce = 0.0f;
 };

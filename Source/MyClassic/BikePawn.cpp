@@ -225,9 +225,20 @@ void ABikePawn::Tick(float DeltaTime)
     const float MaxSpeedCmPerSec = (75.0f + CurrentStats.PeakPowerBhp * 2.2f) / 0.036f;
     const float AccelCmPerSec2 = 2400.0f * PowerToWeight;
 
-    if (bBraking)
+    CurrentBrakeForce = FMath::FInterpConstantTo(
+        CurrentBrakeForce,
+        bBraking ? 1.0f : 0.0f,
+        DeltaTime,
+        bBraking ? 3.5f : 6.0f);
+
+    if (CurrentBrakeForce > KINDA_SMALL_NUMBER)
     {
-        CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 1100.0f);
+        // Weight, lean angle, and progressive lever pressure govern stopping distance.
+        const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
+        const float MassRatio = FMath::Clamp(BaseMassKg / CurrentStats.WeightKg, 0.7f, 1.3f);
+        const float LeanPenalty = FMath::Clamp(1.0f - FMath::Abs(CurrentLeanDeg) / 70.0f, 0.55f, 1.0f);
+        const float BrakeDecelCmPerSec2 = 980.0f * TireGripMu * MassRatio * LeanPenalty * CurrentBrakeForce;
+        CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, BrakeDecelCmPerSec2);
     }
     else if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
     {
@@ -266,7 +277,8 @@ void ABikePawn::Tick(float DeltaTime)
                 35.0f);
         }
     }
-    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, TargetPitchDeg, DeltaTime, 8.0f);
+    const float BrakeDiveDeg = CurrentBrakeForce * FrontBrakeBias * FMath::Clamp(CurrentSpeedCmPerSec / 400.0f, 0.0f, 1.0f) * 6.5f;
+    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, TargetPitchDeg - BrakeDiveDeg, DeltaTime, 8.0f);
 
     FRotator NewRot = GetActorRotation();
     NewRot.Yaw += YawDeltaDeg;

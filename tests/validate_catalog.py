@@ -58,6 +58,19 @@ def check_slope_pitch_math() -> None:
     assert pitch_deg(0.5, 0.866) < -29.0  # downhill -> nose down (-pitch)
 
 
+def check_braking_math() -> None:
+    def stop_distance_m(speed_kmh: float, base_kg: float, total_kg: float, mu: float = 0.85) -> float:
+        v = speed_kmh / 3.6
+        mass_ratio = max(0.7, min(1.3, base_kg / total_kg))
+        decel = 9.8 * mu * mass_ratio
+        return (v * v) / (2.0 * decel)
+
+    stock = stop_distance_m(80.0, 195.0, 195.0)
+    touring = stop_distance_m(80.0, 195.0, 209.0)  # +4.2kg guard +9.8kg panniers
+    assert 25.0 < stock < 35.0, f"Unexpected stock stopping distance: {stock:.1f}m"
+    assert touring > stock, "Heavier modded bike must take longer to stop"
+
+
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
     assert uproject["FileVersion"] == 3
@@ -98,10 +111,11 @@ def main() -> None:
     cpp_count = check_cpp_pairs()
     check_no_stale_name()
     check_slope_pitch_math()
+    check_braking_math()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "
-        f"importer + rename + slope math checked | "
+        f"importer + rename + slope + braking math checked | "
         f"default build: {total['weight_kg']}kg, {total['torque_nm']}Nm, {total['peak_power_bhp']}bhp"
     )
 
