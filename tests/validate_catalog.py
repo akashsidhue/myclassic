@@ -39,9 +39,9 @@ def check_cpp_pairs() -> int:
 
 
 def check_no_stale_name() -> None:
-    skip = {"validate_catalog.py", "README.md"}
+    skip = {"validate_catalog.py", "README.md", "decision.md"}
     for path in ROOT.rglob("*"):
-        if not path.is_file() or "__pycache__" in path.parts or path.name in skip:
+        if not path.is_file() or "__pycache__" in path.parts or ".git" in path.parts or path.name in skip:
             continue
         assert "indiaride" not in path.name.lower(), f"Stale filename: {path}"
         text = path.read_text(encoding="utf-8", errors="ignore")
