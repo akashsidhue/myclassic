@@ -72,6 +72,11 @@ def check_braking_math() -> None:
     assert touring > stock, "Heavier modded bike must take longer to stop"
 
 
+def check_no_unsafe_saved_map_iter() -> None:
+    bike_cpp = (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert ": GI->SavedPartIds)" not in bike_cpp, "Snapshot GI->SavedPartIds before iterating"
+
+
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
     assert uproject["FileVersion"] == 3
@@ -113,6 +118,7 @@ def main() -> None:
     check_no_stale_name()
     check_slope_pitch_math()
     check_braking_math()
+    check_no_unsafe_saved_map_iter()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "

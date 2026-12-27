@@ -42,31 +42,31 @@ void ABikePawn::BeginPlay()
 {
     Super::BeginPlay();
 
+    UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance());
+    // Snapshot before ApplyBikeSpec so defaults never overwrite saved mods or mutate the map mid-iteration.
+    const TMap<EBikePartSlot, FName> SavedCopy = GI ? GI->SavedPartIds : TMap<EBikePartSlot, FName>();
+
     if (InitialBikeSpec)
     {
         ApplyBikeSpec(InitialBikeSpec);
     }
 
-    UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance());
     if (GI && ActiveSpec)
     {
         // Restore saved build across OpenLevel transitions (L_Garage <-> L_WesternGhats).
-        if (GI->SavedPartIds.Num() > 0)
+        for (const auto& Pair : SavedCopy)
         {
-            for (const auto& Pair : GI->SavedPartIds)
+            if (Pair.Value.IsNone())
             {
-                if (Pair.Value.IsNone())
+                RemovePart(Pair.Key);
+                continue;
+            }
+            for (UBikePartData* Part : ActiveSpec->AvailableParts)
+            {
+                if (Part && Part->PartId == Pair.Value)
                 {
-                    RemovePart(Pair.Key);
-                    continue;
-                }
-                for (UBikePartData* Part : ActiveSpec->AvailableParts)
-                {
-                    if (Part && Part->PartId == Pair.Value)
-                    {
-                        EquipPart(Part);
-                        break;
-                    }
+                    EquipPart(Part);
+                    break;
                 }
             }
         }
