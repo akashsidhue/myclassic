@@ -80,6 +80,14 @@
 - **Bash Plate:** Brushed Aluminum Sump Guard
 - **Tank Paint:** Halcyon Black, Signals Marsh Grey, Chrome Red, Stealth Black
 
+### Factory Classic 350 (J-Series) Reference Specs (Provided by User)
+- **Engine:** `349 cc` single-cylinder, 4-stroke, air-oil cooled, EFI, `72 × 85.8 mm`, `9.5:1` compression, wet multi-plate clutch, **5-speed constant mesh**, electric start
+- **Output:** **`20.2 bhp @ 6,100 RPM`** (`14.87 kW`) | **`27.0 Nm @ 4,000 RPM`** *(matches `BikePawn.cpp` + `classic_350.json`)*
+- **Dimensions:** Length **`2,145 mm`**, Width `785 mm` (no mirrors), Height `1,090 mm` (no mirrors), Wheelbase **`1,390 mm`** (`±69.5 cm` raycasts), Ground clearance **`170 mm`**, Seat height **`805 mm`** (J1A), Kerb weight **`195 kg`** (90% fuel & oil), Fuel **`13 L`**
+- **Suspension:** Twin downtube spine frame | Front telescopic **`41 mm`, `130 mm` travel** | Rear twin-tube emulsion shocks, **`90 mm` travel**
+- **Brakes & Tires:** Front **`100/90-19 57P`**, **`300 mm` disc** (twin-piston floating caliper) | Rear **`120/80-18 62P`**, **`270 mm` disc** (single-piston floating caliper) | **Dual-channel ABS** *(queued physics upgrade)*
+- **Electricals:** `12V DC`, `8 Ah` VRLA battery, LED headlamp/indicators/pilot lamps, `P21/5W` tail lamp
+
 ## 5. 3D Assets, Materials & Audio Plan
 
 - **3D Bike & Aftermarket Parts:** Source free, properly licensed `.glb`/`.fbx` models online (prefer **CC0** or **CC-BY**; verify license before committing). Adapt/split merged parts in **Blender** (free) to match the 12 socket names above.
