@@ -61,15 +61,60 @@ void AGarageHUD::DrawHUD()
 
     if (!Bike->IsGarageMode())
     {
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.78f), 20.0f, 20.0f, 320.0f, 134.0f);
-        DrawRect(Gold, 20.0f, 20.0f, 320.0f, 3.0f);
-        DrawText(FString::Printf(TEXT("SPEED: %.0f km/h"), Bike->GetSpeedKmh()), Gold, 34.0f, 32.0f, Font, 1.2f);
-        DrawText(FString::Printf(TEXT("%.1f kg  |  %.1f Nm  |  %.1f bhp"), Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp), FLinearColor(0.88f, 0.92f, 0.96f), 34.0f, 58.0f, Font, 1.0f);
-        DrawText(FString::Printf(TEXT("Thump: %.2fx   |   Space = Brake"), Stats.ExhaustPitch), FLinearColor(0.72f, 0.76f, 0.82f), 34.0f, 78.0f, Font, 0.95f);
-        DrawButton(34.0f, 106.0f, 138.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+        const float PX = 28.0f;
+        const float PY = 24.0f;
+        const float PW = 336.0f;
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PX, PY, PW, 184.0f);
+        DrawRect(Gold, PX, PY, PW, 3.0f);
+
+        const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
+        const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
+        DrawText(
+            FString::Printf(TEXT("%.0f km/h    |    G%s%s    |    %.0f°"),
+                Bike->GetSpeedKmh(), *GearStr, *AutoTag, Bike->GetLeanAngleDeg()),
+            Gold, PX + 14.0f, PY + 12.0f, Font, 1.15f);
+
+        // RPM bar (idle 1050 -> redline 6500)
+        const float RpmFrac = FMath::Clamp((Bike->GetEngineRpm() - 1050.0f) / 5450.0f, 0.0f, 1.0f);
+        const FLinearColor RpmColor = RpmFrac > 0.88f ? FLinearColor(0.95f, 0.22f, 0.18f)
+            : (RpmFrac > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.28f, 0.78f, 0.45f));
+        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f, PY + 40.0f, PW - 28.0f, 8.0f);
+        DrawRect(RpmColor, PX + 14.0f, PY + 40.0f, (PW - 28.0f) * RpmFrac, 8.0f);
+
+        // Tire grip bar
+        const float GripPct = Bike->GetGripUsage();
+        const FLinearColor GripColor = GripPct > 0.90f ? FLinearColor(0.95f, 0.22f, 0.18f)
+            : (GripPct > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.32f, 0.72f, 0.96f));
+        DrawText(
+            FString::Printf(TEXT("RPM: %.0f   |   GRIP: %.0f%%   |   B:%s%s"),
+                Bike->GetEngineRpm(),
+                GripPct * 100.0f,
+                Bike->GetFrontBrakeForce() > 0.05f ? TEXT("F") : TEXT("-"),
+                Bike->GetRearBrakeForce() > 0.05f ? TEXT("R") : TEXT("-")),
+            GripColor, PX + 14.0f, PY + 56.0f, Font, 0.92f);
+        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f, PY + 76.0f, PW - 28.0f, 6.0f);
+        DrawRect(GripColor, PX + 14.0f, PY + 76.0f, (PW - 28.0f) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f);
+
+        DrawText(
+            FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx"),
+                Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch),
+            FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f, PY + 90.0f, Font, 0.90f);
+        DrawText(TEXT("E/Q Shift  |  T Auto  |  Space Front  |  S Rear"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 112.0f, Font, 0.86f);
+
+        DrawButton(PX + 14.0f, PY + 140.0f, 146.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
         {
-            DrawButton(182.0f, 106.0f, 144.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            DrawButton(PX + 172.0f, PY + 140.0f, 150.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+        }
+
+        if (Bike->IsLowsideActive())
+        {
+            const FString Banner = TEXT("LOWSIDE!  RESETTING...");
+            float BW = 0.0f, BH = 0.0f;
+            Canvas->StrLen(Font, Banner, BW, BH);
+            const float BX = (Canvas->SizeX - BW) * 0.5f;
+            DrawRect(FLinearColor(0.75f, 0.10f, 0.08f, 0.88f), BX - 22.0f, 80.0f, BW + 44.0f, BH + 22.0f);
+            DrawText(Banner, FLinearColor::White, BX, 91.0f, Font, 1.15f);
         }
         return;
     }

@@ -160,3 +160,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Built `/Game/Maps/L_WesternGhats` from UE 5.4's native `OpenWorld` (**World Partition + HLOD + Large World Coordinates + VolumetricCloud**) template with a 14-point winding ascending road (`SM_GhatRoadSeg.fbx` at exact `1000.0 cm`, complex-as-simple collision), scenic `SM_ChaiTapri` pull-out with warm bulb, 23 roadside `SM_GhatTree` meshes, lush `M_GhatGrass` landscape material, golden-hour sun, and volumetric valley fog.
 - **Why:** Reuses UE5's native Open World stack with zero custom streaming code and keeps road/landmark assets lightweight and license-clean.
 - **Verified:** `Build.bat` linked `8/8` (`13.33s`) then `6/6` (`4.36s`), `setup_western_ghats_ue.py` succeeded in `21s` (`len=1000.0cm z_max=72.0cm`, zero errors).
+
+## D-024: Realistic 2-wheel motorcycle simulator physics in `ABikePawn`
+- **Context:** User confirmed `myclassic` is a realistic bike simulator (manual 5-speed `E`/`Q` + Auto-Shift `T`, separate Front `Space` / Rear `S` brakes, and real lowside/slide + auto-reset).
+- **Decision:** Implemented custom SI-unit 2-wheel simulator physics directly in `ABikePawn::Tick()` instead of UE5's car-oriented `ChaosVehiclesPlugin`:
+  - Classic 350 J-series torque curve (peak `TorqueNm @ 4,000 RPM`, `20.2 bhp @ 6,100 RPM`, redline `6,500`), real 5-speed ratios + primary/final (`6.4736`), engine braking, and RPM-driven exhaust pitch.
+  - True slope gravity, aero drag (`CdA` responds to `Panniers` and `Windshield`), and rolling resistance.
+  - Dual-wheel suspension raycasts (front `+69.5 cm`, rear `-69.5 cm`) with airborne gravity fallback, dynamic weight transfer, and fork-dive / squat pitch.
+  - Physics-driven lean cornering (`turn_rate = g * tan(lean) / v`), handlebar leverage (`CafeClubman` sharper, `ApeHanger` slower), separate Front/Rear brakes, combined friction circle (`GripUsage`), and real lowside slide + `2.2s` auto-reset.
+- **Why:** Stable leaning 2-wheel dynamics, zero plugin bloat, and mathematically verifiable right in `tests/validate_catalog.py`.
+- **Revisit when:** Adding manual clutch, surface-dependent tire grip (wet monsoon tarmac / gravel shoulder / mud), and wheel spin/steering-bar visual animation.

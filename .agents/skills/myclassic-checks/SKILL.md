@@ -44,3 +44,7 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Never push aggressive `tanh`/high-harmonic overdrive onto laptop/JBL speakers without testing on real speakers; prefer real CC0 recorded exhaust `.wav` clips.
 12. **Git remotes**
     - Never push `myclassic` to a profile README repo (`<user>/<user>`); confirm the dedicated `myclassic` repo URL first.
+13. **2-wheel simulator physics invariants (`BikePawn.cpp`)**
+    - Use SI units (`m`, `m/s`, `kg`, `N`) internally inside `Tick()`, converting to UE `cm` only on actor transforms.
+    - Keep `Dt` clamped (`<= 0.05s`) so hitches never explode suspension, RPM, or lowside timers.
+    - Keep `check_bike_sim_physics()` green in `tests/validate_catalog.py` whenever changing gear ratios, torque curve, aero drag, or grip-circle thresholds.

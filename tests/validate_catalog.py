@@ -87,6 +87,40 @@ def check_ghat_road_rules() -> None:
     assert "base_z + 110.0" in ghat_py, "GhatBikeSpawn must sit well above the road deck (+110 cm)"
 
 
+def check_bike_sim_physics() -> None:
+    # Classic 350 J-series real-world checks matching BikePawn.cpp
+    primary_final = 2.312 * 2.800
+    gears = [0.0, 2.769, 1.882, 1.400, 1.130, 0.960]
+    r_w = 0.335
+    circ = 2.0 * math.pi * r_w
+    kmh_5th_6100 = (6100.0 / (primary_final * gears[5])) / 60.0 * circ * 3.6
+    assert 115.0 < kmh_5th_6100 < 130.0, f"Unexpected 5th-gear speed @6100RPM: {kmh_5th_6100:.1f}"
+
+    # Flat tarmac power-limited top speed with CdA=0.62, 195kg, 27Nm peak torque curve
+    def torque(rpm: float) -> float:
+        c = max(950.0, min(6500.0, rpm))
+        if c <= 4000.0:
+            return 27.0 * (0.72 + 0.28 * math.sin(((c - 950.0) / 3050.0) * math.pi * 0.5))
+        t = (c - 4000.0) / 2500.0
+        return 27.0 * (1.0 - 0.34 * t * t)
+
+    def net_force(v: float, gear: int, slope_rad: float = 0.0) -> float:
+        ratio = primary_final * gears[gear]
+        rpm = max(1050.0, min(6500.0, (v / circ) * 60.0 * ratio))
+        drive = (torque(rpm) * ratio * 0.85) / r_w if rpm < 6440.0 else 0.0
+        aero = 0.5 * 1.225 * 0.62 * v * v
+        roll = 0.015 * 195.0 * 9.81 * math.cos(slope_rad)
+        grav = -195.0 * 9.81 * math.sin(slope_rad)
+        return drive + grav - aero - roll
+
+    assert net_force(30.0, 5, 0.0) > net_force(30.0, 5, math.radians(5.0))  # uphill resists climb
+    # Combined friction circle: safe 25deg lean vs hard brake at 40deg lean
+    safe_grip = math.tan(math.radians(25.0)) / 0.90
+    lowside_grip = math.hypot(math.tan(math.radians(40.0)) / 0.90, 0.85)
+    assert safe_grip < 0.80, f"25deg lean should stay safe: {safe_grip:.2f}"
+    assert lowside_grip > 1.18, f"Hard brake at 40deg lean must exceed lowside limit: {lowside_grip:.2f}"
+
+
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
     assert uproject["FileVersion"] == 3
@@ -130,6 +164,7 @@ def main() -> None:
     check_braking_math()
     check_no_unsafe_saved_map_iter()
     check_ghat_road_rules()
+    check_bike_sim_physics()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "

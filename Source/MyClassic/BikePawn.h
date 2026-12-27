@@ -57,7 +57,31 @@ public:
     FText GetEquippedPartDisplayName(EBikePartSlot Slot) const;
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
-    float GetSpeedKmh() const { return FMath::Abs(CurrentSpeedCmPerSec) * 0.036f; }
+    float GetSpeedKmh() const { return FMath::Abs(CurrentSpeedMps) * 3.6f; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetEngineRpm() const { return EngineRpm; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    int32 GetCurrentGear() const { return CurrentGear; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsAutoShiftEnabled() const { return bAutoShift; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetLeanAngleDeg() const { return CurrentLeanDeg; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetGripUsage() const { return GripUsage; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsLowsideActive() const { return bLowside; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetFrontBrakeForce() const { return FrontBrakeForce; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetRearBrakeForce() const { return RearBrakeForce; }
 
 protected:
     virtual void BeginPlay() override;
@@ -84,10 +108,13 @@ protected:
     float GroundClearanceCm = 0.0f;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Braking", meta = (ClampMin = "0.1", ClampMax = "1.5"))
-    float TireGripMu = 0.85f;
+    float TireGripMu = 0.90f;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Braking", meta = (ClampMin = "0.0", ClampMax = "1.0"))
     float FrontBrakeBias = 0.70f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Ride")
+    bool bAutoShift = false;
 
 private:
     void RecomputeStats();
@@ -97,12 +124,21 @@ private:
     void AddLookPitch(float Value);
     void StartBrake();
     void StopBrake();
+    void ShiftUp();
+    void ShiftDown();
+    void ToggleAutoShift();
     void ZoomCamera(float DeltaLength);
     void ZoomIn();
     void ZoomOut();
     void ApplyInputMode();
+    float EvaluateEngineTorqueNm(float Rpm) const;
+    void ResetFromLowside();
 
     bool bGarageMode = true;
+    bool bLowside = false;
+    float LowsideTimer = 0.0f;
+    float LowsideSide = 1.0f;
+    float GripOverLimitTimer = 0.0f;
 
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;
@@ -119,9 +155,15 @@ private:
     FBikeStats CurrentStats;
     float ThrottleInput = 0.0f;
     float SteerInput = 0.0f;
-    bool bBraking = false;
-    float CurrentSpeedCmPerSec = 0.0f;
+    bool bFrontBraking = false;
+    float FrontBrakeForce = 0.0f;
+    float RearBrakeForce = 0.0f;
+    float CurrentSpeedMps = 0.0f;
+    float VerticalVelMps = 0.0f;
     float CurrentLeanDeg = 0.0f;
     float CurrentPitchDeg = 0.0f;
-    float CurrentBrakeForce = 0.0f;
+    float EngineRpm = 1050.0f;
+    int32 CurrentGear = 1;
+    float GripUsage = 0.0f;
+    float LongAccelMps2 = 0.0f;
 };

@@ -101,6 +101,9 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAxis(TEXT("LookPitch"), this, &ABikePawn::AddLookPitch);
     PlayerInputComponent->BindAction(TEXT("Brake"), IE_Pressed, this, &ABikePawn::StartBrake);
     PlayerInputComponent->BindAction(TEXT("Brake"), IE_Released, this, &ABikePawn::StopBrake);
+    PlayerInputComponent->BindAction(TEXT("ShiftUp"), IE_Pressed, this, &ABikePawn::ShiftUp);
+    PlayerInputComponent->BindAction(TEXT("ShiftDown"), IE_Pressed, this, &ABikePawn::ShiftDown);
+    PlayerInputComponent->BindAction(TEXT("ToggleAutoShift"), IE_Pressed, this, &ABikePawn::ToggleAutoShift);
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
     PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
     PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
@@ -331,9 +334,16 @@ void ABikePawn::SetGarageMode(bool bEnabled)
     bGarageMode = bEnabled;
     if (bGarageMode)
     {
-        CurrentSpeedCmPerSec = 0.0f;
+        CurrentSpeedMps = 0.0f;
+        VerticalVelMps = 0.0f;
         CurrentLeanDeg = 0.0f;
-        CurrentBrakeForce = 0.0f;
+        FrontBrakeForce = 0.0f;
+        RearBrakeForce = 0.0f;
+        GripUsage = 0.0f;
+        EngineRpm = 1050.0f;
+        bLowside = false;
+        LowsideTimer = 0.0f;
+        GripOverLimitTimer = 0.0f;
         ThrottleInput = 0.0f;
         SteerInput = 0.0f;
     }
@@ -397,80 +407,283 @@ void ABikePawn::RecomputeStats()
     CurrentStats.ExhaustPitch = FMath::Clamp(CurrentStats.ExhaustPitch, 0.5f, 2.0f);
 }
 
+float ABikePawn::EvaluateEngineTorqueNm(float Rpm) const
+{
+    // Normalized Classic 350 J-series torque curve: strong low-end, peaks at 4,000 RPM, tapers past 6,100 RPM.
+    const float Clamped = FMath::Clamp(Rpm, 950.0f, 6500.0f);
+    float Factor = 0.72f;
+    if (Clamped <= 4000.0f)
+    {
+        const float T = (Clamped - 950.0f) / 3050.0f;
+        Factor = 0.72f + 0.28f * FMath::Sin(T * HALF_PI);
+    }
+    else
+    {
+        const float T = (Clamped - 4000.0f) / 2500.0f;
+        Factor = 1.0f - 0.34f * (T * T);
+    }
+    return CurrentStats.TorqueNm * Factor;
+}
+
+void ABikePawn::ResetFromLowside()
+{
+    bLowside = false;
+    LowsideTimer = 0.0f;
+    GripOverLimitTimer = 0.0f;
+    CurrentSpeedMps = 0.0f;
+    CurrentLeanDeg = 0.0f;
+    FrontBrakeForce = 0.0f;
+    RearBrakeForce = 0.0f;
+    GripUsage = 0.0f;
+    CurrentGear = 1;
+    EngineRpm = 1050.0f;
+    LongAccelMps2 = 0.0f;
+}
+
 void ABikePawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    // shortcut: ground-trace kinematics follow slopes across open-world terrain; swap for Chaos or custom suspension when jump/airborne physics are added
-    const float PowerToWeight = CurrentStats.TorqueNm / CurrentStats.WeightKg;
-    const float MaxSpeedCmPerSec = (75.0f + CurrentStats.PeakPowerBhp * 2.2f) / 0.036f;
-    const float AccelCmPerSec2 = 2400.0f * PowerToWeight;
+    const float Dt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+    constexpr float Gravity = 9.81f;
+    constexpr float WheelbaseM = 1.39f;
+    constexpr float CgHeightM = 0.56f;
+    constexpr float RearWheelRadiusM = 0.335f;
+    constexpr float PrimaryFinalRatio = 2.312f * 2.800f;  // 6.4736
+    constexpr float GearRatios[6] = {0.0f, 2.769f, 1.882f, 1.400f, 1.130f, 0.960f};
+    constexpr float IdleRpm = 1050.0f;
+    constexpr float RedlineRpm = 6500.0f;
+    constexpr float DrivetrainEff = 0.85f;
 
-    if (bGarageMode)
+    const float MassKg = FMath::Max(50.0f, CurrentStats.WeightKg);
+    const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
+    const float MassScale = FMath::Clamp(BaseMassKg / MassKg, 0.70f, 1.30f);
+
+    // Aero drag reacts to touring mods (panniers add drag, windshield trims slightly).
+    float CdA = 0.62f;
+    if (!GetEquippedPartId(EBikePartSlot::Panniers).IsNone()) { CdA += 0.08f; }
+    if (!GetEquippedPartId(EBikePartSlot::Windshield).IsNone()) { CdA -= 0.04f; }
+
+    // Dual-wheel suspension raycasts (front +69.5cm, rear -69.5cm).
+    FVector Location = GetActorLocation();
+    const FVector Forward3D = GetActorForwardVector();
+    const FVector HorizForward = FVector(Forward3D.X, Forward3D.Y, 0.0f).GetSafeNormal();
+    const FVector FrontWorld = Location + HorizForward * 69.5f;
+    const FVector RearWorld = Location - HorizForward * 69.5f;
+
+    bool bFrontHit = false, bRearHit = false;
+    float FrontZ = Location.Z, RearZ = Location.Z;
+    if (UWorld* World = GetWorld())
     {
-        CurrentSpeedCmPerSec = 0.0f;
-        CurrentLeanDeg = 0.0f;
-        CurrentBrakeForce = 0.0f;
-        ThrottleInput = 0.0f;
-        SteerInput = 0.0f;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(BikeWheelTrace), false, this);
+        FHitResult HitF, HitR;
+        bFrontHit = World->LineTraceSingleByChannel(HitF, FrontWorld + FVector(0, 0, 140), FrontWorld - FVector(0, 0, 220), ECC_Visibility, Params);
+        bRearHit = World->LineTraceSingleByChannel(HitR, RearWorld + FVector(0, 0, 140), RearWorld - FVector(0, 0, 220), ECC_Visibility, Params);
+        if (bFrontHit) { FrontZ = HitF.ImpactPoint.Z; }
+        if (bRearHit) { RearZ = HitR.ImpactPoint.Z; }
+    }
+
+    const bool bGrounded = bFrontHit || bRearHit;
+    float SlopePitchDeg = CurrentPitchDeg;
+    if (bFrontHit && bRearHit)
+    {
+        const float TargetGroundZ = 0.5f * (FrontZ + RearZ) + GroundClearanceCm;
+        SlopePitchDeg = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(FrontZ - RearZ, WheelbaseM * 100.0f)), -32.0f, 32.0f);
+        Location.Z = FMath::FInterpTo(Location.Z, TargetGroundZ, Dt, 14.0f);
+        VerticalVelMps = 0.0f;
+    }
+    else if (bGrounded)
+    {
+        const float TargetGroundZ = (bFrontHit ? FrontZ : RearZ) + GroundClearanceCm;
+        Location.Z = FMath::FInterpTo(Location.Z, TargetGroundZ, Dt, 12.0f);
+        VerticalVelMps = 0.0f;
     }
     else
     {
-        CurrentBrakeForce = FMath::FInterpConstantTo(
-            CurrentBrakeForce,
-            bBraking ? 1.0f : 0.0f,
-            DeltaTime,
-            bBraking ? 3.5f : 6.0f);
+        // Airborne over a crest: fall under gravity with a safe terminal cap.
+        VerticalVelMps = FMath::Clamp(VerticalVelMps - Gravity * Dt, -18.0f, 12.0f);
+        Location.Z += VerticalVelMps * 100.0f * Dt;
+    }
 
-        if (CurrentBrakeForce > KINDA_SMALL_NUMBER)
+    const float SlopeRad = FMath::DegreesToRadians(SlopePitchDeg);
+    float YawDeltaDeg = 0.0f;
+
+    if (bGarageMode)
+    {
+        CurrentSpeedMps = 0.0f;
+        CurrentLeanDeg = 0.0f;
+        FrontBrakeForce = 0.0f;
+        RearBrakeForce = 0.0f;
+        GripUsage = 0.0f;
+        LongAccelMps2 = 0.0f;
+        EngineRpm = FMath::FInterpTo(EngineRpm, IdleRpm, Dt, 5.0f);
+    }
+    else if (bLowside)
+    {
+        // Slide to a stop lying flat, then auto-reset upright on the road.
+        LowsideTimer += Dt;
+        const float SlideDecel = Gravity * 0.55f;
+        CurrentSpeedMps = FMath::FInterpConstantTo(CurrentSpeedMps, 0.0f, Dt, SlideDecel);
+        CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, LowsideSide * 78.0f, Dt, 7.0f);
+        EngineRpm = FMath::FInterpTo(EngineRpm, IdleRpm, Dt, 6.0f);
+        GripUsage = 1.0f;
+        if (LowsideTimer >= 2.2f)
         {
-            // Weight, lean angle, and progressive lever pressure govern stopping distance.
-            const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
-            const float MassRatio = FMath::Clamp(BaseMassKg / CurrentStats.WeightKg, 0.7f, 1.3f);
-            const float LeanPenalty = FMath::Clamp(1.0f - FMath::Abs(CurrentLeanDeg) / 70.0f, 0.55f, 1.0f);
-            const float BrakeDecelCmPerSec2 = 980.0f * TireGripMu * MassRatio * LeanPenalty * CurrentBrakeForce;
-            CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, BrakeDecelCmPerSec2);
+            ResetFromLowside();
         }
-        else if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
+    }
+    else
+    {
+        // Separate Front (Space) and Rear (S while moving) brake levers with progressive ramp.
+        const bool bRearBrakeInput = (ThrottleInput < -0.05f && CurrentSpeedMps > 0.8f);
+        const bool bWalkBackInput = (ThrottleInput < -0.05f && CurrentSpeedMps <= 0.8f);
+        const float PosThrottle = FMath::Max(0.0f, ThrottleInput);
+
+        FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, bFrontBraking ? 1.0f : 0.0f, Dt, bFrontBraking ? 3.8f : 7.0f);
+        RearBrakeForce = FMath::FInterpConstantTo(RearBrakeForce, bRearBrakeInput ? 1.0f : 0.0f, Dt, bRearBrakeInput ? 4.5f : 7.0f);
+
+        // Engine RPM from rear wheel speed in active gear.
+        const float TotalRatio = GearRatios[FMath::Clamp(CurrentGear, 0, 5)] * PrimaryFinalRatio;
+        if (CurrentGear > 0 && TotalRatio > 0.0f)
         {
-            const float DirectionScale = ThrottleInput > 0.0f ? 1.0f : 0.35f;
-            CurrentSpeedCmPerSec = FMath::Clamp(
-                CurrentSpeedCmPerSec + ThrottleInput * AccelCmPerSec2 * DirectionScale * DeltaTime,
-                -600.0f,
-                MaxSpeedCmPerSec);
+            const float WheelRpm = (FMath::Max(0.0f, CurrentSpeedMps) / (TWO_PI * RearWheelRadiusM)) * 60.0f;
+            const float TargetRpm = FMath::Clamp(WheelRpm * TotalRatio, IdleRpm, RedlineRpm);
+            EngineRpm = FMath::FInterpTo(EngineRpm, TargetRpm, Dt, 10.0f);
         }
         else
         {
-            CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 220.0f);
+            const float FreeRpm = IdleRpm + PosThrottle * (RedlineRpm - IdleRpm) * 0.85f;
+            EngineRpm = FMath::FInterpTo(EngineRpm, FreeRpm, Dt, PosThrottle > 0.05f ? 5.0f : 3.5f);
         }
-    }
 
-    const float SpeedRatio = FMath::Clamp(FMath::Abs(CurrentSpeedCmPerSec) / MaxSpeedCmPerSec, 0.0f, 1.0f);
-    const float TurnDirection = CurrentSpeedCmPerSec >= -1.0f ? 1.0f : -1.0f;
-    const float YawDeltaDeg = SteerInput * 65.0f * FMath::Clamp(SpeedRatio * 3.0f, 0.0f, 1.0f) * TurnDirection * DeltaTime;
-    const float TargetLeanDeg = SteerInput * 28.0f * FMath::Clamp(SpeedRatio * 2.2f, 0.0f, 1.0f);
-    CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, TargetLeanDeg, DeltaTime, 6.0f);
-
-    FVector Location = GetActorLocation();
-    float TargetPitchDeg = 0.0f;
-    const FVector HorizontalForward = FVector(GetActorForwardVector().X, GetActorForwardVector().Y, 0.0f).GetSafeNormal();
-    if (UWorld* World = GetWorld())
-    {
-        FHitResult Hit;
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(BikeGroundTrace), false, this);
-        const FVector Start = Location + FVector(0.0f, 0.0f, 120.0f);
-        const FVector End = Location - FVector(0.0f, 0.0f, 250.0f);
-        if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+        // Optional auto-shift (toggle with T).
+        if (bAutoShift && CurrentGear > 0)
         {
-            Location.Z = FMath::FInterpTo(Location.Z, Hit.ImpactPoint.Z + GroundClearanceCm, DeltaTime, 12.0f);
-            TargetPitchDeg = FMath::Clamp(
-                FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Hit.ImpactNormal, -HorizontalForward), Hit.ImpactNormal.Z)),
-                -35.0f,
-                35.0f);
+            if (EngineRpm > 5400.0f && CurrentGear < 5 && PosThrottle > 0.2f)
+            {
+                ++CurrentGear;
+            }
+            else if (EngineRpm < 2100.0f && CurrentGear > 1 && CurrentSpeedMps > 0.5f)
+            {
+                --CurrentGear;
+            }
+        }
+
+        // Drive & engine braking force at rear tire.
+        float DriveForceN = 0.0f;
+        if (bGrounded && CurrentGear > 0 && TotalRatio > 0.0f)
+        {
+            if (PosThrottle > 0.05f && EngineRpm < RedlineRpm - 60.0f)
+            {
+                const float WheelTorque = EvaluateEngineTorqueNm(EngineRpm) * TotalRatio * DrivetrainEff * PosThrottle;
+                DriveForceN = WheelTorque / RearWheelRadiusM;
+            }
+            else if (CurrentSpeedMps > 1.2f)
+            {
+                // Authentic single-cylinder engine braking when rolling off throttle.
+                const float EngBrakeTorque = (2.2f + 0.0022f * EngineRpm) * TotalRatio * 0.65f;
+                DriveForceN = -EngBrakeTorque / RearWheelRadiusM;
+            }
+        }
+        else if (bGrounded && bWalkBackInput)
+        {
+            CurrentSpeedMps = FMath::FInterpConstantTo(CurrentSpeedMps, -1.6f, Dt, 2.2f);
+        }
+
+        // Dynamic weight transfer between front & rear tires.
+        const float NormalTotal = MassKg * Gravity * FMath::Cos(SlopeRad);
+        const float LoadTransfer = FMath::Clamp((MassKg * LongAccelMps2 * CgHeightM) / WheelbaseM, -0.45f * NormalTotal, 0.45f * NormalTotal);
+        const float FrontLoad = FMath::Clamp(0.50f * NormalTotal - LoadTransfer, 0.15f * NormalTotal, 0.90f * NormalTotal);
+        const float RearLoad = FMath::Max(0.10f * NormalTotal, NormalTotal - FrontLoad);
+
+        // Separate front/rear brake forces clamped to per-wheel grip.
+        float BrakeForceN = 0.0f;
+        if (bGrounded && (FrontBrakeForce > KINDA_SMALL_NUMBER || RearBrakeForce > KINDA_SMALL_NUMBER))
+        {
+            const float ReqFront = FrontBrakeForce * NormalTotal * TireGripMu * FrontBrakeBias * 1.15f;
+            const float ReqRear = RearBrakeForce * NormalTotal * TireGripMu * (1.0f - FrontBrakeBias) * 1.10f;
+            const float ClampedFront = FMath::Min(ReqFront, FrontLoad * TireGripMu);
+            const float ClampedRear = FMath::Min(ReqRear, RearLoad * TireGripMu);
+            BrakeForceN = ClampedFront + ClampedRear;
+        }
+
+        // Slope gravity + aero drag + rolling resistance.
+        const float GravityForceN = -MassKg * Gravity * FMath::Sin(SlopeRad);
+        const float AeroDragN = 0.5f * 1.225f * CdA * CurrentSpeedMps * FMath::Abs(CurrentSpeedMps);
+        const float RollResistN = (FMath::Abs(CurrentSpeedMps) > 0.05f ? FMath::Sign(CurrentSpeedMps) : 0.0f) * 0.015f * NormalTotal;
+
+        float NetForceN = DriveForceN + GravityForceN - AeroDragN - RollResistN;
+        if (CurrentSpeedMps > 0.0f)
+        {
+            NetForceN -= BrakeForceN;
+        }
+        else if (CurrentSpeedMps < 0.0f)
+        {
+            NetForceN += BrakeForceN;
+        }
+
+        if (!bWalkBackInput)
+        {
+            const float PrevSpeed = CurrentSpeedMps;
+            CurrentSpeedMps += (NetForceN / MassKg) * Dt;
+            if (BrakeForceN > FMath::Abs(DriveForceN + GravityForceN) && FMath::Sign(PrevSpeed) != FMath::Sign(CurrentSpeedMps))
+            {
+                CurrentSpeedMps = 0.0f;
+            }
+            CurrentSpeedMps = FMath::Clamp(CurrentSpeedMps, -1.8f, 38.0f);
+            LongAccelMps2 = (Dt > KINDA_SMALL_NUMBER) ? FMath::FInterpTo(LongAccelMps2, (CurrentSpeedMps - PrevSpeed) / Dt, Dt, 10.0f) : 0.0f;
+        }
+
+        // Lean-based steering; handlebar leverage & mass govern roll rate.
+        float BarLeverage = 1.0f;
+        const FName BarId = GetEquippedPartId(EBikePartSlot::Handlebar);
+        if (BarId == TEXT("hb_ape_hanger_10")) { BarLeverage = 0.80f; }
+        else if (BarId == TEXT("hb_cafe_clipon")) { BarLeverage = 1.20f; }
+
+        const float SpeedAbs = FMath::Abs(CurrentSpeedMps);
+        const float RollSpeed = 4.6f * MassScale * BarLeverage;
+        const float TargetLeanDeg = SpeedAbs > 1.2f ? SteerInput * 40.0f * FMath::Clamp(SpeedAbs / 8.0f, 0.25f, 1.0f) : 0.0f;
+        CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, TargetLeanDeg, Dt, RollSpeed);
+
+        if (SpeedAbs > 3.3f)
+        {
+            // Physics-driven cornering: turn_rate = g * tan(lean) / v
+            const float LeanRad = FMath::DegreesToRadians(CurrentLeanDeg);
+            const float YawRateRad = (Gravity * FMath::Tan(LeanRad)) / SpeedAbs;
+            YawDeltaDeg = FMath::RadiansToDegrees(YawRateRad) * (CurrentSpeedMps >= 0.0f ? 1.0f : -1.0f) * Dt;
+        }
+        else if (SpeedAbs > 0.1f)
+        {
+            YawDeltaDeg = SteerInput * 75.0f * FMath::Clamp(SpeedAbs / 3.3f, 0.0f, 1.0f) * (CurrentSpeedMps >= 0.0f ? 1.0f : -1.0f) * Dt;
+        }
+
+        // Combined friction circle (longitudinal + lateral grip demand).
+        const float MaxLatG = TireGripMu;
+        const float LatDemand = bGrounded && SpeedAbs > 2.5f ? FMath::Abs(FMath::Tan(FMath::DegreesToRadians(CurrentLeanDeg))) / MaxLatG : 0.0f;
+        const float LongDemand = bGrounded && (FrontBrakeForce > 0.05f || RearBrakeForce > 0.05f)
+            ? FMath::Abs(BrakeForceN / FMath::Max(1.0f, MassKg * Gravity * TireGripMu))
+            : 0.0f;
+        GripUsage = FMath::Sqrt(LatDemand * LatDemand + LongDemand * LongDemand);
+
+        if (GripUsage > 1.18f && SpeedAbs > 5.0f)
+        {
+            GripOverLimitTimer += Dt;
+            if (GripOverLimitTimer > 0.18f)
+            {
+                bLowside = true;
+                LowsideTimer = 0.0f;
+                LowsideSide = FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f;
+            }
+        }
+        else
+        {
+            GripOverLimitTimer = FMath::Max(0.0f, GripOverLimitTimer - Dt * 2.0f);
         }
     }
-    const float BrakeDiveDeg = CurrentBrakeForce * FrontBrakeBias * FMath::Clamp(CurrentSpeedCmPerSec / 400.0f, 0.0f, 1.0f) * 6.5f;
-    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, TargetPitchDeg - BrakeDiveDeg, DeltaTime, 8.0f);
+
+    // Visual pitch = slope + braking fork dive - throttle rear squat.
+    const float SuspensionPitch = FMath::Clamp(LongAccelMps2 * 0.65f, -7.5f, 4.0f);
+    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch, Dt, 9.0f);
 
     FRotator NewRot = GetActorRotation();
     NewRot.Yaw += YawDeltaDeg;
@@ -479,11 +692,12 @@ void ABikePawn::Tick(float DeltaTime)
     SetActorRotation(NewRot);
 
     SetActorLocation(Location, true);
-    AddActorWorldOffset(GetActorForwardVector() * CurrentSpeedCmPerSec * DeltaTime, true);
+    AddActorWorldOffset(HorizForward * CurrentSpeedMps * 100.0f * Dt, true);
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())
     {
-        ExhaustAudio->SetPitchMultiplier((0.8f + SpeedRatio * 1.4f) * CurrentStats.ExhaustPitch);
+        const float RpmRatio = FMath::Clamp((EngineRpm - IdleRpm) / (RedlineRpm - IdleRpm), 0.0f, 1.0f);
+        ExhaustAudio->SetPitchMultiplier((0.76f + RpmRatio * 1.18f) * CurrentStats.ExhaustPitch);
     }
 }
 
@@ -540,10 +754,31 @@ void ABikePawn::ZoomOut()
 
 void ABikePawn::StartBrake()
 {
-    bBraking = true;
+    bFrontBraking = true;
 }
 
 void ABikePawn::StopBrake()
 {
-    bBraking = false;
+    bFrontBraking = false;
+}
+
+void ABikePawn::ShiftUp()
+{
+    if (!bGarageMode && !bLowside && CurrentGear < 5)
+    {
+        ++CurrentGear;
+    }
+}
+
+void ABikePawn::ShiftDown()
+{
+    if (!bGarageMode && !bLowside && CurrentGear > 0)
+    {
+        --CurrentGear;
+    }
+}
+
+void ABikePawn::ToggleAutoShift()
+{
+    bAutoShift = !bAutoShift;
 }

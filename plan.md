@@ -118,7 +118,8 @@
 - [ ] Basic Indian road life & hazards (auto-rickshaws, trucks, buses, cows, speedbreakers, potholes) + working **horn**
 
 ### Phase 4 — Physics Upgrade, More Regions & Community Mods
-- [ ] Replace `shortcut:` ground-trace kinematics in `BikePawn.cpp` with Chaos / custom motorcycle suspension physics
+- [x] Replace `shortcut:` ground-trace kinematics in `BikePawn.cpp` with custom realistic 2-wheel simulator physics (5-speed gearbox `E`/`Q` + Auto `T`, J-series torque curve, dual-wheel raycasts, aero drag, weight transfer, separate Front/Rear brakes, friction circle + lowside reset)
+- [ ] Add manual clutch, surface-specific grip (wet monsoon asphalt / gravel shoulder), and visual wheel/fork animation
 - [ ] Expand open-world regions (Konkan coast, Rajasthan desert highway, Ladakh passes, Western Ghats)
 - [ ] Add more real-world bikes (Hunter 350, Meteor 350, Himalayan 450, Interceptor 650) via `Data/*.json`
 - [ ] Initialize Git + GitHub open-source repo with contributor guide (`CONTRIBUTING.md`) for adding bikes/mods/regions
