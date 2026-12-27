@@ -427,8 +427,7 @@ void ABikePawn::Tick(float DeltaTime)
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())
     {
-        const float SpeedPitch = bGarageMode ? 1.0f : (0.95f + SpeedRatio * 1.45f);
-        ExhaustAudio->SetPitchMultiplier(SpeedPitch * CurrentStats.ExhaustPitch);
+        ExhaustAudio->SetPitchMultiplier((0.8f + SpeedRatio * 1.4f) * CurrentStats.ExhaustPitch);
     }
 }
 

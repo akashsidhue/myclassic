@@ -27,7 +27,8 @@ def get_mat(name: str, rgba=(0.5, 0.5, 0.5, 1.0), metallic=0.0, roughness=0.5):
     if mat:
         return mat
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if not mat.node_tree:
+        mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         bsdf.inputs["Base Color"].default_value = rgba
@@ -266,6 +267,7 @@ def build_base_chassis():
     m_chrome = get_mat("Mat_Chrome", (0.88, 0.89, 0.92, 1.0), metallic=0.98, roughness=0.10)
     m_fender = get_mat("Mat_Fender", (0.03, 0.035, 0.045, 1.0), metallic=0.45, roughness=0.20)
     m_red = get_mat("Mat_TailRed", (0.85, 0.05, 0.05, 1.0), metallic=0.1, roughness=0.25)
+    m_amber = get_mat("Mat_Amber", (0.95, 0.45, 0.03, 1.0), metallic=0.05, roughness=0.20)
 
     # Double-cradle frame + backbone + steering head
     add_cyl((0.42, 0.0, 0.86), (0.50, 0.0, 1.02), 0.032, m_frame, name="SteeringHead")
@@ -296,9 +298,14 @@ def build_base_chassis():
         # Thick telescopic front forks + classic RE upper shrouds
         add_cyl((0.46, sy * 0.105, 0.99), (0.695, sy * 0.105, 0.35), 0.024, m_chrome, name=f"ForkLeg_{sy}")
         add_cyl((0.46, sy * 0.105, 0.99), (0.555, sy * 0.105, 0.73), 0.036, m_fender, name=f"ForkShroud_{sy}")
-        # Footpeg + side toolbox panel
+        # Footpeg + rounded tucked side toolbox panel
         add_cyl((0.02, sy * 0.13, 0.30), (0.02, sy * 0.27, 0.30), 0.015, m_frame, name=f"Footpeg_{sy}")
-        add_box((-0.18, sy * 0.125, 0.60), (0.28, 0.075, 0.18), m_fender, bevel=0.025, name=f"SideBox_{sy}")
+        add_box((-0.20, sy * 0.112, 0.56), (0.24, 0.062, 0.155), m_fender, bevel=0.030, name=f"SideBox_{sy}")
+        # Classic round amber turn indicators (front & rear)
+        add_cyl((0.53, sy * 0.11, 0.86), (0.53, sy * 0.18, 0.86), 0.006, m_chrome, segs=8)
+        add_cyl((0.51, sy * 0.18, 0.86), (0.55, sy * 0.18, 0.86), 0.022, m_amber, segs=14)
+        add_cyl((-0.90, sy * 0.10, 0.64), (-0.90, sy * 0.17, 0.64), 0.006, m_chrome, segs=8)
+        add_cyl((-0.92, sy * 0.17, 0.64), (-0.88, sy * 0.17, 0.64), 0.020, m_amber, segs=14)
 
     # Triple clamps
     add_box((0.46, 0.0, 0.99), (0.09, 0.26, 0.028), m_chrome, bevel=0.006, name="UpperClamp")
@@ -322,10 +329,27 @@ def build_base_chassis():
         m_chrome,
         name="ExhaustHeader",
     )
+    # Muffler clamp collar + right-side kickstart lever + folded side stand
+    add_cyl((-0.13, -0.18, 0.26), (-0.17, -0.18, 0.26), 0.029, m_chrome, segs=18, name="ExhaustCollar")
+    add_tube(
+        [(0.00, -0.16, 0.34), (-0.06, -0.22, 0.33), (-0.16, -0.22, 0.45)],
+        [0.009, 0.009, 0.011],
+        m_chrome,
+        segs=10,
+        name="Kickstart",
+    )
+    add_cyl((-0.12, 0.14, 0.22), (-0.36, 0.17, 0.19), 0.009, m_frame, segs=8, name="SideStand")
 
     # Vintage deep valanced fenders
     add_fender(0.695, 0.35, 0.40, 0.145, 22.0, 165.0, m_fender, name="FrontFender")
     add_fender(-0.695, 0.335, 0.39, 0.165, 25.0, 168.0, m_fender, name="RearFender")
+
+    # Brake calipers + analog speedometer pod + rear number plate
+    add_box((0.61, 0.065, 0.43), (0.07, 0.04, 0.09), m_frame, bevel=0.008, name="FrontCaliper")
+    add_box((-0.61, 0.065, 0.42), (0.06, 0.036, 0.075), m_frame, bevel=0.008, name="RearCaliper")
+    add_cyl((0.50, 0.0, 1.02), (0.48, 0.0, 1.07), 0.046, m_chrome, segs=22, name="SpeedoPod")
+    add_cyl((0.482, 0.0, 1.066), (0.478, 0.0, 1.073), 0.040, m_frame, segs=22, name="SpeedoDial")
+    add_box((-1.01, 0.0, 0.51), (0.012, 0.19, 0.10), m_frame, rot=(0.0, 0.28, 0.0), bevel=0.004, name="NumberPlate")
 
     # Classic round tail lamp & rear grab loop
     add_cyl((-0.98, 0.0, 0.62), (-1.03, 0.0, 0.62), 0.042, m_red, name="TailLamp")
@@ -341,7 +365,14 @@ def build_base_chassis():
 
 def build_tank():
     clear_scene()
-    add_sculpted_tank(get_mat("Mat_Tank", (0.05, 0.05, 0.06, 1.0), metallic=0.4, roughness=0.18))
+    # Keep Mat_Tank as material slot 0 so BikePawn paint overrides leave pads & cap intact
+    tank_obj = add_sculpted_tank(get_mat("Mat_Tank", (0.05, 0.05, 0.06, 1.0), metallic=0.4, roughness=0.18))
+    m_pad = get_mat("Mat_Rubber", (0.035, 0.035, 0.038, 1.0), metallic=0.0, roughness=0.88)
+    m_cap = get_mat("Mat_Chrome", (0.90, 0.91, 0.94, 1.0), metallic=0.98, roughness=0.08)
+    for sy in (-1.0, 1.0):
+        add_box((-0.07, sy * 0.145, 0.025), (0.16, 0.022, 0.078), m_pad, rot=(0.0, -0.12, sy * -0.18), bevel=0.010, name=f"KneePad_{sy}")
+    add_cyl((0.08, 0.0, 0.155), (0.08, 0.0, 0.175), 0.036, m_cap, segs=20, name="FuelCap")
+    bpy.context.view_layer.objects.active = tank_obj
     export_fbx("SM_Classic350_Tank")
 
 
@@ -406,27 +437,33 @@ def build_handlebars():
 
 
 def build_seats():
-    # Stock split seat
+    # Stock split seat with low rigid pan flush on frame rails
     clear_scene()
-    m_blk = get_mat("Mat_Seat", (0.05, 0.05, 0.055, 1.0), 0.0, 0.72)
-    add_box((0.02, 0.0, 0.02), (0.31, 0.27, 0.085), m_blk, bevel=0.032, name="Rider")
-    add_box((-0.34, 0.0, 0.035), (0.28, 0.22, 0.075), m_blk, bevel=0.028, name="Pillion")
+    m_blk = get_mat("Mat_Seat", (0.045, 0.045, 0.05, 1.0), 0.0, 0.72)
+    m_pan = get_mat("Mat_Frame", (0.04, 0.045, 0.05, 1.0), 0.4, 0.45)
+    add_box((0.02, 0.0, 0.005), (0.31, 0.25, 0.020), m_pan, bevel=0.005, name="RiderPan")
+    add_box((0.02, 0.0, 0.032), (0.30, 0.26, 0.060), m_blk, bevel=0.026, name="Rider")
+    add_box((-0.31, 0.0, 0.005), (0.27, 0.20, 0.018), m_pan, bevel=0.005, name="PillionPan")
+    add_box((-0.31, 0.0, 0.030), (0.26, 0.21, 0.054), m_blk, bevel=0.022, name="Pillion")
     export_fbx("SM_Seat_StockSplit")
 
-    # Brown tan touring seat
+    # Brown tan touring seat (wider plush profile + pan)
     clear_scene()
     m_tan = get_mat("Mat_Seat", (0.34, 0.16, 0.06, 1.0), 0.0, 0.66)
-    add_box((0.01, 0.0, 0.03), (0.36, 0.31, 0.105), m_tan, bevel=0.04, name="TourRider")
-    add_box((-0.35, 0.0, 0.05), (0.32, 0.26, 0.095), m_tan, bevel=0.036, name="TourPillion")
+    m_pan = get_mat("Mat_Frame", (0.04, 0.045, 0.05, 1.0), 0.4, 0.45)
+    add_box((0.01, 0.0, 0.005), (0.36, 0.29, 0.020), m_pan, bevel=0.005, name="TourPanR")
+    add_box((0.01, 0.0, 0.038), (0.35, 0.30, 0.075), m_tan, bevel=0.032, name="TourRider")
+    add_box((-0.33, 0.0, 0.008), (0.31, 0.24, 0.018), m_pan, bevel=0.005, name="TourPanP")
+    add_box((-0.33, 0.0, 0.040), (0.30, 0.25, 0.070), m_tan, bevel=0.028, name="TourPillion")
     export_fbx("SM_Seat_TouringTan")
 
-    # Solo bobber saddle with twin springs
+    # Solo bobber saddle with twin chrome coil springs
     clear_scene()
-    m_blk = get_mat("Mat_Seat", (0.05, 0.05, 0.055, 1.0), 0.0, 0.72)
+    m_blk = get_mat("Mat_Seat", (0.045, 0.045, 0.05, 1.0), 0.0, 0.72)
     m_chr = get_mat("Mat_Spring", (0.85, 0.86, 0.90, 1.0), 0.95, 0.15)
-    add_box((0.04, 0.0, 0.04), (0.29, 0.28, 0.055), m_blk, bevel=0.025, name="BobberPad")
+    add_box((0.05, 0.0, 0.048), (0.29, 0.27, 0.048), m_blk, bevel=0.022, name="BobberPad")
     for sy in (-0.075, 0.075):
-        add_cyl((-0.05, sy, -0.02), (-0.05, sy, 0.03), 0.020, m_chr, segs=12)
+        add_cyl((-0.04, sy, -0.01), (-0.04, sy, 0.035), 0.020, m_chr, segs=12)
     export_fbx("SM_Seat_SingleBobber")
 
 
@@ -555,6 +592,45 @@ def build_guards_and_accessories():
     export_fbx("SM_Bash_Aluminum")
 
 
+def build_garage_studio():
+    """Open-front concrete Indian custom bike workshop backdrop (bike rests at 0,0,0 facing +X)."""
+    clear_scene()
+    m_wall = get_mat("Mat_Wall", (0.14, 0.145, 0.155, 1.0), 0.02, 0.88)
+    m_steel = get_mat("Mat_Steel", (0.055, 0.06, 0.068, 1.0), 0.72, 0.44)
+    m_wood = get_mat("Mat_Wood", (0.26, 0.15, 0.08, 1.0), 0.0, 0.76)
+    m_red = get_mat("Mat_ToolRed", (0.58, 0.07, 0.06, 1.0), 0.25, 0.34)
+    m_lamp = get_mat("Mat_ShopLamp", (1.0, 0.94, 0.82, 1.0), 0.0, 0.15)
+    m_tire = get_mat("Mat_Tire", (0.04, 0.04, 0.045, 1.0), 0.0, 0.88)
+
+    # Back wall (-X) + left wall (+Y in Blender -> -Y in UE5, opposite the front-right 3/4 camera)
+    add_box((-4.60, 0.0, 1.95), (0.24, 9.6, 3.9), m_wall, name="BackWall")
+    add_box((0.0, 4.70, 1.95), (9.4, 0.24, 3.9), m_wall, name="SideWall")
+    # Dark steel I-beam pillars framing the bay
+    for px, py in [(-4.44, -4.50), (-4.44, -1.50), (-4.44, 1.50), (-4.44, 4.50), (-1.50, 4.54), (1.50, 4.54), (4.45, 4.54)]:
+        add_box((px, py, 1.95), (0.20, 0.20, 3.9), m_steel, name="Pillar")
+    # Ceiling trusses & glowing overhead LED shop light bars
+    for bx in (-3.0, -0.8, 1.4):
+        add_box((bx, 0.0, 3.80), (0.18, 9.5, 0.18), m_steel, name="Truss")
+    for ly in (-1.2, 1.2):
+        add_box((-0.4, ly, 3.65), (2.2, 0.14, 0.06), m_lamp, name="LightBar")
+    # Low workbench + red rolling tool chest against back wall
+    add_box((-3.95, 1.4, 0.88), (0.85, 2.6, 0.08), m_wood, bevel=0.01, name="BenchTop")
+    for lx, ly in [(-4.30, 0.2), (-4.30, 2.6), (-3.60, 0.2), (-3.60, 2.6)]:
+        add_box((lx, ly, 0.42), (0.08, 0.08, 0.84), m_steel, name="BenchLeg")
+    add_box((-3.95, -0.85, 0.48), (0.62, 1.15, 0.96), m_red, bevel=0.018, name="ToolChest")
+    # Spare tires stacked neatly in back corner
+    for iz in range(3):
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=0.29, minor_radius=0.085, major_segments=28, minor_segments=12,
+            location=(-3.85, 3.65, 0.085 + iz * 0.17),
+        )
+        _finish(bpy.context.active_object, m_tire, smooth=True)
+    # Subtle floor parking mat under bike (1mm above floor so zero z-fighting with GarageFloor)
+    add_box((0.0, 0.0, 0.004), (3.1, 1.65, 0.008), m_steel, bevel=0.003, name="BikeMat")
+
+    export_fbx("SM_GarageStudio")
+
+
 def main():
     build_base_chassis()
     build_tank()
@@ -563,6 +639,7 @@ def main():
     build_seats()
     build_wheels()
     build_guards_and_accessories()
+    build_garage_studio()
     print(f"Done generating meshes into {OUT_DIR}")
 
 
