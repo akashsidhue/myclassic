@@ -37,6 +37,7 @@
 - **First C++ build PASSED:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** (zero errors, zero warnings).
 - **Catalog importer PASSED:** `scripts/import_catalog_ue.py` ran headless in UE 5.4.4 (**10s**, exit 0) and populated `DA_classic_350.uasset` (`DefaultParts` + all **27** `AvailableParts`) and all **27** `DA_Part_*.uasset` files under `Content/Bikes/classic_350/`.
 - **Phase 1 Garage slice compiled cleanly:** `MyClassicEditor Win64 Development` rebuilt **9/9** in **4.06s** (zero errors, zero warnings).
+- **Modular 3D Classic 350 kit imported:** **25 FBX meshes**, **17 PBR materials**, and **12 sockets** generated via Blender 5.3 and wired into `DA_classic_350`, `BP_Classic350`, and all **27** `DA_Part_*` assets (`len = 214.2 cm`, verified in UE 5.4.4 log).
 - Python **is** installed; `python tests/validate_catalog.py` currently passes:
   `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope + braking math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
 
@@ -100,8 +101,8 @@
 ### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder *(In Progress)*
 - [x] Zero-asset clickable Garage UI (`AGarageHUD` hitboxes across all 12 slots + `START TEST RIDE (G)`), orbit/zoom camera, `AvailableParts` on `UBikeSpecData`, and live re-import into `DA_classic_350.uasset`
 - [x] Shortlist verified free CC0/CC-BY HDRI/texture/model sources in `CREDITS.md`
-- [ ] Source & verify license for base Classic 350 3D model + key aftermarket parts (record in `CREDITS.md`)
-- [ ] Prep model in Blender (scale, orientation `+X` forward, pivot, 12 sockets)
+- [x] Build & import original parametric Blender 5.3 Classic 350 kit (25 FBX meshes, 17 PBR materials, 12 sockets, all 27 parts wired — zero licensing risk)
+- [ ] Upgrade later with photorealistic CC0/CC-BY Classic 350 high-poly mesh & aftermarket parts (record in `CREDITS.md`)
 - [ ] Build moody sunlit Indian workshop scene with Poly Haven HDRI + PBR chrome/paint/leather
 - [ ] Replace zero-asset `AHUD` buttons with styled UMG Garage UI once 3D bike is in place
 

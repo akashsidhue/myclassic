@@ -1,0 +1,246 @@
+"""Import Blender-generated Classic 350 FBX meshes, PBR materials, and 12 sockets into UE 5.4."""
+
+from pathlib import Path
+
+# Part ID -> (FBX stem, optional tank material asset name)
+PART_ASSET_MAP = {
+    "exh_stock_peashooter": ("SM_Exh_StockPeashooter", None),
+    "exh_red_rooster_polestar": ("SM_Exh_RedRooster", None),
+    "exh_aew_te101": ("SM_Exh_AEW", None),
+    "exh_short_bottle": ("SM_Exh_ShortBottle", None),
+    "hb_stock_touring": ("SM_HB_StockTouring", None),
+    "hb_ape_hanger_10": ("SM_HB_ApeHanger", None),
+    "hb_cafe_clipon": ("SM_HB_CafeClubman", None),
+    "seat_stock_split": ("SM_Seat_StockSplit", None),
+    "seat_touring_tan": ("SM_Seat_TouringTan", None),
+    "seat_single_bobber": ("SM_Seat_SingleBobber", None),
+    "fw_spoke_19": ("SM_FW_Spoke19", None),
+    "fw_alloy_black_19": ("SM_FW_AlloyBlack19", None),
+    "rw_spoke_18": ("SM_RW_Spoke18", None),
+    "rw_alloy_black_18": ("SM_RW_AlloyBlack18", None),
+    "guard_butterfly_chrome": ("SM_Guard_ButterflyChrome", None),
+    "guard_zanskar_touring": ("SM_Guard_ZanaTouring", None),
+    "ws_touring_tall": ("SM_WS_TouringTall", None),
+    "mir_stock_chrome": ("SM_Mir_StockChrome", None),
+    "mir_barend_black": ("SM_Mir_BarEndBlack", None),
+    "hl_stock_halogen": ("SM_HL_StockHalogen", None),
+    "hl_led_grill_black": ("SM_HL_LedGrillBlack", None),
+    "pan_ladakh_aluminum": ("SM_Pan_LadakhAluminum", None),
+    "bash_brushed_aluminum": ("SM_Bash_Aluminum", None),
+    "paint_halcyon_black": ("SM_Classic350_Tank", "M_Tank_HalcyonBlack"),
+    "paint_signals_marsh_grey": ("SM_Classic350_Tank", "M_Tank_SignalsMarshGrey"),
+    "paint_chrome_red": ("SM_Classic350_Tank", "M_Tank_ChromeRed"),
+    "paint_stealth_black": ("SM_Classic350_Tank", "M_Tank_StealthBlack"),
+}
+
+# Socket locations in UE5 cm (+X forward, +Y right, +Z up; Blender +Y left flips to UE5 -Y)
+SOCKETS_CM = {
+    "socket_exhaust": (-15.0, 18.0, 26.0),
+    "socket_handlebar": (40.0, 0.0, 101.0),
+    "socket_seat": (-20.0, 0.0, 78.0),
+    "socket_front_wheel": (69.5, 0.0, 35.0),
+    "socket_rear_wheel": (-69.5, 0.0, 33.5),
+    "socket_crash_guard": (32.0, 0.0, 44.0),
+    "socket_windshield": (55.0, 0.0, 106.0),
+    "socket_mirrors": (42.0, 0.0, 111.0),
+    "socket_headlamp": (57.0, 0.0, 90.0),
+    "socket_panniers": (-66.0, 0.0, 61.0),
+    "socket_bash_plate": (18.0, 0.0, 20.0),
+    "socket_tank": (22.0, 0.0, 89.0),
+}
+
+
+def _make_pbr_material(unreal, pkg: str, name: str, rgb, metallic: float, roughness: float, emissive=0.0, opacity=None):
+    full = f"{pkg}/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(full):
+        unreal.EditorAssetLibrary.delete_asset(full)
+
+    factory = unreal.MaterialFactoryNew()
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, pkg, unreal.Material, factory)
+    mel = unreal.MaterialEditingLibrary
+
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -100)
+    col.set_editor_property("constant", unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1.0))
+    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    met = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 60)
+    met.set_editor_property("r", float(metallic))
+    mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 160)
+    rgh.set_editor_property("r", float(roughness))
+    mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if emissive > 0.0:
+        em = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 260)
+        em.set_editor_property("constant", unreal.LinearColor(rgb[0] * emissive, rgb[1] * emissive, rgb[2] * emissive, 1.0))
+        mel.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+    if opacity is not None:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        op = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 360)
+        op.set_editor_property("r", float(opacity))
+        mel.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def _import_fbx(unreal, fbx_path: Path, dest_pkg: str):
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", str(fbx_path))
+    task.set_editor_property("destination_path", dest_pkg)
+    task.set_editor_property("destination_name", fbx_path.stem)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", True)
+
+    opts = unreal.FbxImportUI()
+    opts.set_editor_property("import_mesh", True)
+    opts.set_editor_property("import_as_skeletal", False)
+    opts.set_editor_property("import_materials", False)
+    opts.set_editor_property("import_textures", False)
+    opts.static_mesh_import_data.set_editor_property("combine_meshes", True)
+    opts.static_mesh_import_data.set_editor_property("auto_generate_collision", False)
+    opts.static_mesh_import_data.set_editor_property("convert_scene", True)
+    opts.static_mesh_import_data.set_editor_property("force_front_x_axis", False)
+    opts.static_mesh_import_data.set_editor_property("import_uniform_scale", 1.0)
+    task.set_editor_property("options", opts)
+
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    return unreal.EditorAssetLibrary.load_asset(f"{dest_pkg}/{fbx_path.stem}")
+
+
+def _assign_materials_by_slot(mesh, mats_by_slot: dict, fallback_mat):
+    for idx, sm in enumerate(mesh.get_editor_property("static_materials")):
+        slot_name = str(sm.get_editor_property("material_slot_name"))
+        chosen = mats_by_slot.get(slot_name, fallback_mat)
+        if chosen:
+            mesh.set_material(idx, chosen)
+
+
+def _ensure_sockets(unreal, base_mesh):
+    for sname, loc in SOCKETS_CM.items():
+        existing = base_mesh.find_socket(sname)
+        if existing:
+            sock = existing
+        else:
+            sock = unreal.StaticMeshSocket(outer=base_mesh)
+            sock.set_editor_property("socket_name", sname)
+            base_mesh.add_socket(sock)
+        sock.set_editor_property("relative_location", unreal.Vector(loc[0], loc[1], loc[2]))
+
+
+def import_all() -> None:
+    import unreal
+
+    root = Path(unreal.Paths.project_dir())
+    fbx_dir = root / "Art" / "classic_350"
+    mesh_pkg = "/Game/Bikes/classic_350/Meshes"
+    mat_pkg = "/Game/Bikes/classic_350/Materials"
+    unreal.EditorAssetLibrary.make_directory(mesh_pkg)
+    unreal.EditorAssetLibrary.make_directory(mat_pkg)
+
+    # PBR Materials
+    m_frame = _make_pbr_material(unreal, mat_pkg, "M_Frame", (0.04, 0.045, 0.05), 0.35, 0.45)
+    m_chrome = _make_pbr_material(unreal, mat_pkg, "M_Chrome", (0.88, 0.89, 0.92), 0.98, 0.09)
+    m_fender = _make_pbr_material(unreal, mat_pkg, "M_Fender", (0.03, 0.035, 0.045), 0.48, 0.18)
+    m_tail = _make_pbr_material(unreal, mat_pkg, "M_TailRed", (0.85, 0.04, 0.04), 0.1, 0.22, emissive=2.5)
+    m_tire = _make_pbr_material(unreal, mat_pkg, "M_Tire", (0.04, 0.04, 0.045), 0.0, 0.88)
+    m_alloy = _make_pbr_material(unreal, mat_pkg, "M_BlackAlloy", (0.06, 0.065, 0.075), 0.78, 0.26)
+    m_black = _make_pbr_material(unreal, mat_pkg, "M_BlackMetal", (0.06, 0.065, 0.075), 0.65, 0.40)
+    m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.74, 0.76, 0.79), 0.90, 0.28)
+    m_seat_blk = _make_pbr_material(unreal, mat_pkg, "M_SeatBlack", (0.05, 0.05, 0.055), 0.0, 0.74)
+    m_seat_tan = _make_pbr_material(unreal, mat_pkg, "M_SeatTan", (0.36, 0.16, 0.055), 0.0, 0.66)
+    m_glass = _make_pbr_material(unreal, mat_pkg, "M_Glass", (0.82, 0.90, 0.96), 0.0, 0.06, opacity=0.32)
+    m_lens_warm = _make_pbr_material(unreal, mat_pkg, "M_LensWarm", (1.0, 0.90, 0.68), 0.0, 0.12, emissive=3.0)
+    m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.5)
+
+    tank_mats = {
+        "M_Tank_HalcyonBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", (0.025, 0.03, 0.038), 0.42, 0.14),
+        "M_Tank_SignalsMarshGrey": _make_pbr_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", (0.34, 0.32, 0.24), 0.08, 0.62),
+        "M_Tank_ChromeRed": _make_pbr_material(unreal, mat_pkg, "M_Tank_ChromeRed", (0.48, 0.02, 0.03), 0.80, 0.11),
+        "M_Tank_StealthBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_StealthBlack", (0.04, 0.042, 0.048), 0.28, 0.48),
+    }
+
+    # Import all FBX files fresh so updated scale/bounds always apply
+    if unreal.EditorAssetLibrary.does_directory_exist(mesh_pkg):
+        unreal.EditorAssetLibrary.delete_directory(mesh_pkg)
+    unreal.EditorAssetLibrary.make_directory(mesh_pkg)
+    meshes = {}
+    for fbx in sorted(fbx_dir.glob("*.fbx")):
+        meshes[fbx.stem] = _import_fbx(unreal, fbx, mesh_pkg)
+
+    base = meshes["SM_Classic350_Base"]
+    _assign_materials_by_slot(
+        base,
+        {"Mat_Frame": m_frame, "Mat_Chrome": m_chrome, "Mat_Fender": m_fender, "Mat_TailRed": m_tail},
+        m_frame,
+    )
+    _ensure_sockets(unreal, base)
+    unreal.EditorAssetLibrary.save_loaded_asset(base)
+    bb = base.get_bounding_box()
+    length_cm = bb.max.x - bb.min.x
+    unreal.log(f"Base bounds min=({bb.min.x:.1f},{bb.min.y:.1f},{bb.min.z:.1f}) max=({bb.max.x:.1f},{bb.max.y:.1f},{bb.max.z:.1f}) len={length_cm:.1f}cm")
+    if not (180.0 < length_cm < 250.0):
+        raise RuntimeError(f"Unexpected Classic 350 base length: {length_cm:.1f} cm (expected ~210cm)")
+
+    # Assign per-mesh materials
+    _assign_materials_by_slot(meshes["SM_Classic350_Tank"], {"Mat_Tank": tank_mats["M_Tank_HalcyonBlack"]}, tank_mats["M_Tank_HalcyonBlack"])
+    _assign_materials_by_slot(meshes["SM_Exh_StockPeashooter"], {}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_Exh_RedRooster"], {}, m_alu)
+    _assign_materials_by_slot(meshes["SM_Exh_AEW"], {}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_Exh_ShortBottle"], {}, m_black)
+    _assign_materials_by_slot(meshes["SM_HB_StockTouring"], {"Mat_Bar": m_chrome, "Mat_Grip": m_tire}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_HB_ApeHanger"], {"Mat_Bar": m_chrome, "Mat_Grip": m_tire}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_HB_CafeClubman"], {"Mat_Bar": m_black, "Mat_Grip": m_tire}, m_black)
+    _assign_materials_by_slot(meshes["SM_Seat_StockSplit"], {}, m_seat_blk)
+    _assign_materials_by_slot(meshes["SM_Seat_TouringTan"], {}, m_seat_tan)
+    _assign_materials_by_slot(meshes["SM_Seat_SingleBobber"], {"Mat_Seat": m_seat_blk, "Mat_Spring": m_chrome}, m_seat_blk)
+    _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_FW_AlloyBlack19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy}, m_alloy)
+    _assign_materials_by_slot(meshes["SM_RW_AlloyBlack18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy}, m_alloy)
+    _assign_materials_by_slot(meshes["SM_Guard_ButterflyChrome"], {}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_Guard_ZanaTouring"], {}, m_black)
+    _assign_materials_by_slot(meshes["SM_WS_TouringTall"], {"Mat_Glass": m_glass, "Mat_Chrome": m_chrome}, m_glass)
+    _assign_materials_by_slot(meshes["SM_Mir_StockChrome"], {}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_Mir_BarEndBlack"], {}, m_black)
+    _assign_materials_by_slot(meshes["SM_HL_StockHalogen"], {"Mat_Chrome": m_chrome, "Mat_Lens": m_lens_warm}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_HL_LedGrillBlack"], {"Mat_BlackMetal": m_black, "Mat_Lens": m_lens_led}, m_black)
+    _assign_materials_by_slot(meshes["SM_Pan_LadakhAluminum"], {"Mat_Aluminum": m_alu, "Mat_BlackMetal": m_black}, m_alu)
+    _assign_materials_by_slot(meshes["SM_Bash_Aluminum"], {}, m_alu)
+
+    for m in meshes.values():
+        unreal.EditorAssetLibrary.save_loaded_asset(m)
+
+    # Wire every DA_Part_* asset
+    for pid, (mesh_stem, tank_mat_name) in PART_ASSET_MAP.items():
+        part_asset = unreal.EditorAssetLibrary.load_asset(f"/Game/Bikes/classic_350/Parts/DA_Part_{pid}")
+        if not part_asset:
+            raise RuntimeError(f"Missing DA_Part_{pid}")
+        part_asset.set_editor_property("mesh", meshes[mesh_stem])
+        if tank_mat_name:
+            part_asset.set_editor_property("material_override", tank_mats[tank_mat_name])
+        unreal.EditorAssetLibrary.save_loaded_asset(part_asset)
+
+    # Wire DA_classic_350 and BP_Classic350
+    spec = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/DA_classic_350")
+    spec.set_editor_property("base_mesh", base)
+    unreal.EditorAssetLibrary.save_loaded_asset(spec)
+
+    bp = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/BP_Classic350")
+    cdo = unreal.get_default_object(bp.generated_class())
+    cdo.get_editor_property("base_bike_mesh").set_static_mesh(base)
+    cdo.set_editor_property("ground_clearance_cm", 0.0)  # Wheels sit flush at Z=0
+    cdo.get_editor_property("spring_arm").set_editor_property("target_arm_length", 310.0)
+    cdo.get_editor_property("spring_arm").set_editor_property("socket_offset", unreal.Vector(0.0, 0.0, 72.0))
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    unreal.EditorAssetLibrary.save_loaded_asset(bp)
+
+    unreal.log(f"Imported {len(meshes)} meshes, wired {len(PART_ASSET_MAP)} parts and 12 sockets.")
+
+
+if __name__ == "__main__":
+    import_all()

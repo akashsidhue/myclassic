@@ -124,3 +124,10 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Disable unused `AndroidFileServer` plugin in `MyClassic.uproject` to stop UE Editor from injecting a generated `SecurityToken` into `Config/DefaultEngine.ini`.
 - **Why:** Zero `UMG`/`Slate` module dependencies, zero manual binary widget setup, works immediately on placeholder or real meshes, and stays trivial to swap for a styled UMG widget later.
 - **Revisit when:** Replacing placeholder visuals with a styled UMG Garage UI and 3D Classic 350 `.fbx` model.
+
+## D-020: Parametric Blender 5.3 Classic 350 kit (`Art/classic_350/`, 25 FBX, 17 PBR materials)
+- **Context:** Needed every click in the Garage Mod Builder to visibly transform a recognizable Classic 350 immediately, before sourcing/splitting a third-party high-poly scan.
+- **Decision:** Built `scripts/generate_classic350_fbx.py` (reusing installed Blender 5.3 headless) + `scripts/import_classic350_meshes_ue.py` to generate and wire `SM_Classic350_Base`, sculpted teardrop tank (`4` paint materials), `4` exhausts, `3` handlebars, `3` seats, spoke + machined black alloy `19"/18"` wheels, butterfly + Zana crash guards, translucent windshield, chrome + bar-end mirrors, halogen + LED X-grill headlamps, Ladakh aluminum panniers, and bash plate — with all 12 `UStaticMeshSocket`s on `SM_Classic350_Base`.
+- **Scale fix verified:** Blender 5.3 FBX export uses `apply_unit_scale=False, apply_scale_options="FBX_SCALE_NONE"` so UE 5.4.4 imports exact centimeters (`len = 214.2 cm`, guarded by assertion in the importer).
+- **Why:** Zero C++ changes needed, zero external licensing issues (100% original procedural geometry), and any future photorealistic downloaded `.fbx` drops into the same `DA_Part_*` slots.
+- **Revisit when:** Replacing blockout kit with a licensed high-poly Classic 350 mesh / baked textures.

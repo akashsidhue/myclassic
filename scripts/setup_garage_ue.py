@@ -24,14 +24,19 @@ def setup_garage() -> None:
     unreal.EditorAssetLibrary.make_directory("/Game/Core")
     unreal.EditorAssetLibrary.make_directory("/Game/Maps")
 
-    # 1. BP_Classic350 (ABikePawn subclass with DA_classic_350 + flush placeholder cube)
+    # 1. BP_Classic350 (ABikePawn subclass wired to DA_classic_350; keeps real mesh if imported)
     bike_bp = _get_or_create_blueprint(unreal, "/Game/Bikes/classic_350", "BP_Classic350", unreal.BikePawn)
     bike_cdo = unreal.get_default_object(bike_bp.generated_class())
     bike_cdo.set_editor_property("initial_bike_spec", spec)
-    bike_cdo.set_editor_property("ground_clearance_cm", 50.0)  # BasicShapes/Cube is 100cm tall centered at 0
-    cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")
-    if cube_mesh:
-        bike_cdo.get_editor_property("base_bike_mesh").set_static_mesh(cube_mesh)
+    base_mesh_asset = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/Meshes/SM_Classic350_Base")
+    if base_mesh_asset:
+        bike_cdo.set_editor_property("ground_clearance_cm", 0.0)
+        bike_cdo.get_editor_property("base_bike_mesh").set_static_mesh(base_mesh_asset)
+    else:
+        bike_cdo.set_editor_property("ground_clearance_cm", 50.0)  # BasicShapes/Cube is 100cm tall centered at 0
+        cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")
+        if cube_mesh:
+            bike_cdo.get_editor_property("base_bike_mesh").set_static_mesh(cube_mesh)
     unreal.BlueprintEditorLibrary.compile_blueprint(bike_bp)
     unreal.EditorAssetLibrary.save_loaded_asset(bike_bp)
 
