@@ -5,7 +5,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/SoundBase.h"
 
@@ -19,10 +21,12 @@ ABikePawn::ABikePawn()
 
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(RootComponent);
-    SpringArm->TargetArmLength = 380.0f;
-    SpringArm->SocketOffset = FVector(0.0f, 0.0f, 120.0f);
+    SpringArm->TargetArmLength = 340.0f;
+    SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
     SpringArm->bUsePawnControlRotation = true;
     SpringArm->bEnableCameraLag = true;
+    // shortcut: skip spring-arm probe so camera never collapses into the bike mesh; re-enable ignoring self once garage walls exist
+    SpringArm->bDoCollisionTest = false;
 
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
     Camera->SetupAttachment(SpringArm);
@@ -40,6 +44,19 @@ void ABikePawn::BeginPlay()
     {
         ApplyBikeSpec(InitialBikeSpec);
     }
+
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        // Classic front-right 3/4 hero angle showing exhaust, engine fins, tank, and wheels.
+        PC->SetControlRotation(FRotator(-12.0f, -125.0f, 0.0f));
+        if (PC->PlayerCameraManager)
+        {
+            PC->PlayerCameraManager->ViewPitchMin = -65.0f;
+            PC->PlayerCameraManager->ViewPitchMax = 2.0f;
+        }
+    }
+
+    ApplyInputMode();
 }
 
 void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -52,6 +69,9 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAxis(TEXT("LookPitch"), this, &ABikePawn::AddLookPitch);
     PlayerInputComponent->BindAction(TEXT("Brake"), IE_Pressed, this, &ABikePawn::StartBrake);
     PlayerInputComponent->BindAction(TEXT("Brake"), IE_Released, this, &ABikePawn::StopBrake);
+    PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
+    PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
+    PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
 }
 
 void ABikePawn::ApplyBikeSpec(UBikeSpecData* Spec)
@@ -198,6 +218,111 @@ FName ABikePawn::GetEquippedPartId(EBikePartSlot Slot) const
     return NAME_None;
 }
 
+FText ABikePawn::GetEquippedPartDisplayName(EBikePartSlot Slot) const
+{
+    if (const TObjectPtr<UBikePartData>* Found = EquippedParts.Find(Slot))
+    {
+        return (*Found) ? (*Found)->DisplayName : FText::FromString(TEXT("None"));
+    }
+    return FText::FromString(TEXT("None"));
+}
+
+bool ABikePawn::CyclePartInSlot(EBikePartSlot Slot, int32 Direction)
+{
+    if (!ActiveSpec)
+    {
+        return false;
+    }
+
+    const bool bOptional = Slot == EBikePartSlot::CrashGuard
+        || Slot == EBikePartSlot::Windshield
+        || Slot == EBikePartSlot::Panniers
+        || Slot == EBikePartSlot::BashPlate;
+
+    TArray<UBikePartData*> Options;
+    if (bOptional)
+    {
+        Options.Add(nullptr);
+    }
+
+    for (UBikePartData* Part : ActiveSpec->AvailableParts)
+    {
+        if (!Part || Part->Slot != Slot)
+        {
+            continue;
+        }
+        if (Part->CompatibleBikeIds.Num() > 0 && !Part->CompatibleBikeIds.Contains(ActiveSpec->BikeId))
+        {
+            continue;
+        }
+        Options.Add(Part);
+    }
+
+    if (Options.Num() == 0)
+    {
+        return false;
+    }
+
+    UBikePartData* Current = EquippedParts.FindRef(Slot);
+    int32 CurrentIndex = Options.IndexOfByKey(Current);
+    if (CurrentIndex == INDEX_NONE)
+    {
+        CurrentIndex = 0;
+    }
+
+    const int32 Step = Direction >= 0 ? 1 : -1;
+    const int32 NextIndex = (CurrentIndex + Step + Options.Num()) % Options.Num();
+    if (Options[NextIndex])
+    {
+        return EquipPart(Options[NextIndex]);
+    }
+
+    RemovePart(Slot);
+    return true;
+}
+
+void ABikePawn::ToggleGarageMode()
+{
+    SetGarageMode(!bGarageMode);
+}
+
+void ABikePawn::SetGarageMode(bool bEnabled)
+{
+    bGarageMode = bEnabled;
+    if (bGarageMode)
+    {
+        CurrentSpeedCmPerSec = 0.0f;
+        CurrentLeanDeg = 0.0f;
+        CurrentBrakeForce = 0.0f;
+        ThrottleInput = 0.0f;
+        SteerInput = 0.0f;
+    }
+    else if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        PC->SetControlRotation(FRotator(-10.0f, GetActorRotation().Yaw, 0.0f));
+    }
+    ApplyInputMode();
+}
+
+void ABikePawn::ApplyInputMode()
+{
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        PC->bShowMouseCursor = bGarageMode;
+        PC->bEnableClickEvents = bGarageMode;
+        if (bGarageMode)
+        {
+            FInputModeGameAndUI Mode;
+            Mode.SetHideCursorDuringCapture(false);
+            PC->SetInputMode(Mode);
+        }
+        else
+        {
+            PC->SetInputMode(FInputModeGameOnly());
+        }
+    }
+}
+
 void ABikePawn::RecomputeStats()
 {
     CurrentStats = ActiveSpec ? ActiveSpec->BaseStats : FBikeStats{195.0f, 27.0f, 20.2f, 1.0f};
@@ -225,21 +350,43 @@ void ABikePawn::Tick(float DeltaTime)
     const float MaxSpeedCmPerSec = (75.0f + CurrentStats.PeakPowerBhp * 2.2f) / 0.036f;
     const float AccelCmPerSec2 = 2400.0f * PowerToWeight;
 
-    if (bBraking)
+    if (bGarageMode)
     {
-        CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 1100.0f);
-    }
-    else if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
-    {
-        const float DirectionScale = ThrottleInput > 0.0f ? 1.0f : 0.35f;
-        CurrentSpeedCmPerSec = FMath::Clamp(
-            CurrentSpeedCmPerSec + ThrottleInput * AccelCmPerSec2 * DirectionScale * DeltaTime,
-            -600.0f,
-            MaxSpeedCmPerSec);
+        CurrentSpeedCmPerSec = 0.0f;
+        CurrentLeanDeg = 0.0f;
+        CurrentBrakeForce = 0.0f;
+        ThrottleInput = 0.0f;
+        SteerInput = 0.0f;
     }
     else
     {
-        CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 220.0f);
+        CurrentBrakeForce = FMath::FInterpConstantTo(
+            CurrentBrakeForce,
+            bBraking ? 1.0f : 0.0f,
+            DeltaTime,
+            bBraking ? 3.5f : 6.0f);
+
+        if (CurrentBrakeForce > KINDA_SMALL_NUMBER)
+        {
+            // Weight, lean angle, and progressive lever pressure govern stopping distance.
+            const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
+            const float MassRatio = FMath::Clamp(BaseMassKg / CurrentStats.WeightKg, 0.7f, 1.3f);
+            const float LeanPenalty = FMath::Clamp(1.0f - FMath::Abs(CurrentLeanDeg) / 70.0f, 0.55f, 1.0f);
+            const float BrakeDecelCmPerSec2 = 980.0f * TireGripMu * MassRatio * LeanPenalty * CurrentBrakeForce;
+            CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, BrakeDecelCmPerSec2);
+        }
+        else if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
+        {
+            const float DirectionScale = ThrottleInput > 0.0f ? 1.0f : 0.35f;
+            CurrentSpeedCmPerSec = FMath::Clamp(
+                CurrentSpeedCmPerSec + ThrottleInput * AccelCmPerSec2 * DirectionScale * DeltaTime,
+                -600.0f,
+                MaxSpeedCmPerSec);
+        }
+        else
+        {
+            CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 220.0f);
+        }
     }
 
     const float SpeedRatio = FMath::Clamp(FMath::Abs(CurrentSpeedCmPerSec) / MaxSpeedCmPerSec, 0.0f, 1.0f);
@@ -266,7 +413,8 @@ void ABikePawn::Tick(float DeltaTime)
                 35.0f);
         }
     }
-    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, TargetPitchDeg, DeltaTime, 8.0f);
+    const float BrakeDiveDeg = CurrentBrakeForce * FrontBrakeBias * FMath::Clamp(CurrentSpeedCmPerSec / 400.0f, 0.0f, 1.0f) * 6.5f;
+    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, TargetPitchDeg - BrakeDiveDeg, DeltaTime, 8.0f);
 
     FRotator NewRot = GetActorRotation();
     NewRot.Yaw += YawDeltaDeg;
@@ -279,7 +427,8 @@ void ABikePawn::Tick(float DeltaTime)
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())
     {
-        ExhaustAudio->SetPitchMultiplier((0.8f + SpeedRatio * 1.4f) * CurrentStats.ExhaustPitch);
+        const float SpeedPitch = bGarageMode ? 1.0f : (0.95f + SpeedRatio * 1.45f);
+        ExhaustAudio->SetPitchMultiplier(SpeedPitch * CurrentStats.ExhaustPitch);
     }
 }
 
@@ -295,12 +444,43 @@ void ABikePawn::SetSteerInput(float Value)
 
 void ABikePawn::AddLookYaw(float Value)
 {
+    if (bGarageMode)
+    {
+        const APlayerController* PC = Cast<APlayerController>(GetController());
+        if (!PC || (!PC->IsInputKeyDown(EKeys::RightMouseButton) && !PC->IsInputKeyDown(EKeys::LeftMouseButton)))
+        {
+            return;
+        }
+    }
     AddControllerYawInput(Value);
 }
 
 void ABikePawn::AddLookPitch(float Value)
 {
+    if (bGarageMode)
+    {
+        const APlayerController* PC = Cast<APlayerController>(GetController());
+        if (!PC || (!PC->IsInputKeyDown(EKeys::RightMouseButton) && !PC->IsInputKeyDown(EKeys::LeftMouseButton)))
+        {
+            return;
+        }
+    }
     AddControllerPitchInput(Value);
+}
+
+void ABikePawn::ZoomCamera(float DeltaLength)
+{
+    SpringArm->TargetArmLength = FMath::Clamp(SpringArm->TargetArmLength + DeltaLength, 180.0f, 650.0f);
+}
+
+void ABikePawn::ZoomIn()
+{
+    ZoomCamera(-35.0f);
+}
+
+void ABikePawn::ZoomOut()
+{
+    ZoomCamera(35.0f);
 }
 
 void ABikePawn::StartBrake()

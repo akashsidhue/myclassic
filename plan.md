@@ -32,9 +32,15 @@
 
 ### Verified Facts
 - Ponytail plugin is installed globally at `C:\Users\supar\.gemini\config\plugins\ponytail\` (7 skills).
-- Unreal Engine 5 and Visual Studio 2022 are **NOT** installed on this PC yet (no `Epic Games` folder or `UnrealEditor.exe` found in standard paths).
+- **Unreal Engine 5.4.4** is installed at `C:\Users\supar\Epic Games\UE_5.4` (**36.0 GB**, 3/8 modules).
+- **Visual Studio Community 2022 (`17.14.47`)** is installed with `NativeGame` + **MSVC `14.38.33130`** pinned in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
+- **First C++ build PASSED:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** (zero errors, zero warnings).
+- **Catalog importer PASSED:** `scripts/import_catalog_ue.py` ran headless in UE 5.4.4 (**10s**, exit 0) and populated `DA_classic_350.uasset` (`DefaultParts` + all **27** `AvailableParts`) and all **27** `DA_Part_*.uasset` files under `Content/Bikes/classic_350/`.
+- **Phase 1 Garage slice compiled cleanly:** `MyClassicEditor Win64 Development` rebuilt **9/9** in **4.06s** (zero errors, zero warnings).
+- **Modular 3D Classic 350 kit imported:** **25 FBX meshes**, **17 PBR materials**, and **12 sockets** generated via Blender 5.3 and wired into `DA_classic_350`, `BP_Classic350`, and all **27** `DA_Part_*` assets (`len = 214.2 cm`, verified in UE 5.4.4 log).
+- **Phase 1 Garage Polish PASSED:** `scripts/polish_garage_ue.py` ran cleanly in UE 5.4.4 (**11s**, 0 errors) — seat/tank sockets nudged flush, `SFX_Classic350_Idle.wav` wired to `BP_Classic350`, Poly Haven CC0 `garage_1k.hdr` applied to SkyLight, `M_GarageConcrete` floor + horizon fog + warm rim light saved in `L_Garage.umap`.
 - Python **is** installed; `python tests/validate_catalog.py` currently passes:
-  `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
+  `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope + braking math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
 
 ### Files Currently in Repo (v0.1 Skeleton)
 - **Project & config:** `MyClassic.uproject`, `Config/DefaultEngine.ini`, `Config/DefaultInput.ini`, `Config/DefaultGame.ini`, `.gitignore`, `LICENSE`, `AGENTS.md`, `README.md`
@@ -51,11 +57,9 @@
 - **Docs:** `decision.md`, `plan.md`
 
 ### NOT Yet Verified / Not Yet Built
-- UE5 C++ compilation (`MyClassic.sln` / Live Coding / Win64 Development Editor build)
-- `scripts/import_catalog_ue.py` executed against live UE5 `unreal` Python bindings
-- Runtime feel of `BikePawn` ground-trace (`GroundClearanceCm`, `ECC_Visibility` hits)
+- Runtime feel of Garage hitbox clicks, orbit/zoom camera, `BikePawn` ground-trace, and realistic braking inside PIE
 - Any 3D meshes (`.fbx`/`.glb`), PBR materials/textures, HDRIs, audio loops, `.umap` levels, or Blueprints
-- Interactive Garage UMG mod-builder menu
+- Styled UMG Garage UI (current working version uses zero-asset `AHUD` hitboxes)
 - Real open-world map (World Partition), Indian environments, weather, traffic, or Chaos/suspension physics
 
 ## 4. Classic 350 Modding Scope (Seed Catalog)
@@ -85,20 +89,22 @@
 
 ## 6. Phased Roadmap
 
-### Phase 0 — Environment & Plan Lock *(Current)*
+### Phase 0 — Environment & Plan Lock *(Complete)*
 - [x] Install Ponytail skill globally & save rules in `AGENTS.md`
 - [x] Rename repo to `myclassic`, set UE5 open-world defaults
 - [x] Create `decision.md` and `plan.md`
 - [x] Finalize all decisions below (user approved **"start"**)
 - [x] Initialize Git (`main` baseline + feature branch workflow)
-- [ ] Install **Epic Games Launcher → UE5.4** (slim options, ~40–55 GB) + **VS2022 Community (Game dev with C++)**
-- [ ] First compile of `MyClassic.uproject` + run `scripts/import_catalog_ue.py` inside UE5
+- [x] Install **Epic Games Launcher → UE5.4.4** (**36.0 GB**) + **VS2022 Community (Game dev with C++ + MSVC 14.38)**
+- [x] First compile of `MyClassic.uproject` (`UnrealEditor-MyClassic.dll` built **14/14**, 0 errors/warnings)
+- [x] Run `scripts/import_catalog_ue.py` inside UE5 (`DA_classic_350.uasset` + **27** part `.uasset` files generated)
 
-### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder
-- [ ] Source & verify license for base Classic 350 3D model + key aftermarket parts (record in `CREDITS.md`)
-- [ ] Prep model in Blender (scale, orientation `+X` forward, pivot, 12 sockets)
-- [ ] Build moody sunlit Indian workshop scene with Poly Haven HDRI + PBR chrome/paint/leather
-- [ ] Minimal interactive Garage UI (swap parts across all 12 slots, see live `WeightKg` / `TorqueNm` / `PeakPowerBhp` / `ExhaustPitch`, preview exhaust thump, orbit camera)
+### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder *(Complete — v1)*
+- [x] Zero-asset clickable Garage UI (`AGarageHUD` hitboxes across all 12 slots + `START TEST RIDE (G)`), orbit/zoom camera, `AvailableParts` on `UBikeSpecData`, and live re-import into `DA_classic_350.uasset`
+- [x] Shortlist & download verified free CC0 HDRI (`garage_1k.hdr`) in `CREDITS.md`
+- [x] Build & import original parametric Blender 5.3 Classic 350 kit (25 FBX meshes, 17 PBR materials, 12 sockets, all 27 parts wired — zero licensing risk)
+- [x] Polish `L_Garage` (flush seat/tank sockets, Poly Haven CC0 HDRI reflections, `M_GarageConcrete` floor, horizon fog, warm rim light) & wire looping procedural 350cc idle *thump* audio
+- [ ] *Optional future polish:* swap in high-poly CC0/CC-BY Classic 350 mesh, real recorded exhaust clips per muffler, and styled UMG Garage UI
 
 ### Phase 2 — First Open-World Region (Slice 1)
 - [ ] Create UE5 **Open World** template map (World Partition + Large World Coordinates + HLOD + Nanite)

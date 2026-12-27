@@ -32,11 +32,26 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
     void RemovePart(EBikePartSlot Slot);
 
+    UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
+    bool CyclePartInSlot(EBikePartSlot Slot, int32 Direction = 1);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
+    void ToggleGarageMode();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
+    void SetGarageMode(bool bEnabled);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Garage")
+    bool IsGarageMode() const { return bGarageMode; }
+
     UFUNCTION(BlueprintPure, Category = "Bike|Mods")
     FBikeStats GetTotalStats() const { return CurrentStats; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Mods")
     FName GetEquippedPartId(EBikePartSlot Slot) const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Mods")
+    FText GetEquippedPartDisplayName(EBikePartSlot Slot) const;
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetSpeedKmh() const { return FMath::Abs(CurrentSpeedCmPerSec) * 0.036f; }
@@ -65,6 +80,12 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Ride")
     float GroundClearanceCm = 0.0f;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Braking", meta = (ClampMin = "0.1", ClampMax = "1.5"))
+    float TireGripMu = 0.85f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Braking", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float FrontBrakeBias = 0.70f;
+
 private:
     void RecomputeStats();
     void SetThrottleInput(float Value);
@@ -73,6 +94,12 @@ private:
     void AddLookPitch(float Value);
     void StartBrake();
     void StopBrake();
+    void ZoomCamera(float DeltaLength);
+    void ZoomIn();
+    void ZoomOut();
+    void ApplyInputMode();
+
+    bool bGarageMode = true;
 
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;
@@ -93,4 +120,5 @@ private:
     float CurrentSpeedCmPerSec = 0.0f;
     float CurrentLeanDeg = 0.0f;
     float CurrentPitchDeg = 0.0f;
+    float CurrentBrakeForce = 0.0f;
 };

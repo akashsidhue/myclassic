@@ -108,3 +108,35 @@ Every technical and design decision is recorded here with the **reason** it was 
 ## D-017: Phase order — Garage first, Western Ghats first region, install UE5 first
 - **Context:** User confirmed Garage & Mod Builder first, Western Ghats as first open-world region, keyboard + 3rd-person camera for v1, and installing UE5 + VS2022 before heavy editor-dependent phases.
 - **Decision:** Lock Phase 1 = Garage & Mod Builder, Phase 2 = Western Ghats World Partition region, Phase 0 = UE5.4 + VS2022 install & first compile.
+
+## D-018: Pin MSVC 14.38.33130 via user-level `BuildConfiguration.xml`
+- **Context:** VS2022 Community `17.14.47` ships MSVC `14.44.35230`, which fails inside UE 5.4.4's `ConcurrentLinearAllocator.h` (`C4668`/`C4067` on `__has_feature`).
+- **Decision:** Installed `Microsoft.VisualStudio.Component.VC.14.38.17.8.x86.x64` side-by-side and pinned `<CompilerVersion>14.38.33130</CompilerVersion>` in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`.
+- **Why:** Keeps `MyClassic.Build.cs`, `Target.cs`, and UE engine headers 100% untouched and clean for contributors.
+- **Verified:** `MyClassicEditor Win64 Development` compiled **14/14** and linked `UnrealEditor-MyClassic.dll` in **51.3s** with zero errors/warnings.
+
+## D-019: Zero-asset clickable Garage Mod Builder (`AHUD` hitboxes + `AvailableParts`)
+- **Context:** Phase 1 first slice is the **Garage & Mod Builder** without forcing manual UMG/Slate Blueprint wiring before the user even sees mods swap.
+- **Decision:**
+  - Store `AvailableParts` on `UBikeSpecData` (populated automatically by `scripts/import_catalog_ue.py`).
+  - Add `CyclePartInSlot`, `GetEquippedPartDisplayName`, `bGarageMode` (default `true`), drag-to-orbit camera, and scroll zoom to `ABikePawn`.
+  - Render clickable `< Part >` rows across all 12 slots + `START TEST RIDE (G)` button in `AGarageHUD` via UE5's built-in `AHUD::AddHitBox` + `NotifyHitBoxClick`.
+  - Disable unused `AndroidFileServer` plugin in `MyClassic.uproject` to stop UE Editor from injecting a generated `SecurityToken` into `Config/DefaultEngine.ini`.
+- **Why:** Zero `UMG`/`Slate` module dependencies, zero manual binary widget setup, works immediately on placeholder or real meshes, and stays trivial to swap for a styled UMG widget later.
+- **Revisit when:** Replacing placeholder visuals with a styled UMG Garage UI and 3D Classic 350 `.fbx` model.
+
+## D-020: Parametric Blender 5.3 Classic 350 kit (`Art/classic_350/`, 25 FBX, 17 PBR materials)
+- **Context:** Needed every click in the Garage Mod Builder to visibly transform a recognizable Classic 350 immediately, before sourcing/splitting a third-party high-poly scan.
+- **Decision:** Built `scripts/generate_classic350_fbx.py` (reusing installed Blender 5.3 headless) + `scripts/import_classic350_meshes_ue.py` to generate and wire `SM_Classic350_Base`, sculpted teardrop tank (`4` paint materials), `4` exhausts, `3` handlebars, `3` seats, spoke + machined black alloy `19"/18"` wheels, butterfly + Zana crash guards, translucent windshield, chrome + bar-end mirrors, halogen + LED X-grill headlamps, Ladakh aluminum panniers, and bash plate — with all 12 `UStaticMeshSocket`s on `SM_Classic350_Base`.
+- **Scale fix verified:** Blender 5.3 FBX export uses `apply_unit_scale=False, apply_scale_options="FBX_SCALE_NONE"` so UE 5.4.4 imports exact centimeters (`len = 214.2 cm`, guarded by assertion in the importer).
+- **Why:** Zero C++ changes needed, zero external licensing issues (100% original procedural geometry), and any future photorealistic downloaded `.fbx` drops into the same `DA_Part_*` slots.
+- **Revisit when:** Replacing blockout kit with a licensed high-poly Classic 350 mesh / baked textures.
+
+## D-021: Phase 1 Garage Polish (Poly Haven HDRI, concrete floor, procedural thump WAV, socket nudges)
+- **Context:** First live PIE screenshot confirmed the Classic 350 silhouette, wheels on ground, and live mod math, and surfaced 3 polish items: slight seat/tank gaps, noisy default checkered floor + harsh horizon line, and missing exhaust audio.
+- **Decision:**
+  - Nudge `socket_seat` (`-26, 0, 73`) and `socket_tank` (`22, 0, 86`) flush on `SM_Classic350_Base` (synced in `import_classic350_meshes_ue.py`).
+  - Synthesize a seamless 0.889s 350cc single-cylinder idle loop (`scripts/generate_thump_audio.py`, pure Python stdlib) → `SFX_Classic350_Idle.wav`, wired as `DefaultExhaustSound` on `BP_Classic350` so exhaust swaps immediately shift pitch.
+  - Import CC0 Poly Haven `garage_1k.hdr` (1.6 MB) into `L_Garage` SkyLight (`SLS_SPECIFIED_CUBEMAP`, `intensity = 1.8`), replace default checker floor with satin `M_GarageConcrete`, add `ExponentialHeightFog` and a subtle warm amber `WarmRimLight`.
+- **Why:** Zero C++ changes, zero external audio licensing risk, fast headless script (`11s`, zero errors), and real workshop reflections on chrome & tank paint.
+- **Revisit when:** Swapping in recorded real-world Royal Enfield exhaust loops per aftermarket muffler (`Red Rooster`, `AEW`, `Short Bottle`) and a full 3D workshop enclosure.

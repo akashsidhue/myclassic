@@ -65,6 +65,7 @@ def import_catalog(catalog_path: Path | None = None) -> None:
     spec.set_editor_property(
         "default_parts", [part_assets[pid] for pid in bike["default_parts"]]
     )
+    spec.set_editor_property("available_parts", list(part_assets.values()))
     unreal.EditorAssetLibrary.save_loaded_asset(spec)
 
     unreal.log(f"Imported {len(part_assets)} parts and {spec_name} into {base_pkg}.")

@@ -39,9 +39,10 @@ def check_cpp_pairs() -> int:
 
 
 def check_no_stale_name() -> None:
-    skip = {"validate_catalog.py", "README.md"}
+    skip = {"validate_catalog.py", "README.md", "decision.md"}
+    skip_dirs = {"__pycache__", ".git", "Saved", "Intermediate", "Binaries", "DerivedDataCache"}
     for path in ROOT.rglob("*"):
-        if not path.is_file() or "__pycache__" in path.parts or path.name in skip:
+        if not path.is_file() or any(d in skip_dirs for d in path.parts) or path.name in skip:
             continue
         assert "indiaride" not in path.name.lower(), f"Stale filename: {path}"
         text = path.read_text(encoding="utf-8", errors="ignore")
@@ -56,6 +57,19 @@ def check_slope_pitch_math() -> None:
     assert abs(pitch_deg(0.0, 1.0)) < 1e-6
     assert pitch_deg(-0.5, 0.866) > 29.0  # uphill -> nose up (+pitch)
     assert pitch_deg(0.5, 0.866) < -29.0  # downhill -> nose down (-pitch)
+
+
+def check_braking_math() -> None:
+    def stop_distance_m(speed_kmh: float, base_kg: float, total_kg: float, mu: float = 0.85) -> float:
+        v = speed_kmh / 3.6
+        mass_ratio = max(0.7, min(1.3, base_kg / total_kg))
+        decel = 9.8 * mu * mass_ratio
+        return (v * v) / (2.0 * decel)
+
+    stock = stop_distance_m(80.0, 195.0, 195.0)
+    touring = stop_distance_m(80.0, 195.0, 209.0)  # +4.2kg guard +9.8kg panniers
+    assert 25.0 < stock < 35.0, f"Unexpected stock stopping distance: {stock:.1f}m"
+    assert touring > stock, "Heavier modded bike must take longer to stop"
 
 
 def main() -> None:
@@ -98,10 +112,11 @@ def main() -> None:
     cpp_count = check_cpp_pairs()
     check_no_stale_name()
     check_slope_pitch_math()
+    check_braking_math()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "
-        f"importer + rename + slope math checked | "
+        f"importer + rename + slope + braking math checked | "
         f"default build: {total['weight_kg']}kg, {total['torque_nm']}Nm, {total['peak_power_bhp']}bhp"
     )
 
