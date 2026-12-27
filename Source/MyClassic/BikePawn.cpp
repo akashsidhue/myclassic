@@ -345,46 +345,48 @@ void ABikePawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    if (bGarageMode)
-    {
-        if (ExhaustAudio && ExhaustAudio->IsPlaying())
-        {
-            ExhaustAudio->SetPitchMultiplier(0.8f * CurrentStats.ExhaustPitch);
-        }
-        return;
-    }
-
     // shortcut: ground-trace kinematics follow slopes across open-world terrain; swap for Chaos or custom suspension when jump/airborne physics are added
     const float PowerToWeight = CurrentStats.TorqueNm / CurrentStats.WeightKg;
     const float MaxSpeedCmPerSec = (75.0f + CurrentStats.PeakPowerBhp * 2.2f) / 0.036f;
     const float AccelCmPerSec2 = 2400.0f * PowerToWeight;
 
-    CurrentBrakeForce = FMath::FInterpConstantTo(
-        CurrentBrakeForce,
-        bBraking ? 1.0f : 0.0f,
-        DeltaTime,
-        bBraking ? 3.5f : 6.0f);
-
-    if (CurrentBrakeForce > KINDA_SMALL_NUMBER)
+    if (bGarageMode)
     {
-        // Weight, lean angle, and progressive lever pressure govern stopping distance.
-        const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
-        const float MassRatio = FMath::Clamp(BaseMassKg / CurrentStats.WeightKg, 0.7f, 1.3f);
-        const float LeanPenalty = FMath::Clamp(1.0f - FMath::Abs(CurrentLeanDeg) / 70.0f, 0.55f, 1.0f);
-        const float BrakeDecelCmPerSec2 = 980.0f * TireGripMu * MassRatio * LeanPenalty * CurrentBrakeForce;
-        CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, BrakeDecelCmPerSec2);
-    }
-    else if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
-    {
-        const float DirectionScale = ThrottleInput > 0.0f ? 1.0f : 0.35f;
-        CurrentSpeedCmPerSec = FMath::Clamp(
-            CurrentSpeedCmPerSec + ThrottleInput * AccelCmPerSec2 * DirectionScale * DeltaTime,
-            -600.0f,
-            MaxSpeedCmPerSec);
+        CurrentSpeedCmPerSec = 0.0f;
+        CurrentLeanDeg = 0.0f;
+        CurrentBrakeForce = 0.0f;
+        ThrottleInput = 0.0f;
+        SteerInput = 0.0f;
     }
     else
     {
-        CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 220.0f);
+        CurrentBrakeForce = FMath::FInterpConstantTo(
+            CurrentBrakeForce,
+            bBraking ? 1.0f : 0.0f,
+            DeltaTime,
+            bBraking ? 3.5f : 6.0f);
+
+        if (CurrentBrakeForce > KINDA_SMALL_NUMBER)
+        {
+            // Weight, lean angle, and progressive lever pressure govern stopping distance.
+            const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
+            const float MassRatio = FMath::Clamp(BaseMassKg / CurrentStats.WeightKg, 0.7f, 1.3f);
+            const float LeanPenalty = FMath::Clamp(1.0f - FMath::Abs(CurrentLeanDeg) / 70.0f, 0.55f, 1.0f);
+            const float BrakeDecelCmPerSec2 = 980.0f * TireGripMu * MassRatio * LeanPenalty * CurrentBrakeForce;
+            CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, BrakeDecelCmPerSec2);
+        }
+        else if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
+        {
+            const float DirectionScale = ThrottleInput > 0.0f ? 1.0f : 0.35f;
+            CurrentSpeedCmPerSec = FMath::Clamp(
+                CurrentSpeedCmPerSec + ThrottleInput * AccelCmPerSec2 * DirectionScale * DeltaTime,
+                -600.0f,
+                MaxSpeedCmPerSec);
+        }
+        else
+        {
+            CurrentSpeedCmPerSec = FMath::FInterpConstantTo(CurrentSpeedCmPerSec, 0.0f, DeltaTime, 220.0f);
+        }
     }
 
     const float SpeedRatio = FMath::Clamp(FMath::Abs(CurrentSpeedCmPerSec) / MaxSpeedCmPerSec, 0.0f, 1.0f);
@@ -425,7 +427,8 @@ void ABikePawn::Tick(float DeltaTime)
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())
     {
-        ExhaustAudio->SetPitchMultiplier((0.8f + SpeedRatio * 1.4f) * CurrentStats.ExhaustPitch);
+        const float SpeedPitch = bGarageMode ? 1.0f : (0.95f + SpeedRatio * 1.45f);
+        ExhaustAudio->SetPitchMultiplier(SpeedPitch * CurrentStats.ExhaustPitch);
     }
 }
 

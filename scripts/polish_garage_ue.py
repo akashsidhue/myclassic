@@ -26,7 +26,7 @@ def _make_concrete_material(unreal, pkg: str, name: str):
     mel = unreal.MaterialEditingLibrary
 
     col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -100)
-    col.set_editor_property("constant", unreal.LinearColor(0.085, 0.088, 0.095, 1.0))
+    col.set_editor_property("constant", unreal.LinearColor(0.030, 0.032, 0.036, 1.0))
     mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     met = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 50)
@@ -34,7 +34,7 @@ def _make_concrete_material(unreal, pkg: str, name: str):
     mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
 
     rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 150)
-    rgh.set_editor_property("r", 0.38)
+    rgh.set_editor_property("r", 0.58)
     mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     mel.recompile_material(mat)
@@ -97,8 +97,11 @@ def polish_garage() -> None:
             slc.recapture_sky()
         elif isinstance(actor, unreal.ExponentialHeightFog):
             has_fog = True
+        elif label == "BikeSpawn":
+            actor.set_actor_location(unreal.Vector(0.0, 0.0, 8.0), False, False)
         elif label == "WarmRimLight":
             has_rim = True
+            actor.light_component.set_editor_property("intensity", 14.0)
 
     if not has_fog:
         fog = eas.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 0.0))
@@ -111,7 +114,7 @@ def polish_garage() -> None:
         rim = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-210.0, -170.0, 145.0))
         rim.set_actor_label("WarmRimLight")
         lc = rim.light_component
-        lc.set_editor_property("intensity", 35.0)
+        lc.set_editor_property("intensity", 14.0)
         lc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
         lc.set_editor_property("light_color", unreal.Color(255, 205, 145, 255))
         lc.set_editor_property("attenuation_radius", 650.0)
