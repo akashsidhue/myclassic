@@ -38,6 +38,7 @@
 - **Catalog importer PASSED:** `scripts/import_catalog_ue.py` ran headless in UE 5.4.4 (**10s**, exit 0) and populated `DA_classic_350.uasset` (`DefaultParts` + all **27** `AvailableParts`) and all **27** `DA_Part_*.uasset` files under `Content/Bikes/classic_350/`.
 - **Phase 1 Garage slice compiled cleanly:** `MyClassicEditor Win64 Development` rebuilt **9/9** in **4.06s** (zero errors, zero warnings).
 - **Modular 3D Classic 350 kit imported:** **25 FBX meshes**, **17 PBR materials**, and **12 sockets** generated via Blender 5.3 and wired into `DA_classic_350`, `BP_Classic350`, and all **27** `DA_Part_*` assets (`len = 214.2 cm`, verified in UE 5.4.4 log).
+- **Phase 1 Garage Polish PASSED:** `scripts/polish_garage_ue.py` ran cleanly in UE 5.4.4 (**11s**, 0 errors) — seat/tank sockets nudged flush, `SFX_Classic350_Idle.wav` wired to `BP_Classic350`, Poly Haven CC0 `garage_1k.hdr` applied to SkyLight, `M_GarageConcrete` floor + horizon fog + warm rim light saved in `L_Garage.umap`.
 - Python **is** installed; `python tests/validate_catalog.py` currently passes:
   `OK: myclassic | 27 parts across 12 slots, 4 C++ pairs, importer + rename + slope + braking math checked | default build: 195.0kg, 27.0Nm, 20.2bhp`
 
@@ -98,13 +99,12 @@
 - [x] First compile of `MyClassic.uproject` (`UnrealEditor-MyClassic.dll` built **14/14**, 0 errors/warnings)
 - [x] Run `scripts/import_catalog_ue.py` inside UE5 (`DA_classic_350.uasset` + **27** part `.uasset` files generated)
 
-### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder *(In Progress)*
+### Phase 1 — Playable Classic 350 Garage & Real-World Mod Builder *(Complete — v1)*
 - [x] Zero-asset clickable Garage UI (`AGarageHUD` hitboxes across all 12 slots + `START TEST RIDE (G)`), orbit/zoom camera, `AvailableParts` on `UBikeSpecData`, and live re-import into `DA_classic_350.uasset`
-- [x] Shortlist verified free CC0/CC-BY HDRI/texture/model sources in `CREDITS.md`
+- [x] Shortlist & download verified free CC0 HDRI (`garage_1k.hdr`) in `CREDITS.md`
 - [x] Build & import original parametric Blender 5.3 Classic 350 kit (25 FBX meshes, 17 PBR materials, 12 sockets, all 27 parts wired — zero licensing risk)
-- [ ] Upgrade later with photorealistic CC0/CC-BY Classic 350 high-poly mesh & aftermarket parts (record in `CREDITS.md`)
-- [ ] Build moody sunlit Indian workshop scene with Poly Haven HDRI + PBR chrome/paint/leather
-- [ ] Replace zero-asset `AHUD` buttons with styled UMG Garage UI once 3D bike is in place
+- [x] Polish `L_Garage` (flush seat/tank sockets, Poly Haven CC0 HDRI reflections, `M_GarageConcrete` floor, horizon fog, warm rim light) & wire looping procedural 350cc idle *thump* audio
+- [ ] *Optional future polish:* swap in high-poly CC0/CC-BY Classic 350 mesh, real recorded exhaust clips per muffler, and styled UMG Garage UI
 
 ### Phase 2 — First Open-World Region (Slice 1)
 - [ ] Create UE5 **Open World** template map (World Partition + Large World Coordinates + HLOD + Nanite)

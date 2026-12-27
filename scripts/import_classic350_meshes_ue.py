@@ -37,7 +37,7 @@ PART_ASSET_MAP = {
 SOCKETS_CM = {
     "socket_exhaust": (-15.0, 18.0, 26.0),
     "socket_handlebar": (40.0, 0.0, 101.0),
-    "socket_seat": (-20.0, 0.0, 78.0),
+    "socket_seat": (-26.0, 0.0, 73.0),
     "socket_front_wheel": (69.5, 0.0, 35.0),
     "socket_rear_wheel": (-69.5, 0.0, 33.5),
     "socket_crash_guard": (32.0, 0.0, 44.0),
@@ -46,7 +46,7 @@ SOCKETS_CM = {
     "socket_headlamp": (57.0, 0.0, 90.0),
     "socket_panniers": (-66.0, 0.0, 61.0),
     "socket_bash_plate": (18.0, 0.0, 20.0),
-    "socket_tank": (22.0, 0.0, 89.0),
+    "socket_tank": (22.0, 0.0, 86.0),
 }
 
 

@@ -4,13 +4,13 @@ Track every external 3D model, PBR texture, HDRI, and audio clip added to `mycla
 
 | Asset | Category | Source URL | Author | License | Notes |
 |---|---|---|---|---|---|
-| *(none committed yet)* | — | — | — | — | Verified candidate CC0/CC-BY links shortlisted below |
+| `Art/env/garage_1k.hdr` | Workshop HDRI (1K) | https://polyhaven.com/a/garage | Poly Haven (Dimitrios Savva / Greg Zaal) | CC0 | Used in `L_Garage` SkyLight for chrome & paint reflections |
+| `Art/classic_350/SFX_Classic350_Idle.wav` | Exhaust audio loop | Procedural (`scripts/generate_thump_audio.py`) | myclassic Contributors | MIT | Synthesized 350cc single-cylinder idle thump loop |
 
 ## Shortlisted Free Sources (Not Yet Downloaded/Committed)
 
 | Asset | Category | Source URL | License | Notes |
 |---|---|---|---|---|
-| Garage HDRI | Workshop lighting | https://polyhaven.com/a/garage | CC0 | Warm fluorescent + daylight concrete garage interior |
 | Autoshop 01 HDRI | Workshop lighting | https://polyhaven.com/a/autoshop_01 | CC0 | Automotive shop interior |
 | Small Workshop HDRI | Workshop lighting | https://polyhaven.com/a/small_workshop | CC0 | Compact indoor workshop |
 | Table Mountain 1 HDRI | Golden hour sky | https://polyhaven.com/a/table_mountain_1 | CC0 | Low golden-hour sun over mountain plateau |

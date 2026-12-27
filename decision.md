@@ -131,3 +131,12 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Scale fix verified:** Blender 5.3 FBX export uses `apply_unit_scale=False, apply_scale_options="FBX_SCALE_NONE"` so UE 5.4.4 imports exact centimeters (`len = 214.2 cm`, guarded by assertion in the importer).
 - **Why:** Zero C++ changes needed, zero external licensing issues (100% original procedural geometry), and any future photorealistic downloaded `.fbx` drops into the same `DA_Part_*` slots.
 - **Revisit when:** Replacing blockout kit with a licensed high-poly Classic 350 mesh / baked textures.
+
+## D-021: Phase 1 Garage Polish (Poly Haven HDRI, concrete floor, procedural thump WAV, socket nudges)
+- **Context:** First live PIE screenshot confirmed the Classic 350 silhouette, wheels on ground, and live mod math, and surfaced 3 polish items: slight seat/tank gaps, noisy default checkered floor + harsh horizon line, and missing exhaust audio.
+- **Decision:**
+  - Nudge `socket_seat` (`-26, 0, 73`) and `socket_tank` (`22, 0, 86`) flush on `SM_Classic350_Base` (synced in `import_classic350_meshes_ue.py`).
+  - Synthesize a seamless 0.889s 350cc single-cylinder idle loop (`scripts/generate_thump_audio.py`, pure Python stdlib) → `SFX_Classic350_Idle.wav`, wired as `DefaultExhaustSound` on `BP_Classic350` so exhaust swaps immediately shift pitch.
+  - Import CC0 Poly Haven `garage_1k.hdr` (1.6 MB) into `L_Garage` SkyLight (`SLS_SPECIFIED_CUBEMAP`, `intensity = 1.8`), replace default checker floor with satin `M_GarageConcrete`, add `ExponentialHeightFog` and a subtle warm amber `WarmRimLight`.
+- **Why:** Zero C++ changes, zero external audio licensing risk, fast headless script (`11s`, zero errors), and real workshop reflections on chrome & tank paint.
+- **Revisit when:** Swapping in recorded real-world Royal Enfield exhaust loops per aftermarket muffler (`Red Rooster`, `AEW`, `Short Bottle`) and a full 3D workshop enclosure.
