@@ -107,9 +107,9 @@ def polish_garage() -> None:
 
     root = Path(unreal.Paths.project_dir())
 
-    # 1. Keep seat & tank sockets flush onto SM_Classic350_Base frame
+    # 1. Keep seat & tank sockets flush onto SM_Classic350_Base frame (synced with import_classic350_meshes_ue.py)
     base_mesh = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/Meshes/SM_Classic350_Base")
-    for sname, loc in [("socket_seat", (-26.0, 0.0, 73.0)), ("socket_tank", (22.0, 0.0, 86.0))]:
+    for sname, loc in [("socket_seat", (-28.0, 0.0, 72.0)), ("socket_tank", (16.0, 0.0, 84.0))]:
         sock = base_mesh.find_socket(sname)
         if sock:
             sock.set_editor_property("relative_location", unreal.Vector(*loc))

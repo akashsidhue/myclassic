@@ -35,18 +35,18 @@ PART_ASSET_MAP = {
 
 # Socket locations in UE5 cm (+X forward, +Y right, +Z up; Blender +Y left flips to UE5 -Y)
 SOCKETS_CM = {
-    "socket_exhaust": (-15.0, 18.0, 26.0),
-    "socket_handlebar": (40.0, 0.0, 101.0),
-    "socket_seat": (-26.0, 0.0, 73.0),
+    "socket_exhaust": (-18.0, 18.0, 24.0),
+    "socket_handlebar": (39.0, 0.0, 99.0),
+    "socket_seat": (-28.0, 0.0, 72.0),
     "socket_front_wheel": (69.5, 0.0, 35.0),
     "socket_rear_wheel": (-69.5, 0.0, 33.5),
-    "socket_crash_guard": (32.0, 0.0, 44.0),
-    "socket_windshield": (55.0, 0.0, 106.0),
-    "socket_mirrors": (42.0, 0.0, 111.0),
-    "socket_headlamp": (57.0, 0.0, 90.0),
-    "socket_panniers": (-66.0, 0.0, 61.0),
-    "socket_bash_plate": (18.0, 0.0, 20.0),
-    "socket_tank": (22.0, 0.0, 86.0),
+    "socket_crash_guard": (34.0, 0.0, 44.0),
+    "socket_windshield": (54.0, 0.0, 102.0),
+    "socket_mirrors": (40.0, 0.0, 109.0),
+    "socket_headlamp": (57.0, 0.0, 88.0),
+    "socket_panniers": (-66.0, 0.0, 58.0),
+    "socket_bash_plate": (18.0, 0.0, 19.0),
+    "socket_tank": (16.0, 0.0, 84.0),
 }
 
 
@@ -205,10 +205,10 @@ def import_all() -> None:
     _assign_materials_by_slot(meshes["SM_Seat_StockSplit"], {"Mat_Seat": m_seat_blk, "Mat_Frame": m_frame}, m_seat_blk)
     _assign_materials_by_slot(meshes["SM_Seat_TouringTan"], {"Mat_Seat": m_seat_tan, "Mat_Frame": m_frame}, m_seat_tan)
     _assign_materials_by_slot(meshes["SM_Seat_SingleBobber"], {"Mat_Seat": m_seat_blk, "Mat_Spring": m_chrome}, m_seat_blk)
-    _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome}, m_chrome)
-    _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome}, m_chrome)
-    _assign_materials_by_slot(meshes["SM_FW_AlloyBlack19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy}, m_alloy)
-    _assign_materials_by_slot(meshes["SM_RW_AlloyBlack18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy}, m_alloy)
+    _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_alu}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_alu}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_FW_AlloyBlack19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_alu}, m_alloy)
+    _assign_materials_by_slot(meshes["SM_RW_AlloyBlack18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_alu}, m_alloy)
     _assign_materials_by_slot(meshes["SM_Guard_ButterflyChrome"], {}, m_chrome)
     _assign_materials_by_slot(meshes["SM_Guard_ZanaTouring"], {}, m_black)
     _assign_materials_by_slot(meshes["SM_WS_TouringTall"], {"Mat_Glass": m_glass, "Mat_Chrome": m_chrome}, m_glass)

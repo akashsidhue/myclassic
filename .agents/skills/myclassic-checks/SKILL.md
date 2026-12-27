@@ -48,3 +48,5 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Use SI units (`m`, `m/s`, `kg`, `N`) internally inside `Tick()`, converting to UE `cm` only on actor transforms.
     - Keep `Dt` clamped (`<= 0.05s`) so hitches never explode suspension, RPM, or lowside timers.
     - Keep `check_bike_sim_physics()` green in `tests/validate_catalog.py` whenever changing gear ratios, torque curve, aero drag, or grip-circle thresholds.
+14. **Keep `SOCKETS_CM` synced across scripts**
+    - Whenever updating socket locations on `SM_Classic350_Base`, update both `scripts/import_classic350_meshes_ue.py` and `scripts/polish_garage_ue.py` so re-running polish never reverts sockets.
