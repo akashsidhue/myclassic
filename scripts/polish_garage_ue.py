@@ -1,9 +1,9 @@
-"""Phase 1 garage polish: fix seat/tank sockets, import thump WAV + Poly Haven HDRI, concrete floor & horizon fog."""
+"""Phase 1 polish: concrete PBR floor, open-front workshop studio backdrop, HDRI, fog, and thump audio."""
 
 from pathlib import Path
 
 
-def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str):
+def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str, is_fbx: bool = False):
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", str(file_path))
     task.set_editor_property("destination_path", dest_pkg)
@@ -11,11 +11,22 @@ def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str):
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
     task.set_editor_property("save", True)
+    if is_fbx:
+        opts = unreal.FbxImportUI()
+        opts.set_editor_property("import_mesh", True)
+        opts.set_editor_property("import_as_skeletal", False)
+        opts.set_editor_property("import_materials", False)
+        opts.set_editor_property("import_textures", False)
+        opts.static_mesh_import_data.set_editor_property("combine_meshes", True)
+        opts.static_mesh_import_data.set_editor_property("auto_generate_collision", False)
+        opts.static_mesh_import_data.set_editor_property("convert_scene", True)
+        opts.static_mesh_import_data.set_editor_property("force_front_x_axis", False)
+        task.set_editor_property("options", opts)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     return unreal.EditorAssetLibrary.load_asset(f"{dest_pkg}/{dest_name}")
 
 
-def _make_concrete_material(unreal, pkg: str, name: str):
+def _make_mat(unreal, pkg: str, name: str, rgb, metallic: float, roughness: float, emissive=0.0):
     full = f"{pkg}/{name}"
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         unreal.EditorAssetLibrary.delete_asset(full)
@@ -26,16 +37,65 @@ def _make_concrete_material(unreal, pkg: str, name: str):
     mel = unreal.MaterialEditingLibrary
 
     col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -100)
-    col.set_editor_property("constant", unreal.LinearColor(0.030, 0.032, 0.036, 1.0))
+    col.set_editor_property("constant", unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1.0))
     mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     met = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 50)
-    met.set_editor_property("r", 0.02)
+    met.set_editor_property("r", float(metallic))
     mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
 
     rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 150)
-    rgh.set_editor_property("r", 0.58)
+    rgh.set_editor_property("r", float(roughness))
     mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if emissive > 0.0:
+        em = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 260)
+        em.set_editor_property("constant", unreal.LinearColor(rgb[0] * emissive, rgb[1] * emissive, rgb[2] * emissive, 1.0))
+        mel.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def _make_textured_concrete(unreal, pkg: str, name: str):
+    """Subtle procedural dark workshop concrete using built-in WorldPosition + Noise."""
+    full = f"{pkg}/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(full):
+        unreal.EditorAssetLibrary.delete_asset(full)
+
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        name, pkg, unreal.Material, unreal.MaterialFactoryNew()
+    )
+    mel = unreal.MaterialEditingLibrary
+
+    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -580, 0)
+    noise.set_editor_property("scale", 0.018)
+    noise.set_editor_property("levels", 3)
+
+    lerp_col = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, -100)
+    c_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -180)
+    c_a.set_editor_property("constant", unreal.LinearColor(0.022, 0.024, 0.028, 1.0))
+    c_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -80)
+    c_b.set_editor_property("constant", unreal.LinearColor(0.052, 0.054, 0.060, 1.0))
+    mel.connect_material_expressions(c_a, "", lerp_col, "A")
+    mel.connect_material_expressions(c_b, "", lerp_col, "B")
+    mel.connect_material_expressions(noise, "", lerp_col, "Alpha")
+    mel.connect_material_property(lerp_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    met = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 40)
+    met.set_editor_property("r", 0.02)
+    mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+
+    lerp_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, 140)
+    r_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 120)
+    r_a.set_editor_property("r", 0.34)
+    r_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 200)
+    r_b.set_editor_property("r", 0.68)
+    mel.connect_material_expressions(r_a, "", lerp_rgh, "A")
+    mel.connect_material_expressions(r_b, "", lerp_rgh, "B")
+    mel.connect_material_expressions(noise, "", lerp_rgh, "Alpha")
+    mel.connect_material_property(lerp_rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
@@ -47,7 +107,7 @@ def polish_garage() -> None:
 
     root = Path(unreal.Paths.project_dir())
 
-    # 1. Nudge seat & tank sockets flush onto SM_Classic350_Base frame
+    # 1. Keep seat & tank sockets flush onto SM_Classic350_Base frame
     base_mesh = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/Meshes/SM_Classic350_Base")
     for sname, loc in [("socket_seat", (-26.0, 0.0, 73.0)), ("socket_tank", (22.0, 0.0, 86.0))]:
         sock = base_mesh.find_socket(sname)
@@ -69,25 +129,52 @@ def polish_garage() -> None:
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     unreal.EditorAssetLibrary.save_loaded_asset(bp)
 
-    # 3. Import Poly Haven CC0 workshop HDRI + smooth dark concrete material
+    # 3. Import Poly Haven CC0 workshop HDRI + studio backdrop + concrete material
     hdri_pkg = "/Game/Environment/HDRI"
     mat_pkg = "/Game/Environment/Materials"
-    unreal.EditorAssetLibrary.make_directory(hdri_pkg)
-    unreal.EditorAssetLibrary.make_directory(mat_pkg)
-    hdri = _import_simple(unreal, root / "Art" / "env" / "garage_1k.hdr", hdri_pkg, "T_Garage_HDRI")
-    concrete = _make_concrete_material(unreal, mat_pkg, "M_GarageConcrete")
+    env_mesh_pkg = "/Game/Environment/Meshes"
+    for p in (hdri_pkg, mat_pkg, env_mesh_pkg):
+        unreal.EditorAssetLibrary.make_directory(p)
 
-    # 4. Polish L_Garage lighting, sky reflections, concrete floor, and horizon fog
+    hdri = _import_simple(unreal, root / "Art" / "env" / "garage_1k.hdr", hdri_pkg, "T_Garage_HDRI")
+    concrete = _make_textured_concrete(unreal, mat_pkg, "M_GarageConcrete")
+
+    if unreal.EditorAssetLibrary.does_asset_exist(f"{env_mesh_pkg}/SM_GarageStudio"):
+        unreal.EditorAssetLibrary.delete_asset(f"{env_mesh_pkg}/SM_GarageStudio")
+    studio_mesh = _import_simple(unreal, root / "Art" / "classic_350" / "SM_GarageStudio.fbx", env_mesh_pkg, "SM_GarageStudio", is_fbx=True)
+    if studio_mesh:
+        studio_mats = {
+            "Mat_Wall": _make_mat(unreal, mat_pkg, "M_StudioWall", (0.14, 0.145, 0.155), 0.02, 0.88),
+            "Mat_Steel": _make_mat(unreal, mat_pkg, "M_StudioSteel", (0.045, 0.048, 0.056), 0.72, 0.42),
+            "Mat_Wood": _make_mat(unreal, mat_pkg, "M_StudioWood", (0.28, 0.16, 0.08), 0.0, 0.76),
+            "Mat_ToolRed": _make_mat(unreal, mat_pkg, "M_ToolRed", (0.58, 0.07, 0.06), 0.25, 0.34),
+            "Mat_ShopLamp": _make_mat(unreal, mat_pkg, "M_ShopLamp", (1.0, 0.94, 0.82), 0.0, 0.15, emissive=6.0),
+            "Mat_Tire": unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/Materials/M_Tire"),
+        }
+        for idx, sm in enumerate(studio_mesh.get_editor_property("static_materials")):
+            sname = str(sm.get_editor_property("material_slot_name"))
+            if studio_mats.get(sname):
+                studio_mesh.set_material(idx, studio_mats[sname])
+        unreal.EditorAssetLibrary.save_loaded_asset(studio_mesh)
+
+    # 4. Polish L_Garage lighting, sky reflections, textured concrete floor, studio backdrop, and fog
     les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     les.load_level("/Game/Maps/L_Garage")
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
-    has_fog = False
-    has_rim = False
+    has_fog = has_rim = has_studio = has_overhead = False
     for actor in eas.get_all_level_actors():
         label = actor.get_actor_label()
         if label == "GarageFloor" and isinstance(actor, unreal.StaticMeshActor):
             actor.static_mesh_component.set_material(0, concrete)
+        elif label == "BikeSpawn":
+            actor.set_actor_location(unreal.Vector(0.0, 0.0, 8.0), False, False)
+        elif label == "GarageStudio":
+            has_studio = True
+            if studio_mesh:
+                actor.static_mesh_component.set_static_mesh(studio_mesh)
+        elif label == "OverheadShopLight":
+            has_overhead = True
         elif isinstance(actor, unreal.SkyLight) and hdri:
             slc = actor.light_component
             slc.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
@@ -97,8 +184,6 @@ def polish_garage() -> None:
             slc.recapture_sky()
         elif isinstance(actor, unreal.ExponentialHeightFog):
             has_fog = True
-        elif label == "BikeSpawn":
-            actor.set_actor_location(unreal.Vector(0.0, 0.0, 8.0), False, False)
         elif label == "WarmRimLight":
             has_rim = True
             actor.light_component.set_editor_property("intensity", 14.0)
@@ -106,9 +191,8 @@ def polish_garage() -> None:
     if not has_fog:
         fog = eas.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 0.0))
         fog.set_actor_label("HorizonFog")
-        fog_comp = fog.component
-        fog_comp.set_editor_property("fog_density", 0.015)
-        fog_comp.set_editor_property("fog_height_falloff", 0.25)
+        fog.component.set_editor_property("fog_density", 0.012)
+        fog.component.set_editor_property("fog_height_falloff", 0.25)
 
     if not has_rim:
         rim = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-210.0, -170.0, 145.0))
@@ -119,8 +203,23 @@ def polish_garage() -> None:
         lc.set_editor_property("light_color", unreal.Color(255, 205, 145, 255))
         lc.set_editor_property("attenuation_radius", 650.0)
 
+    if not has_overhead:
+        oh = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(20.0, 40.0, 320.0))
+        oh.set_actor_label("OverheadShopLight")
+        lc = oh.light_component
+        lc.set_editor_property("intensity", 28.0)
+        lc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+        lc.set_editor_property("light_color", unreal.Color(255, 240, 215, 255))
+        lc.set_editor_property("attenuation_radius", 900.0)
+
+    if not has_studio and studio_mesh:
+        st = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0.0, 0.0, 0.0))
+        st.set_actor_label("GarageStudio")
+        st.static_mesh_component.set_static_mesh(studio_mesh)
+        st.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+
     les.save_current_level()
-    unreal.log("Garage polish complete: sockets nudged, thump audio wired, HDRI + concrete floor + fog ready.")
+    unreal.log("Garage polish complete: workshop studio, textured concrete, upgraded bike details, thump audio.")
 
 
 if __name__ == "__main__":

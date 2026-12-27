@@ -153,6 +153,7 @@ def import_all() -> None:
     m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.74, 0.76, 0.79), 0.90, 0.28)
     m_seat_blk = _make_pbr_material(unreal, mat_pkg, "M_SeatBlack", (0.05, 0.05, 0.055), 0.0, 0.74)
     m_seat_tan = _make_pbr_material(unreal, mat_pkg, "M_SeatTan", (0.36, 0.16, 0.055), 0.0, 0.66)
+    m_amber = _make_pbr_material(unreal, mat_pkg, "M_Amber", (0.95, 0.45, 0.03), 0.05, 0.18, emissive=2.0)
     m_glass = _make_pbr_material(unreal, mat_pkg, "M_Glass", (0.82, 0.90, 0.96), 0.0, 0.06, opacity=0.32)
     m_lens_warm = _make_pbr_material(unreal, mat_pkg, "M_LensWarm", (1.0, 0.90, 0.68), 0.0, 0.12, emissive=3.0)
     m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.5)
@@ -164,18 +165,20 @@ def import_all() -> None:
         "M_Tank_StealthBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_StealthBlack", (0.04, 0.042, 0.048), 0.28, 0.48),
     }
 
-    # Import all FBX files fresh so updated scale/bounds always apply
+    # Import bike FBX files fresh (skip environment studio mesh handled by polish_garage_ue.py)
     if unreal.EditorAssetLibrary.does_directory_exist(mesh_pkg):
         unreal.EditorAssetLibrary.delete_directory(mesh_pkg)
     unreal.EditorAssetLibrary.make_directory(mesh_pkg)
     meshes = {}
     for fbx in sorted(fbx_dir.glob("*.fbx")):
+        if fbx.stem == "SM_GarageStudio":
+            continue
         meshes[fbx.stem] = _import_fbx(unreal, fbx, mesh_pkg)
 
     base = meshes["SM_Classic350_Base"]
     _assign_materials_by_slot(
         base,
-        {"Mat_Frame": m_frame, "Mat_Chrome": m_chrome, "Mat_Fender": m_fender, "Mat_TailRed": m_tail},
+        {"Mat_Frame": m_frame, "Mat_Chrome": m_chrome, "Mat_Fender": m_fender, "Mat_TailRed": m_tail, "Mat_Amber": m_amber},
         m_frame,
     )
     _ensure_sockets(unreal, base)
@@ -187,7 +190,11 @@ def import_all() -> None:
         raise RuntimeError(f"Unexpected Classic 350 base length: {length_cm:.1f} cm (expected ~210cm)")
 
     # Assign per-mesh materials
-    _assign_materials_by_slot(meshes["SM_Classic350_Tank"], {"Mat_Tank": tank_mats["M_Tank_HalcyonBlack"]}, tank_mats["M_Tank_HalcyonBlack"])
+    _assign_materials_by_slot(
+        meshes["SM_Classic350_Tank"],
+        {"Mat_Tank": tank_mats["M_Tank_HalcyonBlack"], "Mat_Rubber": m_tire, "Mat_Chrome": m_chrome},
+        tank_mats["M_Tank_HalcyonBlack"],
+    )
     _assign_materials_by_slot(meshes["SM_Exh_StockPeashooter"], {}, m_chrome)
     _assign_materials_by_slot(meshes["SM_Exh_RedRooster"], {}, m_alu)
     _assign_materials_by_slot(meshes["SM_Exh_AEW"], {}, m_chrome)
@@ -195,8 +202,8 @@ def import_all() -> None:
     _assign_materials_by_slot(meshes["SM_HB_StockTouring"], {"Mat_Bar": m_chrome, "Mat_Grip": m_tire}, m_chrome)
     _assign_materials_by_slot(meshes["SM_HB_ApeHanger"], {"Mat_Bar": m_chrome, "Mat_Grip": m_tire}, m_chrome)
     _assign_materials_by_slot(meshes["SM_HB_CafeClubman"], {"Mat_Bar": m_black, "Mat_Grip": m_tire}, m_black)
-    _assign_materials_by_slot(meshes["SM_Seat_StockSplit"], {}, m_seat_blk)
-    _assign_materials_by_slot(meshes["SM_Seat_TouringTan"], {}, m_seat_tan)
+    _assign_materials_by_slot(meshes["SM_Seat_StockSplit"], {"Mat_Seat": m_seat_blk, "Mat_Frame": m_frame}, m_seat_blk)
+    _assign_materials_by_slot(meshes["SM_Seat_TouringTan"], {"Mat_Seat": m_seat_tan, "Mat_Frame": m_frame}, m_seat_tan)
     _assign_materials_by_slot(meshes["SM_Seat_SingleBobber"], {"Mat_Seat": m_seat_blk, "Mat_Spring": m_chrome}, m_seat_blk)
     _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome}, m_chrome)
     _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome}, m_chrome)

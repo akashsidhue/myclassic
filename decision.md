@@ -140,3 +140,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Import CC0 Poly Haven `garage_1k.hdr` (1.6 MB) into `L_Garage` SkyLight (`SLS_SPECIFIED_CUBEMAP`, `intensity = 1.8`), replace default checker floor with satin `M_GarageConcrete`, add `ExponentialHeightFog` and a subtle warm amber `WarmRimLight`.
 - **Why:** Zero C++ changes, zero external audio licensing risk, fast headless script (`11s`, zero errors), and real workshop reflections on chrome & tank paint.
 - **Revisit when:** Swapping in recorded real-world Royal Enfield exhaust loops per aftermarket muffler (`Red Rooster`, `AEW`, `Short Bottle`) and a full 3D workshop enclosure.
+
+## D-022: Classic 350 detail pass, open-front workshop studio, textured concrete, HUD centering
+- **Context:** Reviewed the live PIE screenshot (`15:33`) while user was away and identified 4 high-impact upgrades without adding dependencies or bloat.
+- **Decision:**
+  - Upgraded `generate_classic350_fbx.py` (fixed Blender 5.3 `use_nodes` deprecation warning): tucked rounded toolboxes, round analog speedometer pod, 4 amber turn indicators, rear number plate holder, kickstart lever, side stand, front/rear brake calipers, exhaust collar, tank rubber knee-pads + chrome filler cap (`Mat_Tank` stays slot `0` so paint overrides never clobber pads/cap), and low rigid seat pans flush on `socket_seat` (`Z=73`).
+  - Added open-front concrete custom workshop backdrop `SM_GarageStudio.fbx` (concrete back/side walls, steel pillars, overhead trusses & LED light bars, wood workbench, red rolling toolbox, stacked spare tires, subtle bike parking mat; no collision so test rides exit cleanly out `+X`).
+  - Switched `M_GarageConcrete` to UE5 built-in `MaterialExpressionNoise` varying albedo (`0.022..0.052`) and roughness (`0.34..0.68`) + added `OverheadShopLight`.
+  - Centered all `AGarageHUD` button labels via `Canvas->StrLen`, added gold top accent bar, divider line, and bottom-right translucent control pill.
+- **Why:** Turns an empty plane into a cohesive custom motorcycle garage and removes the boxy/unfinished silhouettes spotted in the screenshot, keeping total FBX assets tiny and zero-license-risk.
+- **Verified:** Blender exported `26` FBX (0 warnings), `Build.bat` linked `8/8` in `7.70s`, `import_classic350_meshes_ue.py` (`len=214.2cm`, 25 meshes, 27 parts, 12 sockets) + `polish_garage_ue.py` succeeded in `28s` with zero errors.
