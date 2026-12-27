@@ -178,3 +178,8 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **Kept** the `M_GarageConcrete` noise scale fix (`0.018` → `0.28`, roughness `0.62..0.82`) in `scripts/polish_garage_ue.py` (user's screenshot confirmed the blotchy cow-spot pattern is gone).
   - **Kept** `Art/classic_350/source/` and `Content/Bikes/classic_350/ScannedLocal/` in `.gitignore` as a guardrail against accidentally committing third-party models.
 - **Lesson / Revisit when:** Only adopt a **clean hard-surface artist or CAD Classic 350 model** (separate wheels, forks, tank, seats, exhaust, engine, verified license) — never smartphone photogrammetry scans — for a vehicle modification simulator.
+
+## D-026: Stealth-Black photo-traced modular Classic 350 rebuild
+- **Context:** User asked us to build a clean Classic 350 directly from their Stealth Black factory side-profile photo (`media_1798397241298_66965667.png`), keeping all 27 modular mods intact.
+- **Decision:** Traced silhouette proportions from the photo alpha mask and upgraded `scripts/generate_classic350_fbx.py` (smooth cast headlamp casquette with tucked brow, `add_disc_ring()` vertical 300mm rotor + dark ABS carrier ring, 10-spoke Stealth Black alloy wheels, helical coil-over shocks, oval airbox + curved teardrop toolbox closing mid-frame gap, sculpted Stealth-Black J-series engine with 12 cooling fins, solo sprung saddle with stitched piping, horizontal front fender stay, and optional `MYCLASSIC_RENDER_PREVIEW=1` Blender render verification). Synced `socket_headlamp=(57, 0, 93)` across both import and polish scripts.
+- **Why:** Crisp, license-clean, tiny FBX files, exact Stealth Black factory look, and 100% compatible with all 12 sockets / 27 aftermarket mods.

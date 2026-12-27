@@ -43,7 +43,7 @@ SOCKETS_CM = {
     "socket_crash_guard": (34.0, 0.0, 44.0),
     "socket_windshield": (54.0, 0.0, 102.0),
     "socket_mirrors": (40.0, 0.0, 109.0),
-    "socket_headlamp": (57.0, 0.0, 88.0),
+    "socket_headlamp": (57.0, 0.0, 93.0),
     "socket_panniers": (-66.0, 0.0, 58.0),
     "socket_bash_plate": (18.0, 0.0, 19.0),
     "socket_tank": (16.0, 0.0, 84.0),
