@@ -21,10 +21,12 @@ ABikePawn::ABikePawn()
 
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(RootComponent);
-    SpringArm->TargetArmLength = 380.0f;
-    SpringArm->SocketOffset = FVector(0.0f, 0.0f, 120.0f);
+    SpringArm->TargetArmLength = 340.0f;
+    SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
     SpringArm->bUsePawnControlRotation = true;
     SpringArm->bEnableCameraLag = true;
+    // shortcut: skip spring-arm probe so camera never collapses into the bike mesh; re-enable ignoring self once garage walls exist
+    SpringArm->bDoCollisionTest = false;
 
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
     Camera->SetupAttachment(SpringArm);
@@ -41,6 +43,17 @@ void ABikePawn::BeginPlay()
     if (InitialBikeSpec)
     {
         ApplyBikeSpec(InitialBikeSpec);
+    }
+
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        // Classic front-right 3/4 hero angle showing exhaust, engine fins, tank, and wheels.
+        PC->SetControlRotation(FRotator(-12.0f, -125.0f, 0.0f));
+        if (PC->PlayerCameraManager)
+        {
+            PC->PlayerCameraManager->ViewPitchMin = -65.0f;
+            PC->PlayerCameraManager->ViewPitchMax = 2.0f;
+        }
     }
 
     ApplyInputMode();
@@ -283,6 +296,10 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         CurrentBrakeForce = 0.0f;
         ThrottleInput = 0.0f;
         SteerInput = 0.0f;
+    }
+    else if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        PC->SetControlRotation(FRotator(-10.0f, GetActorRotation().Yaw, 0.0f));
     }
     ApplyInputMode();
 }
