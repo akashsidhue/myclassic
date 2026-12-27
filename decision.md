@@ -171,11 +171,10 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Why:** Stable leaning 2-wheel dynamics, zero plugin bloat, and mathematically verifiable right in `tests/validate_catalog.py`.
 - **Revisit when:** Adding manual clutch, surface-dependent tire grip (wet monsoon tarmac / gravel shoulder / mud), and wheel spin/steering-bar visual animation.
 
-## D-025: Local photogrammetry Classic 350 scan (Option B) + smooth garage concrete
-- **Context:** Procedural Blender blockout did not match the real Royal Enfield Classic 350 silhouette, so user downloaded Sketchfab photogrammetry scan `my_royal_enfield.glb` (by `Hibu.CP`, Kerala plate `KL 84 A 1436`).
+## D-025: Smooth garage concrete floor (photogrammetry scan rejected & reverted)
+- **Context:** Tested local Sketchfab photogrammetry scan `my_royal_enfield.glb` (`Hibu.CP`) as Option B. User rejected it after PIE review (`media_1798398830188_cad6b326.jpg`): melted/muddy wheels, exhaust, and seat, plus all 27 modular mods disabled by the fused single-shell mesh.
 - **Decision:**
-  - Added `scripts/clean_scanned_glb.py` (bakes parent glTF `-90°` X rotation before reading verts, levels ground normal to `+Z`, removes flat dirt slab + crumbs without breaking UV-split islands, straightens `10.2°` kickstand lean, scales to exact `214.5 × 80.2 × 129.1 cm`, exports 4K texture).
-  - Added `scripts/import_scanned_re_ue.py` importing strictly under gitignored `/Game/Bikes/classic_350/ScannedLocal/` with a two-sided PBR material (`M_RealClassic350`) and `DA_classic_350_Scanned` (empty part lists so modular `DA_classic_350` + all 27 `DA_Part_*` stay intact; `MYCLASSIC_USE_MODULAR=1` switches back cleanly).
-  - Added `Content/Bikes/classic_350/ScannedLocal/` to `.gitignore` so unverified third-party scans, trademarks, and real registration plates never enter Git.
-  - Tuned `M_GarageConcrete` noise scale (`0.018` → `0.28`) and roughness (`0.62..0.82`) in `scripts/polish_garage_ue.py` to remove giant blotchy floor spots.
-- **Revisit when:** Replacing the single-shell scan with a clean modular artist/CAD Classic 350 mesh (with separate wheels, forks, tank, seats, exhaust, and verified open-source license) so all 27 aftermarket mods swap visually on a crisp bike.
+  - **Reverted** the scan scripts (`scripts/clean_scanned_glb.py`, `scripts/import_scanned_re_ue.py`), restoring `BP_Classic350.uasset` to modular `DA_classic_350` + all 27 `DA_Part_*` mods and deleting local `/Game/Bikes/classic_350/ScannedLocal/`.
+  - **Kept** the `M_GarageConcrete` noise scale fix (`0.018` → `0.28`, roughness `0.62..0.82`) in `scripts/polish_garage_ue.py` (user's screenshot confirmed the blotchy cow-spot pattern is gone).
+  - **Kept** `Art/classic_350/source/` and `Content/Bikes/classic_350/ScannedLocal/` in `.gitignore` as a guardrail against accidentally committing third-party models.
+- **Lesson / Revisit when:** Only adopt a **clean hard-surface artist or CAD Classic 350 model** (separate wheels, forks, tank, seats, exhaust, engine, verified license) — never smartphone photogrammetry scans — for a vehicle modification simulator.

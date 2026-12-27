@@ -50,7 +50,7 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Keep `check_bike_sim_physics()` green in `tests/validate_catalog.py` whenever changing gear ratios, torque curve, aero drag, or grip-circle thresholds.
 14. **Keep `SOCKETS_CM` synced across scripts**
     - Whenever updating socket locations on `SM_Classic350_Base`, update both `scripts/import_classic350_meshes_ue.py` and `scripts/polish_garage_ue.py` so re-running polish never reverts sockets.
-15. **Third-party glTF/scan imports (`clean_scanned_glb.py`, `import_scanned_re_ue.py`)**
-    - Call `bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")` before joining/reading vertices of imported glTF meshes — Sketchfab GLBs often wrap meshes in a `-90°` X parent empty.
-    - Never aggressively prune connected-component islands on photogrammetry scans (UV seams split solid panels into tiny islands); prune only tiny `< 10`-vert dust crumbs.
-    - Keep unverified third-party scans, trademarks, and real registration plates strictly gitignored (`Art/classic_350/source/`, `Content/Bikes/classic_350/ScannedLocal/`) and **never** commit a `BP_Classic350.uasset` pointing to gitignored local assets.
+15. **Third-party model imports**
+    - Reject smartphone photogrammetry scans for modular vehicles (fused shell breaks part swapping, muddy rims/exhaust, baked shadows). Only use clean hard-surface artist/CAD meshes with separate parts and a verified license.
+    - When importing any glTF mesh in Blender, call `bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")` before joining/reading vertices (glTF exporters often wrap meshes in a `-90°` X parent empty).
+    - Keep unverified third-party models strictly gitignored (`Art/classic_350/source/`, `Content/Bikes/classic_350/ScannedLocal/`) and **never** commit a `BP_Classic350.uasset` pointing to gitignored local assets.
