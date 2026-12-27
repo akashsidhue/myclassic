@@ -106,11 +106,11 @@
 - [x] Polish `L_Garage` (flush seat/tank sockets, Poly Haven CC0 HDRI reflections, `M_GarageConcrete` floor, horizon fog, warm rim light) & wire looping procedural 350cc idle *thump* audio
 - [ ] *Optional future polish:* swap in high-poly CC0/CC-BY Classic 350 mesh, real recorded exhaust clips per muffler, and styled UMG Garage UI
 
-### Phase 2 — First Open-World Region (Slice 1)
-- [ ] Create UE5 **Open World** template map (World Partition + Large World Coordinates + HLOD + Nanite)
-- [ ] First Indian biome: **Western Ghats** (lush green hairpins + mist) using Landscape + Landscape Splines
-- [ ] Seamless **Garage → Ride** transition carrying the exact modded Classic 350
-- [ ] Camera options (chase + handlebar/cockpit view), polished exhaust audio scaled by RPM/speed
+### Phase 2 — First Open-World Region (Western Ghats — v1 Built)
+- [x] Create UE5 **Open World** template map `L_WesternGhats` (World Partition + Large World Coordinates + HLOD + Nanite + VolumetricCloud)
+- [x] First Indian biome: **Western Ghats** (`SM_GhatRoadSeg` 14-point ascending climb, `M_GhatGrass`, golden-hour sun, volumetric valley fog, 23 roadside trees, `SM_ChaiTapri` pull-out)
+- [x] Seamless **Garage ↔ Western Ghats** transition via `UMyClassicGameInstance` carrying exact modded Classic 350 (`RIDE WESTERN GHATS` / `GARAGE MAP` buttons)
+- [ ] Playtest & polish in PIE: road width/collision/elevation feel, camera chase height, and exhaust audio upgrade (real CC0 recording)
 
 ### Phase 3 — Indian Riding Atmosphere & Life
 - [ ] Time-of-day lighting (dawn / golden hour / night headlamp beam) & **monsoon rain / wet road reflections**

@@ -20,6 +20,9 @@ public:
 
     virtual void OnConstruction(const FTransform& Transform) override;
 
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Road")
+    void RebuildRoad() { OnConstruction(GetActorTransform()); }
+
 protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Road")
     TObjectPtr<USplineComponent> RoadSpline;

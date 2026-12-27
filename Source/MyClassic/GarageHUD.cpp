@@ -56,14 +56,21 @@ void AGarageHUD::DrawHUD()
         AddHitBox(FVector2D(X, Y), FVector2D(W, H), HitName, true);
     };
 
+    const FString WorldName = GetWorld() ? GetWorld()->GetMapName() : FString();
+    const bool bInGhats = WorldName.Contains(TEXT("WesternGhats"));
+
     if (!Bike->IsGarageMode())
     {
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.78f), 20.0f, 20.0f, 290.0f, 128.0f);
-        DrawRect(Gold, 20.0f, 20.0f, 290.0f, 3.0f);
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.78f), 20.0f, 20.0f, 320.0f, 134.0f);
+        DrawRect(Gold, 20.0f, 20.0f, 320.0f, 3.0f);
         DrawText(FString::Printf(TEXT("SPEED: %.0f km/h"), Bike->GetSpeedKmh()), Gold, 34.0f, 32.0f, Font, 1.2f);
         DrawText(FString::Printf(TEXT("%.1f kg  |  %.1f Nm  |  %.1f bhp"), Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp), FLinearColor(0.88f, 0.92f, 0.96f), 34.0f, 58.0f, Font, 1.0f);
         DrawText(FString::Printf(TEXT("Thump: %.2fx   |   Space = Brake"), Stats.ExhaustPitch), FLinearColor(0.72f, 0.76f, 0.82f), 34.0f, 78.0f, Font, 0.95f);
-        DrawButton(34.0f, 104.0f, 150.0f, 28.0f, TEXT("GARAGE (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+        DrawButton(34.0f, 106.0f, 138.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+        if (bInGhats)
+        {
+            DrawButton(182.0f, 106.0f, 144.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+        }
         return;
     }
 
@@ -71,7 +78,7 @@ void AGarageHUD::DrawHUD()
     const float PanelY = 20.0f;
     const float PanelW = 420.0f;
     const float RowH = 26.0f;
-    const float PanelH = 152.0f + UE_ARRAY_COUNT(GModSlots) * RowH;
+    const float PanelH = 192.0f + UE_ARRAY_COUNT(GModSlots) * RowH;
 
     DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PanelX, PanelY, PanelW, PanelH);
     DrawRect(Gold, PanelX, PanelY, PanelW, 3.0f);
@@ -96,7 +103,8 @@ void AGarageHUD::DrawHUD()
         Y += RowH;
     }
 
-    DrawButton(PanelX + 16.0f, Y + 14.0f, PanelW - 32.0f, 36.0f, TEXT("START TEST RIDE  (G)"), TEXT("ToggleGarage"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
+    DrawButton(PanelX + 16.0f, Y + 12.0f, PanelW - 32.0f, 34.0f, TEXT("RIDE WESTERN GHATS"), TEXT("GoGhats"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
+    DrawButton(PanelX + 16.0f, Y + 52.0f, PanelW - 32.0f, 28.0f, TEXT("TEST RIDE HERE  (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.94f));
 
     const FString Hint = TEXT("Drag mouse to orbit   |   Scroll to zoom   |   G = Ride");
     float HW = 0.0f, HH = 0.0f;
@@ -120,6 +128,16 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
     if (BoxName == TEXT("ToggleGarage"))
     {
         Bike->ToggleGarageMode();
+        return;
+    }
+    if (BoxName == TEXT("GoGhats"))
+    {
+        Bike->TravelToLevel(TEXT("L_WesternGhats"), true);
+        return;
+    }
+    if (BoxName == TEXT("GoGarage"))
+    {
+        Bike->TravelToLevel(TEXT("L_Garage"), false);
         return;
     }
 

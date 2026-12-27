@@ -41,6 +41,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
     void SetGarageMode(bool bEnabled);
 
+    UFUNCTION(BlueprintCallable, Category = "Bike|World")
+    void TravelToLevel(FName LevelName, bool bStartInRide);
+
     UFUNCTION(BlueprintPure, Category = "Bike|Garage")
     bool IsGarageMode() const { return bGarageMode; }
 

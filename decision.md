@@ -150,3 +150,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Centered all `AGarageHUD` button labels via `Canvas->StrLen`, added gold top accent bar, divider line, and bottom-right translucent control pill.
 - **Why:** Turns an empty plane into a cohesive custom motorcycle garage and removes the boxy/unfinished silhouettes spotted in the screenshot, keeping total FBX assets tiny and zero-license-risk.
 - **Verified:** Blender exported `26` FBX (0 warnings), `Build.bat` linked `8/8` in `7.70s`, `import_classic350_meshes_ue.py` (`len=214.2cm`, 25 meshes, 27 parts, 12 sockets) + `polish_garage_ue.py` succeeded in `28s` with zero errors.
+
+## D-023: Phase 2 — Western Ghats World Partition map & `UGameInstance` mod persistence
+- **Context:** User approved Phase 2 (Western Ghats open world) and seamless Garage → Ride transitions carrying the exact modded Classic 350.
+- **Decision:**
+  - Added header-only `UMyClassicGameInstance` (`SavedPartIds`, `bStartInRideMode`) configured in `Config/DefaultEngine.ini` so equipped mods and removed optional slots survive `OpenLevel` (`L_Garage` ↔ `L_WesternGhats`).
+  - Wired `RIDE WESTERN GHATS` (in Garage Mode) and `GARAGE MAP` (in Ride Mode on `L_WesternGhats`) buttons in `AGarageHUD` via `ABikePawn::TravelToLevel`.
+  - Added 1-line `RebuildRoad()` (`BlueprintCallable, CallInEditor`) on `AGhatRoadActor` so Python setup scripts and contributors can regenerate spline segments reliably.
+  - Built `/Game/Maps/L_WesternGhats` from UE 5.4's native `OpenWorld` (**World Partition + HLOD + Large World Coordinates + VolumetricCloud**) template with a 14-point winding ascending road (`SM_GhatRoadSeg.fbx` at exact `1000.0 cm`, complex-as-simple collision), scenic `SM_ChaiTapri` pull-out with warm bulb, 23 roadside `SM_GhatTree` meshes, lush `M_GhatGrass` landscape material, golden-hour sun, and volumetric valley fog.
+- **Why:** Reuses UE5's native Open World stack with zero custom streaming code and keeps road/landmark assets lightweight and license-clean.
+- **Verified:** `Build.bat` linked `8/8` (`13.33s`) then `6/6` (`4.36s`), `setup_western_ghats_ue.py` succeeded in `21s` (`len=1000.0cm z_max=72.0cm`, zero errors).

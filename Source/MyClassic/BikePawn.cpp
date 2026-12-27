@@ -8,7 +8,9 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "MyClassicGameInstance.h"
 #include "Sound/SoundBase.h"
 
 ABikePawn::ABikePawn()
@@ -45,10 +47,40 @@ void ABikePawn::BeginPlay()
         ApplyBikeSpec(InitialBikeSpec);
     }
 
+    UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance());
+    if (GI && ActiveSpec)
+    {
+        // Restore saved build across OpenLevel transitions (L_Garage <-> L_WesternGhats).
+        if (GI->SavedPartIds.Num() > 0)
+        {
+            for (const auto& Pair : GI->SavedPartIds)
+            {
+                if (Pair.Value.IsNone())
+                {
+                    RemovePart(Pair.Key);
+                    continue;
+                }
+                for (UBikePartData* Part : ActiveSpec->AvailableParts)
+                {
+                    if (Part && Part->PartId == Pair.Value)
+                    {
+                        EquipPart(Part);
+                        break;
+                    }
+                }
+            }
+        }
+        bGarageMode = !GI->bStartInRideMode;
+        GI->bStartInRideMode = false;
+    }
+
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
-        // Classic front-right 3/4 hero angle showing exhaust, engine fins, tank, and wheels.
-        PC->SetControlRotation(FRotator(-12.0f, -125.0f, 0.0f));
+        // Classic front-right 3/4 hero angle in garage, chase view when entering open world in ride mode.
+        const FRotator InitialRot = bGarageMode
+            ? FRotator(-12.0f, -125.0f, 0.0f)
+            : FRotator(-10.0f, GetActorRotation().Yaw, 0.0f);
+        PC->SetControlRotation(InitialRot);
         if (PC->PlayerCameraManager)
         {
             PC->PlayerCameraManager->ViewPitchMin = -65.0f;
@@ -183,6 +215,10 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
     }
 
     EquippedParts.Add(Part->Slot, Part);
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        GI->SavedPartIds.Add(Part->Slot, Part->PartId);
+    }
     RecomputeStats();
     return true;
 }
@@ -206,6 +242,10 @@ void ABikePawn::RemovePart(EBikePartSlot Slot)
     }
 
     EquippedParts.Remove(Slot);
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        GI->SavedPartIds.Add(Slot, NAME_None);
+    }
     RecomputeStats();
 }
 
@@ -302,6 +342,22 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         PC->SetControlRotation(FRotator(-10.0f, GetActorRotation().Yaw, 0.0f));
     }
     ApplyInputMode();
+}
+
+void ABikePawn::TravelToLevel(FName LevelName, bool bStartInRide)
+{
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        // Snapshot current equipped parts right before level travel (including removed optional slots).
+        for (uint8 i = 0; i <= static_cast<uint8>(EBikePartSlot::FuelTankPaint); ++i)
+        {
+            const EBikePartSlot Slot = static_cast<EBikePartSlot>(i);
+            const FName Id = GetEquippedPartId(Slot);
+            GI->SavedPartIds.Add(Slot, Id);
+        }
+        GI->bStartInRideMode = bStartInRide;
+    }
+    UGameplayStatics::OpenLevel(this, LevelName);
 }
 
 void ABikePawn::ApplyInputMode()

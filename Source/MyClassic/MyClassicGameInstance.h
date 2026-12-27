@@ -1,0 +1,21 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/GameInstance.h"
+#include "BikeModTypes.h"
+#include "MyClassicGameInstance.generated.h"
+
+/** Survives OpenLevel so the exact modded bike travels between L_Garage and open-world regions. */
+UCLASS()
+class MYCLASSIC_API UMyClassicGameInstance : public UGameInstance
+{
+    GENERATED_BODY()
+
+public:
+    /** Saved part ID per slot (NAME_None means optional slot explicitly removed). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Mods")
+    TMap<EBikePartSlot, FName> SavedPartIds;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Garage")
+    bool bStartInRideMode = false;
+};
