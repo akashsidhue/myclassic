@@ -16,3 +16,5 @@ Build/
 *.xcodeproj
 *.xcworkspace
 __pycache__/
+# External third-party raw source models (keep out of git unless license verified in CREDITS.md)
+Art/classic_350/source/
