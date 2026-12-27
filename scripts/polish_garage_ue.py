@@ -70,14 +70,14 @@ def _make_textured_concrete(unreal, pkg: str, name: str):
     mel = unreal.MaterialEditingLibrary
 
     noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -580, 0)
-    noise.set_editor_property("scale", 0.018)
+    noise.set_editor_property("scale", 0.28)
     noise.set_editor_property("levels", 3)
 
     lerp_col = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, -100)
     c_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -180)
-    c_a.set_editor_property("constant", unreal.LinearColor(0.022, 0.024, 0.028, 1.0))
+    c_a.set_editor_property("constant", unreal.LinearColor(0.032, 0.034, 0.038, 1.0))
     c_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -80)
-    c_b.set_editor_property("constant", unreal.LinearColor(0.052, 0.054, 0.060, 1.0))
+    c_b.set_editor_property("constant", unreal.LinearColor(0.056, 0.058, 0.064, 1.0))
     mel.connect_material_expressions(c_a, "", lerp_col, "A")
     mel.connect_material_expressions(c_b, "", lerp_col, "B")
     mel.connect_material_expressions(noise, "", lerp_col, "Alpha")
@@ -89,9 +89,9 @@ def _make_textured_concrete(unreal, pkg: str, name: str):
 
     lerp_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, 140)
     r_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 120)
-    r_a.set_editor_property("r", 0.34)
+    r_a.set_editor_property("r", 0.62)
     r_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 200)
-    r_b.set_editor_property("r", 0.68)
+    r_b.set_editor_property("r", 0.82)
     mel.connect_material_expressions(r_a, "", lerp_rgh, "A")
     mel.connect_material_expressions(r_b, "", lerp_rgh, "B")
     mel.connect_material_expressions(noise, "", lerp_rgh, "Alpha")
