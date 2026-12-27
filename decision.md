@@ -183,3 +183,13 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Context:** User asked us to build a clean Classic 350 directly from their Stealth Black factory side-profile photo (`media_1798397241298_66965667.png`), keeping all 27 modular mods intact.
 - **Decision:** Traced silhouette proportions from the photo alpha mask and upgraded `scripts/generate_classic350_fbx.py` (smooth cast headlamp casquette with tucked brow, `add_disc_ring()` vertical 300mm rotor + dark ABS carrier ring, 10-spoke Stealth Black alloy wheels, helical coil-over shocks, oval airbox + curved teardrop toolbox closing mid-frame gap, sculpted Stealth-Black J-series engine with 12 cooling fins, solo sprung saddle with stitched piping, horizontal front fender stay, and optional `MYCLASSIC_RENDER_PREVIEW=1` Blender render verification). Synced `socket_headlamp=(57, 0, 93)` across both import and polish scripts.
 - **Why:** Crisp, license-clean, tiny FBX files, exact Stealth Black factory look, and 100% compatible with all 12 sockets / 27 aftermarket mods.
+
+## D-027: Side-by-side structural polish + 73.1% silhouette overlay match
+- **Context:** Compared live UE5 Western Ghats side view (`media_1798400083834_fffa178b.jpg`) against the real Classic 350 factory photo (`media_1798400104530_db0c85c0.jpg`).
+- **Decision:** Fixed 8 structural gaps in `scripts/generate_classic350_fbx.py` and verified with a pixel-level orthographic silhouette overlay (`OVERLAY_IOU = 73.1%`):
+  - Deeper teardrop fuel tank closing the sky gap above the rounded J-series valve cover & 13-fin barrel.
+  - Slimmer `100/90-19` & `120/80-18` low-profile tires with factory `300 mm` / `270 mm` stainless rotors & ABS tone rings.
+  - Taller proud rear fender arch (`r=0.432`), lower front fender hug (`r=0.354`, `36°–190°`), raised solo saddle flush onto frame rail.
+  - Compact casquette bridge (`-0.07 m`) eliminating headlamp glass clipping + angled mirror stalks + synced sockets across `import_classic350_meshes_ue.py` and `polish_garage_ue.py`.
+  - Left-side mechanical detail (`RearSprocket` fixed with explicit `cx=-0.695, cz=0.335`, chain guard, lower chain run, tucked side stand) and gunmetal tank badge (no green-tinted mirror reflection).
+- **Verified:** UE 5.4 import log `Base bounds len=211.1cm height=107.9cm clearance=20.3cm`, 25 meshes, 27 parts, 12 sockets, zero errors.

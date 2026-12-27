@@ -54,3 +54,6 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Reject smartphone photogrammetry scans for modular vehicles (fused shell breaks part swapping, muddy rims/exhaust, baked shadows). Only use clean hard-surface artist/CAD meshes with separate parts and a verified license.
     - When importing any glTF mesh in Blender, call `bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")` before joining/reading vertices (glTF exporters often wrap meshes in a `-90°` X parent empty).
     - Keep unverified third-party models strictly gitignored (`Art/classic_350/source/`, `Content/Bikes/classic_350/ScannedLocal/`) and **never** commit a `BP_Classic350.uasset` pointing to gitignored local assets.
+16. **Procedural bike geometry verification (`generate_classic350_fbx.py`)**
+    - Pass explicit `cx`/`cz` centers into `add_disc_ring()` (or offset geometry at creation) so sprockets/rotors never spawn at `(0, y, 0)` under the engine.
+    - Run `MYCLASSIC_RENDER_PREVIEW=1` and inspect the orthographic `preview_overlay.png` + `preview_rebuilt_3q.png` after major structural edits to catch floating parts, clipping lenses, and proportion drift before importing to UE5.

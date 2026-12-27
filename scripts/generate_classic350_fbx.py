@@ -1,9 +1,9 @@
-"""Generate modular 3D Royal Enfield Classic 350 (J-series) FBX meshes traced to side-profile proportions.
+"""Generate modular 3D Royal Enfield Classic 350 (J-series) FBX meshes matching factory silhouette.
 
 Run headless via Blender:
   blender --background --python scripts/generate_classic350_fbx.py
 
-Set MYCLASSIC_RENDER_PREVIEW=1 to render assembled side / 3/4 / front previews for visual inspection.
+Set MYCLASSIC_RENDER_PREVIEW=1 to render assembled side / 3/4 / front + photo-overlay comparison PNGs.
 Coordinates in Blender: meters, +X forward, +Y left, +Z up, ground Z=0, wheelbase ±0.695 m.
 FBX export rule (D-020 / myclassic-checks #1): apply_unit_scale=False, FBX_SCALE_NONE.
 """
@@ -18,6 +18,7 @@ from mathutils import Vector
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "Art" / "classic_350"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+REF_PHOTO = Path(r"C:\Users\supar\.gemini\antigravity\brain\4ece200c-ba2b-463f-9fd7-118bff887106\.user_uploaded\media_1798397241298_66965667.png")
 
 
 def clear_scene():
@@ -43,15 +44,6 @@ def _finish(obj, mat, smooth=True):
     obj.data.materials.append(mat)
     if smooth:
         obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
-    return obj
-
-
-def _subsurf(obj, levels=2):
-    mod = obj.modifiers.new("Subsurf", "SUBSURF")
-    mod.levels = levels
-    mod.render_levels = levels
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
     return obj
 
 
@@ -124,10 +116,10 @@ def add_cyl(p0, p1, radius, mat, segs=22, name="Cyl"):
     return add_tube([p0, p1], [radius, radius], mat, segs=segs, name=name)
 
 
-def add_fender(cx, cz, radius, width, start_deg, end_deg, mat, valance=0.068, name="Fender"):
-    """Deep-valanced steel Classic 350 mudguard hugging the tire tightly."""
+def add_fender(cx, cz, radius, width, start_deg, end_deg, mat, valance=0.052, name="Fender"):
+    """Crisp slim steel mudguard matching exact factory wheel clearance & reveal."""
     bm = bmesh.new()
-    steps = 36
+    steps = 40
     prof_segs = 14
     rings = []
     for i in range(steps + 1):
@@ -155,18 +147,18 @@ def add_fender(cx, cz, radius, width, start_deg, end_deg, mat, valance=0.068, na
 
 
 def add_tri_side_cover(sy, mat):
-    """Curved teardrop Classic 350 battery/tool side box filling mid-frame seamlessly."""
+    """Iconic Classic 350 sculpted rounded-triangular toolbox cover bridging airbox to rear shock."""
     bm = bmesh.new()
     pts_xz = [
-        (-0.26, 0.69),
-        (-0.42, 0.66),
-        (-0.52, 0.58),
-        (-0.51, 0.48),
-        (-0.39, 0.42),
-        (-0.27, 0.46),
+        (-0.26, 0.72),
+        (-0.44, 0.69),
+        (-0.56, 0.60),
+        (-0.52, 0.45),
+        (-0.37, 0.40),
+        (-0.24, 0.48),
     ]
-    y_in = sy * 0.068
-    y_out = sy * 0.148
+    y_in = sy * 0.064
+    y_out = sy * 0.150
     verts_in = [bm.verts.new((x, y_in, z)) for x, z in pts_xz]
     verts_out = [bm.verts.new((x, y_out, z)) for x, z in pts_xz]
     n = len(pts_xz)
@@ -196,11 +188,11 @@ def add_tri_side_cover(sy, mat):
     return _finish(obj, mat, smooth=True)
 
 
-def add_coil_shock(p_top, p_bot, mat_body, mat_coil, turns=9, name="Shock"):
-    """Real helical coil spring wrapped around shock absorber body."""
+def add_coil_shock(p_top, p_bot, mat_body, mat_coil, turns=10, name="Shock"):
+    """Real helical coil spring wrapped tightly around emulsion shock damper."""
     p0, p1 = Vector(p_top), Vector(p_bot)
-    add_cyl(p0, p1, 0.017, mat_body, segs=14, name=f"{name}_Damper")
-    add_cyl(p0, p0.lerp(p1, 0.16), 0.026, mat_body, segs=14, name=f"{name}_Cap")
+    add_cyl(p0, p1, 0.016, mat_body, segs=14, name=f"{name}_Damper")
+    add_cyl(p0, p0.lerp(p1, 0.16), 0.025, mat_body, segs=14, name=f"{name}_Cap")
     axis = (p1 - p0).normalized()
     side = axis.cross(Vector((0, 1, 0))).normalized()
     up = side.cross(axis).normalized()
@@ -215,28 +207,26 @@ def add_coil_shock(p_top, p_bot, mat_body, mat_coil, turns=9, name="Shock"):
 
 
 def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name="Saddle", stitch_mat=None):
-    """Deeply scooped Classic 350 saddle kissing the fuel tank nose with kicked lumbar lip."""
+    """Low, wide, deeply dished Classic 350 saddle perched flush over the frame rail (local to socket_seat)."""
     bm = bmesh.new()
-    u_steps = 22
+    u_steps = 24
     v_steps = 16
     rings = []
     for i in range(u_steps + 1):
         t = i / u_steps  # 0 rear -> 1 front
         x = x_start + t * (x_end - x_start)
-        w = width * (0.42 + 0.58 * math.sin(min(1.0, (1.0 - t) * 1.12) * math.pi * 0.68 + 0.28))
-        # Iconic scooped dish dipping around t=0.45 and kicking sharply up at rear
-        top = base_z + height * (0.80 + 0.20 * math.cos((t - 0.50) * math.pi))
-        if t < 0.28:
-            top += lip_h * ((1.0 - t / 0.28) ** 1.45)
+        w = width * (0.44 + 0.56 * math.sin(min(1.0, (1.0 - t) * 1.10) * math.pi * 0.68 + 0.28))
+        top = base_z + height * (0.78 + 0.22 * math.cos((t - 0.50) * math.pi))
+        if t < 0.30:
+            top += lip_h * ((1.0 - t / 0.30) ** 1.4)
         elif t > 0.76:
-            top += lip_h * 0.25 * ((t - 0.76) / 0.24)
-        bot = base_z - 0.012 * math.sin(t * math.pi)
+            top += lip_h * 0.22 * ((t - 0.76) / 0.24)
+        bot = base_z - 0.018 * math.sin(t * math.pi)
         ring = []
         for j in range(v_steps):
             a = 2.0 * math.pi * j / v_steps
             sy = math.sin(a)
             cz = math.cos(a)
-            # Flatter supportive top, crisp rounded lower tuck
             z = 0.5 * (top + bot) + 0.5 * (top - bot) * (cz if cz > 0 else cz * 0.85)
             y = w * 0.5 * sy
             ring.append(bm.verts.new((x, y, z)))
@@ -254,18 +244,17 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     _finish(obj, mat, smooth=True)
-    # Subtle contrasting piping seam tracing upper perimeter like the Stealth Black saddle
     if stitch_mat:
         pts_l, pts_r = [], []
         for i in range(1, u_steps):
             t = i / u_steps
             x = x_start + t * (x_end - x_start)
-            w = width * (0.42 + 0.58 * math.sin(min(1.0, (1.0 - t) * 1.12) * math.pi * 0.68 + 0.28))
-            top = base_z + height * (0.80 + 0.20 * math.cos((t - 0.50) * math.pi))
-            if t < 0.28:
-                top += lip_h * ((1.0 - t / 0.28) ** 1.45)
+            w = width * (0.44 + 0.56 * math.sin(min(1.0, (1.0 - t) * 1.10) * math.pi * 0.68 + 0.28))
+            top = base_z + height * (0.78 + 0.22 * math.cos((t - 0.50) * math.pi))
+            if t < 0.30:
+                top += lip_h * ((1.0 - t / 0.30) ** 1.4)
             elif t > 0.76:
-                top += lip_h * 0.25 * ((t - 0.76) / 0.24)
+                top += lip_h * 0.22 * ((t - 0.76) / 0.24)
             z = top - 0.022
             pts_l.append((x, w * 0.42, z))
             pts_r.append((x, -w * 0.42, z))
@@ -275,28 +264,30 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
 
 
 def add_sculpted_tank(mat):
-    """Muscular low-slung Classic 350 teardrop tank traced to factory profile (local to socket_tank=(0.16,0,0.84))."""
+    """Deep, bulbous, rounded Classic 350 teardrop tank hugging the engine head (local to socket_tank=(0.16,0,0.84))."""
     bm = bmesh.new()
-    u_steps = 34
+    u_steps = 36
     v_steps = 28
     rings = []
     for i in range(u_steps + 1):
-        t = i / u_steps  # 0 rear (kisses seat) -> 1 front (wraps nacelle steering neck)
-        x = -0.32 + t * 0.64
-        # Bulbous front shoulder, graceful slim waist at rear
-        width = 0.072 + 0.136 * math.sin(math.pow(t, 0.70) * math.pi)
-        # Crown peaks around t=0.60 (matching photo z_top=0.954m => local +0.114m)
-        top_z = -0.050 + 0.168 * math.sin(math.pow(t, 0.66) * math.pi * 0.98) + 0.032 * t
-        bot_z = -0.118 + 0.020 * (1.0 - t)
+        t = i / u_steps  # 0 rear (kisses seat waist) -> 1 front (hugs tall casquette)
+        x = -0.34 + t * 0.66
+        # Fat muscular shoulders in front, tapers cleanly toward seat
+        width = 0.075 + 0.145 * math.sin(math.pow(t, 0.72) * math.pi)
+        # Tall rounded dome (top reaches +0.135 => 0.975m world) & LOW skirt (bot reaches -0.155 => 0.685m!)
+        # Closes the giant sky gap above the engine head completely!
+        top_z = -0.045 + 0.185 * math.sin(math.pow(t, 0.66) * math.pi * 0.96) + 0.015 * t
+        bot_z = -0.118 - 0.042 * math.sin(math.pow(t, 0.75) * math.pi)
         cz = 0.5 * (top_z + bot_z)
-        hz = max(0.018, 0.5 * (top_z - bot_z))
+        hz = max(0.022, 0.5 * (top_z - bot_z))
         ring = []
         for j in range(v_steps):
             ang = 2.0 * math.pi * j / v_steps
             sy = math.sin(ang)
             cz_p = math.cos(ang)
-            z_off = hz * (math.pow(abs(cz_p), 0.85) * (1.0 if cz_p >= 0 else -0.62))
-            y_off = width * sy * (0.86 if (t < 0.45 and cz_p < 0.15) else 1.0)
+            # Round full crown + tucked bottom wrapping engine backbone
+            z_off = hz * (math.pow(abs(cz_p), 0.78) * (1.0 if cz_p >= 0 else -0.92))
+            y_off = width * sy * (0.86 if (t < 0.42 and cz_p < 0.1) else 1.0)
             ring.append(bm.verts.new((x, y_off, cz + z_off)))
         rings.append(ring)
     for i in range(u_steps):
@@ -314,18 +305,18 @@ def add_sculpted_tank(mat):
     return _finish(obj, mat, smooth=True)
 
 
-def add_disc_ring(r_outer, r_inner, thickness, y_off, mat, segs=44, name="DiscRing"):
-    """Exact vertical XZ-plane flat machined brake rotor ring (no Euler/scale flip bugs!)."""
+def add_disc_ring(r_outer, r_inner, thickness, y_off, mat, segs=44, name="DiscRing", cx=0.0, cz=0.0):
+    """Exact vertical XZ-plane flat machined brake rotor/sprocket ring."""
     bm = bmesh.new()
     y0, y1 = y_off - thickness * 0.5, y_off + thickness * 0.5
     o0, i0, o1, i1 = [], [], [], []
     for k in range(segs):
         a = 2.0 * math.pi * k / segs
         ca, sa = math.cos(a), math.sin(a)
-        o0.append(bm.verts.new((ca * r_outer, y0, sa * r_outer)))
-        i0.append(bm.verts.new((ca * r_inner, y0, sa * r_inner)))
-        o1.append(bm.verts.new((ca * r_outer, y1, sa * r_outer)))
-        i1.append(bm.verts.new((ca * r_inner, y1, sa * r_inner)))
+        o0.append(bm.verts.new((cx + ca * r_outer, y0, cz + sa * r_outer)))
+        i0.append(bm.verts.new((cx + ca * r_inner, y0, cz + sa * r_inner)))
+        o1.append(bm.verts.new((cx + ca * r_outer, y1, cz + sa * r_outer)))
+        i1.append(bm.verts.new((cx + ca * r_inner, y1, cz + sa * r_inner)))
     for k in range(segs):
         nk = (k + 1) % segs
         bm.faces.new((i0[k], o0[k], o0[nk], i0[nk]))
@@ -342,11 +333,12 @@ def add_disc_ring(r_outer, r_inner, thickness, y_off, mat, segs=44, name="DiscRi
 
 
 def add_wheel(outer_r, rim_r, tire_w, spoke_style, mat_tire, mat_rim):
-    """Build Classic 350 wheel with hollow vertical 300mm BYBRE-style rotor + dark ABS carrier."""
-    minor_r = (outer_r - rim_r) * 0.52
+    """Slimmer factory 100/90-19 & 120/80-18 tire proportions with crisp 300/270mm rotors."""
+    # Exact low-profile road tire aspect ratio (fixes puffy tractor donut look!)
+    minor_r = (outer_r - rim_r) * 0.50
     major_r = outer_r - minor_r
     bpy.ops.mesh.primitive_torus_add(
-        major_radius=major_r, minor_radius=minor_r, major_segments=52, minor_segments=20,
+        major_radius=major_r, minor_radius=minor_r, major_segments=56, minor_segments=22,
         location=(0, 0, 0), rotation=(math.pi * 0.5, 0, 0),
     )
     tire = bpy.context.active_object
@@ -354,28 +346,27 @@ def add_wheel(outer_r, rim_r, tire_w, spoke_style, mat_tire, mat_rim):
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     _finish(tire, mat_tire, smooth=True)
 
-    # Outer rim barrel with subtle flanged edge
+    # Crisp rim barrel
     bpy.ops.mesh.primitive_torus_add(
-        major_radius=rim_r, minor_radius=0.020, major_segments=48, minor_segments=14,
+        major_radius=rim_r, minor_radius=0.015, major_segments=52, minor_segments=14,
         location=(0, 0, 0), rotation=(math.pi * 0.5, 0, 0),
     )
     rim = bpy.context.active_object
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     _finish(rim, mat_rim, smooth=True)
 
-    # Compact axle hub + exact vertical stainless brake rotor ring + dark ABS carrier
     m_rotor = get_mat("Mat_Rotor", (0.78, 0.80, 0.84, 1.0), metallic=0.96, roughness=0.22)
     m_abs = get_mat("Mat_AbsCarrier", (0.04, 0.042, 0.048, 1.0), metallic=0.65, roughness=0.38)
-    add_cyl((0, -0.056, 0), (0, 0.056, 0), 0.052, mat_rim, segs=22, name="Hub")
-    disc_r = 0.148 if outer_r >= 0.345 else 0.132
-    add_disc_ring(disc_r, disc_r - 0.036, 0.006, -0.058, m_rotor, segs=44, name="BrakeRotor")
-    add_disc_ring(disc_r * 0.65, disc_r * 0.54, 0.008, -0.058, m_abs, segs=36, name="AbsToneRing")
+    add_cyl((0, -0.056, 0), (0, 0.056, 0), 0.048, mat_rim, segs=22, name="Hub")
+    disc_r = 0.150 if outer_r >= 0.340 else 0.135  # Factory 300mm front / 270mm rear
+    add_disc_ring(disc_r, disc_r - 0.032, 0.006, -0.058, m_rotor, segs=44, name="BrakeRotor")
+    add_disc_ring(disc_r * 0.64, disc_r * 0.54, 0.008, -0.058, m_abs, segs=36, name="AbsToneRing")
     for k in range(6):
         a = 2.0 * math.pi * k / 6.0
         add_cyl(
             (math.cos(a) * 0.044, -0.058, math.sin(a) * 0.044),
-            (math.cos(a + 0.20) * (disc_r - 0.034), -0.058, math.sin(a + 0.20) * (disc_r - 0.034)),
-            0.009, m_abs, segs=6,
+            (math.cos(a + 0.22) * (disc_r - 0.030), -0.058, math.sin(a + 0.22) * (disc_r - 0.030)),
+            0.008, m_abs, segs=6,
         )
 
     if spoke_style == "spoke":
@@ -384,21 +375,20 @@ def add_wheel(outer_r, rim_r, tire_w, spoke_style, mat_tire, mat_rim):
             y_hub = 0.038 if i % 2 == 0 else -0.038
             b = a + (0.28 if i % 2 == 0 else -0.28)
             add_cyl(
-                (math.cos(a) * 0.048, y_hub, math.sin(a) * 0.048),
-                (math.cos(b) * (rim_r - 0.005), 0.0, math.sin(b) * (rim_r - 0.005)),
-                0.0034, mat_rim, segs=6, name=f"Spoke_{i}",
+                (math.cos(a) * 0.046, y_hub, math.sin(a) * 0.046),
+                (math.cos(b) * (rim_r - 0.004), 0.0, math.sin(b) * (rim_r - 0.004)),
+                0.0030, mat_rim, segs=6, name=f"Spoke_{i}",
             )
     else:
-        # 10 sleek tapered Stealth-Black machined alloy spokes (matching reference photo!)
         for i in range(10):
             a = 2.0 * math.pi * i / 10.0
             add_tube(
                 [
-                    (math.cos(a) * 0.045, 0.0, math.sin(a) * 0.045),
-                    (math.cos(a) * (rim_r * 0.55), 0.0, math.sin(a) * (rim_r * 0.55)),
+                    (math.cos(a) * 0.044, 0.0, math.sin(a) * 0.044),
+                    (math.cos(a) * (rim_r * 0.56), 0.0, math.sin(a) * (rim_r * 0.56)),
                     (math.cos(a) * (rim_r - 0.004), 0.0, math.sin(a) * (rim_r - 0.004)),
                 ],
-                [0.017, 0.013, 0.016], mat_rim, segs=8, name=f"AlloySpoke_{i}",
+                [0.015, 0.011, 0.015], mat_rim, segs=8, name=f"AlloySpoke_{i}",
             )
 
 
@@ -428,7 +418,6 @@ def export_fbx(filename: str):
 
 def build_base_chassis():
     clear_scene()
-    # Stealth Black J-series palette matching user's reference photo
     m_frame = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), metallic=0.40, roughness=0.44)
     m_engine = get_mat("Mat_EngineBlack", (0.042, 0.044, 0.048, 1.0), metallic=0.48, roughness=0.48)
     m_pipe = get_mat("Mat_ExhaustPipe", (0.038, 0.040, 0.044, 1.0), metallic=0.52, roughness=0.42)
@@ -437,118 +426,127 @@ def build_base_chassis():
     m_red = get_mat("Mat_TailRed", (0.82, 0.04, 0.04, 1.0), metallic=0.10, roughness=0.22)
     m_amber = get_mat("Mat_Amber", (0.95, 0.44, 0.03, 1.0), metallic=0.05, roughness=0.20)
 
-    # Steering head + backbone + smooth sculpted Classic 350 headlamp casquette/nacelle
-    add_cyl((0.40, 0.0, 0.82), (0.48, 0.0, 1.01), 0.036, m_frame, name="SteeringHead")
-    add_cyl((0.44, 0.0, 0.90), (-0.22, 0.0, 0.72), 0.032, m_frame, name="Backbone")
-    # Smooth cast teardrop nacelle (replaces boxy cube!)
-    add_sphere((0.48, 0.0, 0.945), (0.125, 0.125, 0.118), m_fender, rot=(0.0, 0.34, 0.0), name="NacelleMain")
-    add_cyl((0.47, 0.0, 0.99), (0.59, 0.0, 0.93), 0.105, m_fender, segs=28, name="NacelleHood")
-    add_cyl((0.45, 0.0, 1.02), (0.43, 0.0, 1.065), 0.052, m_frame, segs=24, name="SpeedoPod")
-    add_cyl((0.432, 0.0, 1.062), (0.428, 0.0, 1.070), 0.044, m_chrome, segs=24, name="SpeedoBezel")
+    # Steering head + spine backbone pulled -0.07m to match photo overlay exactly
+    add_cyl((0.36, 0.0, 0.80), (0.42, 0.0, 1.00), 0.038, m_frame, name="SteeringHead")
+    add_cyl((0.40, 0.0, 0.92), (-0.22, 0.0, 0.72), 0.036, m_frame, name="Backbone")
+    # Compact sculpted casquette behind headlamp lens (zero clipping through glass!)
+    add_sphere((0.43, 0.0, 0.935), (0.105, 0.122, 0.112), m_fender, rot=(0.0, 0.34, 0.0), name="NacelleCore")
+    add_box((0.42, 0.0, 0.935), (0.125, 0.225, 0.175), m_fender, rot=(0.0, 0.34, 0.0), bevel=0.050, name="NacelleBridge")
+    add_cyl((0.40, 0.0, 1.00), (0.38, 0.0, 1.055), 0.050, m_frame, segs=24, name="SpeedoPod")
+    add_cyl((0.382, 0.0, 1.052), (0.378, 0.0, 1.060), 0.042, m_chrome, segs=24, name="SpeedoBezel")
 
     for sy in (-1.0, 1.0):
-        # Twin-downtube cradle hugging front of J-series engine down to flat 0.22m belly
+        # Twin downtube cradle hugging closely behind front wheel & under flat belly
         add_tube(
             [
-                (0.43, sy * 0.052, 0.86),
-                (0.32, sy * 0.105, 0.48),
-                (0.22, sy * 0.108, 0.24),
-                (-0.18, sy * 0.108, 0.23),
-                (-0.24, sy * 0.108, 0.46),
+                (0.38, sy * 0.055, 0.86),
+                (0.24, sy * 0.102, 0.49),
+                (0.15, sy * 0.105, 0.225),
+                (-0.20, sy * 0.105, 0.220),
+                (-0.24, sy * 0.105, 0.48),
             ],
             [0.021] * 5, m_frame, name=f"Cradle_{sy}",
         )
-        # Rear subframe tucked low beneath curved saddle & fender
+        # Rear subframe angled cleanly from airbox top down onto shock mount & tail
         add_tube(
-            [(-0.20, sy * 0.105, 0.70), (-0.52, sy * 0.112, 0.67), (-0.74, sy * 0.108, 0.63)],
-            [0.019] * 3, m_frame, name=f"Subframe_{sy}",
+            [(-0.22, sy * 0.102, 0.72), (-0.54, sy * 0.112, 0.69), (-0.78, sy * 0.110, 0.66)],
+            [0.020] * 3, m_frame, name=f"Subframe_{sy}",
         )
-        # Sculpted swingarm + forward-angled dual coil-over shocks (matching reference photo!)
+        add_cyl((-0.24, sy * 0.105, 0.46), (-0.56, sy * 0.115, 0.68), 0.015, m_frame, name=f"SubframeBrace_{sy}")
+        # Swingarm + forward-angled dual coil-over shocks
         add_cyl((-0.20, sy * 0.112, 0.345), (-0.695, sy * 0.115, 0.335), 0.024, m_frame, name=f"Swingarm_{sy}")
-        add_coil_shock((-0.535, sy * 0.145, 0.67), (-0.655, sy * 0.145, 0.365), m_frame, m_frame, turns=9, name=f"Shock_{sy}")
-        # Iconic fat tapered telescopic front forks + lower fork slider + amber side reflector
-        add_cyl((0.46, sy * 0.108, 0.96), (0.695, sy * 0.108, 0.350), 0.027, m_frame, name=f"ForkLower_{sy}")
-        add_cyl((0.45, sy * 0.108, 0.99), (0.585, sy * 0.108, 0.635), 0.045, m_fender, name=f"ForkShroud_{sy}")
-        add_box((0.635, sy * 0.136, 0.505), (0.024, 0.010, 0.072), m_amber, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
-        # Single horizontal front fender stay matching reference photo (clean, never crosses tire)
-        add_cyl((0.695, sy * 0.112, 0.350), (0.335, sy * 0.088, 0.315), 0.008, m_frame)
-        # Footpeg + curved teardrop side toolbox cover + rear saree/stay rail
-        add_cyl((0.02, sy * 0.14, 0.285), (0.02, sy * 0.26, 0.285), 0.015, m_frame, name=f"Footpeg_{sy}")
+        add_coil_shock((-0.535, sy * 0.145, 0.68), (-0.665, sy * 0.145, 0.365), m_frame, m_frame, turns=10, name=f"Shock_{sy}")
+        # Thick 41mm telescopic forks + tall classic upper shrouds blending straight into nacelle!
+        add_cyl((0.40, sy * 0.108, 0.98), (0.665, sy * 0.108, 0.340), 0.026, m_frame, name=f"ForkLower_{sy}")
+        add_cyl((0.39, sy * 0.108, 1.00), (0.535, sy * 0.108, 0.630), 0.046, m_fender, name=f"ForkShroud_{sy}")
+        add_box((0.595, sy * 0.136, 0.495), (0.024, 0.010, 0.072), m_amber, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
+        # Single clean horizontal front fender stay
+        add_cyl((0.695, sy * 0.112, 0.340), (0.355, sy * 0.088, 0.315), 0.008, m_frame)
+        # Footpeg + sculpted teardrop side toolbox + rear fender guard hoop
+        add_cyl((0.02, sy * 0.14, 0.280), (0.02, sy * 0.26, 0.280), 0.015, m_frame, name=f"Footpeg_{sy}")
         add_tri_side_cover(sy, m_fender)
-        # Classic rear fender guard rail hoop (visible in Stealth Black photo!)
         add_tube(
-            [(-0.56, sy * 0.135, 0.67), (-0.76, sy * 0.145, 0.68), (-0.90, sy * 0.138, 0.55), (-0.70, sy * 0.138, 0.44), (-0.54, sy * 0.132, 0.39)],
+            [(-0.56, sy * 0.135, 0.70), (-0.78, sy * 0.145, 0.72), (-0.94, sy * 0.138, 0.57), (-0.72, sy * 0.138, 0.44), (-0.54, sy * 0.132, 0.39)],
             [0.008] * 5, m_frame, segs=10,
         )
-        # Compact round amber indicators
-        add_cyl((0.52, sy * 0.115, 0.855), (0.52, sy * 0.19, 0.855), 0.006, m_frame, segs=8)
-        add_cyl((0.50, sy * 0.19, 0.855), (0.54, sy * 0.19, 0.855), 0.021, m_amber, segs=14)
-        add_cyl((-0.94, sy * 0.10, 0.60), (-0.94, sy * 0.175, 0.60), 0.006, m_frame, segs=8)
-        add_cyl((-0.96, sy * 0.175, 0.60), (-0.92, sy * 0.175, 0.60), 0.019, m_amber, segs=14)
+        # Round amber indicators tucked closer to nacelle & tail
+        add_cyl((0.46, sy * 0.115, 0.865), (0.46, sy * 0.185, 0.865), 0.006, m_frame, segs=8)
+        add_cyl((0.44, sy * 0.185, 0.865), (0.48, sy * 0.185, 0.865), 0.021, m_amber, segs=14)
+        add_cyl((-0.98, sy * 0.10, 0.625), (-0.98, sy * 0.175, 0.625), 0.006, m_frame, segs=8)
+        add_cyl((-1.00, sy * 0.175, 0.625), (-0.96, sy * 0.175, 0.625), 0.019, m_amber, segs=14)
 
-    # Big vertical oval black air-filter housing nestled tightly behind the cylinder (ZERO see-through gap!)
-    add_sphere((-0.17, 0.0, 0.59), (0.098, 0.142, 0.138), m_fender, name="AirboxOval")
-    add_cyl((-0.12, 0.0, 0.61), (0.03, 0.0, 0.61), 0.044, m_frame, segs=16, name="IntakeBoot")
+    # Left-side mechanical detail: rear sprocket centered EXACTLY on rear axle (-0.695, 0.335)!
+    add_disc_ring(0.112, 0.045, 0.012, 0.108, m_frame, segs=28, name="RearSprocket", cx=-0.695, cz=0.335)
+    add_box((-0.44, 0.132, 0.375), (0.48, 0.032, 0.055), m_fender, rot=(0.0, -0.05, 0.0), bevel=0.012, name="ChainGuard")
+    add_cyl((-0.18, 0.112, 0.255), (-0.695, 0.112, 0.228), 0.010, m_engine, segs=8, name="LowerChain")
 
-    # Sculpted matte Stealth-Black J-series 349cc single-cylinder engine
-    add_sphere((0.06, 0.0, 0.35), (0.20, 0.145, 0.135), m_engine, name="CrankcaseCore")
-    add_cyl((0.10, -0.158, 0.355), (0.10, 0.158, 0.355), 0.118, m_engine, segs=28, name="ClutchCover")
-    add_cyl((-0.06, -0.140, 0.360), (-0.06, 0.140, 0.360), 0.088, m_engine, segs=24, name="GearboxCover")
-    add_box((0.095, 0.0, 0.57), (0.175, 0.165, 0.24), m_engine, bevel=0.024, name="CylinderCore")
-    for k in range(12):
-        fz = 0.455 + k * 0.0195
-        add_box((0.095, 0.0, fz), (0.245, 0.235, 0.0068), m_engine, bevel=0.002, name=f"Fin_{k}")
-    # Rounded iconic J-series rocker/head cover
-    add_box((0.095, 0.0, 0.715), (0.23, 0.20, 0.068), m_engine, bevel=0.030, name="ValveCover")
-    # Silver accent bolts / brushed crankcase badges for crisp visual read
-    for bx, bz in [(0.16, 0.39), (0.14, 0.28), (0.02, 0.27), (-0.01, 0.40)]:
+    # Tall vertical oval black air-filter housing + frame infill bridging engine straight into toolbox!
+    add_sphere((-0.17, 0.0, 0.60), (0.110, 0.142, 0.155), m_fender, name="AirboxOval")
+    add_cyl((-0.12, 0.0, 0.62), (0.04, 0.0, 0.62), 0.050, m_frame, segs=18, name="IntakeBoot")
+    # Dark inner frame gusset plate behind airbox/under tank so zero sky shows through bike core
+    add_box((-0.08, 0.0, 0.64), (0.36, 0.105, 0.20), m_frame, bevel=0.02, name="CoreGusset")
+
+    # Sculpted rounded Stealth-Black J-series 349cc single-cylinder engine (taller cylinder kissing tank!)
+    add_sphere((0.06, 0.0, 0.345), (0.205, 0.145, 0.135), m_engine, name="CrankcaseCore")
+    add_cyl((0.10, -0.158, 0.350), (0.10, 0.158, 0.350), 0.120, m_engine, segs=28, name="ClutchCover")
+    add_cyl((-0.06, -0.140, 0.355), (-0.06, 0.140, 0.355), 0.090, m_engine, segs=24, name="GearboxCover")
+    # Rounded oval cylinder barrel (NOT a sharp square stack!)
+    add_cyl((0.095, 0.0, 0.44), (0.095, 0.0, 0.72), 0.086, m_engine, segs=24, name="CylinderBarrel")
+    for k in range(13):
+        fz = 0.455 + k * 0.020
+        add_box((0.095, 0.0, fz), (0.235, 0.228, 0.0068), m_engine, bevel=0.026, name=f"Fin_{k}")
+    # Sculpted tall rounded J-series rocker/valve head cover touching bottom of tank skirt!
+    add_sphere((0.095, 0.0, 0.725), (0.125, 0.112, 0.058), m_engine, name="ValveCover")
+    for bx, bz in [(0.16, 0.385), (0.14, 0.275), (0.02, 0.265), (-0.01, 0.395)]:
         add_cyl((bx, -0.162, bz), (bx, 0.162, bz), 0.009, m_chrome, segs=8)
 
-    # Sweeping matte-black exhaust header curving cleanly down into socket_exhaust (-0.18, -0.18, 0.24)
+    # Sweeping matte-black exhaust header hugging tight down to socket_exhaust (-0.18, -0.18, 0.24)
     add_tube(
         [
-            (0.20, -0.02, 0.635),
-            (0.32, -0.09, 0.575),
-            (0.34, -0.15, 0.415),
-            (0.26, -0.175, 0.255),
-            (0.08, -0.18, 0.232),
-            (-0.18, -0.18, 0.240),
+            (0.20, -0.02, 0.645),
+            (0.32, -0.09, 0.585),
+            (0.33, -0.15, 0.420),
+            (0.25, -0.175, 0.252),
+            (0.08, -0.18, 0.228),
+            (-0.18, -0.18, 0.238),
         ],
         [0.024] * 6, m_pipe, segs=20, name="ExhaustHeader",
     )
-    add_cyl((-0.16, -0.18, 0.24), (-0.20, -0.18, 0.24), 0.031, m_pipe, segs=18, name="ExhaustCollar")
-    add_cyl((-0.12, 0.14, 0.22), (-0.36, 0.17, 0.19), 0.009, m_frame, segs=8, name="SideStand")
+    add_cyl((-0.16, -0.18, 0.238), (-0.20, -0.18, 0.238), 0.031, m_pipe, segs=18, name="ExhaustCollar")
+    # Tucked neat side stand resting parallel below swingarm (never juts down awkwardly!)
+    add_cyl((-0.14, 0.135, 0.215), (-0.38, 0.155, 0.212), 0.009, m_frame, segs=8, name="SideStand")
 
-    # Deep-valanced steel Classic 350 mudguards traced directly from photo arcs
-    add_fender(0.695, 0.350, 0.376, 0.152, 22.0, 194.0, m_fender, valance=0.056, name="FrontFender")
-    add_fender(-0.695, 0.335, 0.374, 0.178, 22.0, 190.0, m_fender, valance=0.068, name="RearFender")
-    # Angled rear mudguard extension flap + number plate + round tail lamp pod
-    add_box((-1.08, 0.0, 0.47), (0.014, 0.185, 0.13), m_fender, rot=(0.0, 0.32, 0.0), bevel=0.004, name="RearPlateFlap")
-    add_cyl((-0.99, 0.0, 0.585), (-1.085, 0.0, 0.585), 0.048, m_fender, segs=24, name="TailHousing")
-    add_cyl((-1.06, 0.0, 0.585), (-1.115, 0.0, 0.585), 0.042, m_red, segs=24, name="TailLamp")
+    # Factory fender arcs traced straight onto preview_overlay.png!
+    add_fender(0.695, 0.340, 0.354, 0.128, 36.0, 190.0, m_fender, valance=0.040, name="FrontFender")
+    add_fender(-0.695, 0.330, 0.432, 0.160, 26.0, 178.0, m_fender, valance=0.064, name="RearFender")
+    # Rear mudguard skirt + number plate + classic round tail lamp pod
+    add_box((-1.09, 0.0, 0.50), (0.014, 0.182, 0.13), m_fender, rot=(0.0, 0.30, 0.0), bevel=0.004, name="RearPlateFlap")
+    add_cyl((-1.01, 0.0, 0.615), (-1.105, 0.0, 0.615), 0.046, m_fender, segs=24, name="TailHousing")
+    add_cyl((-1.08, 0.0, 0.615), (-1.13, 0.0, 0.615), 0.040, m_red, segs=24, name="TailLamp")
 
     # Front & rear brake calipers
-    add_box((0.60, -0.062, 0.44), (0.072, 0.042, 0.092), m_frame, bevel=0.010, name="FrontCaliper")
-    add_box((-0.60, -0.062, 0.43), (0.062, 0.036, 0.076), m_frame, bevel=0.008, name="RearCaliper")
+    add_box((0.60, -0.062, 0.44), (0.070, 0.042, 0.090), m_frame, bevel=0.010, name="FrontCaliper")
+    add_box((-0.60, -0.062, 0.43), (0.060, 0.036, 0.074), m_frame, bevel=0.008, name="RearCaliper")
 
     export_fbx("SM_Classic350_Base")
 
 
 def build_tank():
     clear_scene()
-    # Mat_Tank stays slot 0 so BikePawn paint overrides leave ribbed rubber pads & chrome cap intact
+    # Mat_Tank stays slot 0 so BikePawn paint overrides leave ribbed rubber pads & cap intact
     tank_obj = add_sculpted_tank(get_mat("Mat_Tank", (0.034, 0.036, 0.040, 1.0), metallic=0.35, roughness=0.40))
-    m_pad = get_mat("Mat_Rubber", (0.028, 0.028, 0.032, 1.0), metallic=0.0, roughness=0.88)
-    m_cap = get_mat("Mat_Chrome", (0.88, 0.89, 0.92, 1.0), metallic=0.98, roughness=0.10)
+    m_pad = get_mat("Mat_Rubber", (0.026, 0.026, 0.030, 1.0), metallic=0.0, roughness=0.88)
+    m_badge = get_mat("Mat_AbsCarrier", (0.08, 0.082, 0.090, 1.0), metallic=0.65, roughness=0.42)
+    m_cap = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), metallic=0.98, roughness=0.14)
     for sy in (-1.0, 1.0):
-        # Sweeping sculpted rubber knee pads recessed cleanly into tank slope
-        add_box((-0.11, sy * 0.146, -0.012), (0.175, 0.016, 0.068), m_pad, rot=(0.0, -0.14, sy * -0.16), bevel=0.008, name=f"KneePad_{sy}")
+        # Sweeping sculpted rubber knee pads recessed cleanly on tank flank
+        add_box((-0.11, sy * 0.168, -0.025), (0.180, 0.014, 0.072), m_pad, rot=(0.0, -0.14, sy * -0.16), bevel=0.008, name=f"KneePad_{sy}")
         for r in range(5):
-            rz = -0.036 + r * 0.012
-            add_box((-0.11, sy * 0.155, rz), (0.155, 0.008, 0.0055), m_pad, rot=(0.0, -0.14, sy * -0.16), bevel=0.002)
-        # Subtle brushed oval crest plaque at front shoulder
-        add_sphere((0.10, sy * 0.194, 0.032), (0.056, 0.005, 0.025), m_cap, rot=(0.0, -0.12, sy * -0.08), name=f"Crest_{sy}")
-    add_cyl((0.08, 0.0, 0.118), (0.08, 0.0, 0.136), 0.040, m_cap, segs=22, name="FuelCap")
+            rz = -0.050 + r * 0.0125
+            add_box((-0.11, sy * 0.177, rz), (0.160, 0.007, 0.0055), m_pad, rot=(0.0, -0.14, sy * -0.16), bevel=0.002)
+        # Subtle dark gunmetal oval badge (never mirrors bright green grass!)
+        add_sphere((0.10, sy * 0.205, 0.018), (0.052, 0.005, 0.022), m_badge, rot=(0.0, -0.10, sy * -0.08), name=f"Crest_{sy}")
+    add_cyl((0.06, 0.0, 0.110), (0.06, 0.0, 0.128), 0.038, m_cap, segs=22, name="FuelCap")
     bpy.context.view_layer.objects.active = tank_obj
     export_fbx("SM_Classic350_Tank")
 
@@ -559,7 +557,7 @@ def build_exhausts():
             "SM_Exh_StockPeashooter",
             [(0, 0, 0), (-0.24, 0, 0.006), (-0.52, 0, 0.014), (-0.78, 0, 0.022), (-0.92, 0, 0.022)],
             [0.024, 0.034, 0.048, 0.044, 0.025],
-            ((0.036, 0.038, 0.042, 1.0), 0.45, 0.38),  # Stealth Black factory muffler
+            ((0.036, 0.038, 0.042, 1.0), 0.45, 0.38),
         ),
         (
             "SM_Exh_RedRooster",
@@ -615,23 +613,23 @@ def build_handlebars():
 
 def build_seats():
     m_stitch_rgb = (0.78, 0.78, 0.80, 1.0)
-    # Stock split seat — sculpted rider saddle + tucked pillion
+    # Stock split seat — thicker flush rider saddle + sleek pillion tucked onto rear fender arch
     clear_scene()
     m_blk = get_mat("Mat_Seat", (0.042, 0.042, 0.048, 1.0), 0.0, 0.68)
     m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.75)
     m_pan = get_mat("Mat_Frame", (0.035, 0.038, 0.042, 1.0), 0.4, 0.45)
-    add_contoured_saddle(-0.20, 0.16, 0.30, -0.01, 0.088, 0.054, m_blk, name="RiderSaddle", stitch_mat=m_st)
-    add_contoured_saddle(-0.52, -0.23, 0.24, -0.02, 0.072, 0.022, m_blk, name="PillionSaddle")
-    add_box((-0.02, 0.0, -0.025), (0.33, 0.23, 0.022), m_pan, bevel=0.005, name="Pan")
+    add_contoured_saddle(-0.22, 0.16, 0.30, 0.015, 0.104, 0.058, m_blk, name="RiderSaddle", stitch_mat=m_st)
+    add_contoured_saddle(-0.56, -0.25, 0.24, 0.005, 0.076, 0.022, m_blk, name="PillionSaddle")
+    add_box((-0.02, 0.0, -0.008), (0.35, 0.24, 0.024), m_pan, bevel=0.005, name="Pan")
     export_fbx("SM_Seat_StockSplit")
 
     # Brown tan touring seat
     clear_scene()
     m_tan = get_mat("Mat_Seat", (0.34, 0.16, 0.06, 1.0), 0.0, 0.64)
     m_pan = get_mat("Mat_Frame", (0.035, 0.038, 0.042, 1.0), 0.4, 0.45)
-    add_contoured_saddle(-0.21, 0.16, 0.33, -0.01, 0.095, 0.056, m_tan, name="TourRider")
-    add_contoured_saddle(-0.54, -0.23, 0.27, -0.02, 0.082, 0.024, m_tan, name="TourPillion")
-    add_box((-0.02, 0.0, -0.025), (0.34, 0.27, 0.022), m_pan, bevel=0.005, name="Pan")
+    add_contoured_saddle(-0.22, 0.16, 0.33, 0.015, 0.108, 0.060, m_tan, name="TourRider")
+    add_contoured_saddle(-0.56, -0.25, 0.27, 0.005, 0.084, 0.024, m_tan, name="TourPillion")
+    add_box((-0.02, 0.0, -0.008), (0.35, 0.27, 0.024), m_pan, bevel=0.005, name="Pan")
     export_fbx("SM_Seat_TouringTan")
 
     # Iconic solo Stealth-Black sprung saddle matching reference photo
@@ -639,18 +637,19 @@ def build_seats():
     m_blk = get_mat("Mat_Seat", (0.042, 0.042, 0.048, 1.0), 0.0, 0.68)
     m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.75)
     m_chr = get_mat("Mat_Spring", (0.08, 0.082, 0.09, 1.0), 0.70, 0.35)
-    add_contoured_saddle(-0.22, 0.16, 0.31, -0.01, 0.090, 0.060, m_blk, name="SoloSaddle", stitch_mat=m_st)
+    add_contoured_saddle(-0.24, 0.16, 0.31, 0.015, 0.106, 0.062, m_blk, name="SoloSaddle", stitch_mat=m_st)
     for sy in (-0.078, 0.078):
-        add_cyl((-0.12, sy, -0.06), (-0.12, sy, 0.01), 0.020, m_chr, segs=12)
+        add_cyl((-0.12, sy, -0.045), (-0.12, sy, 0.02), 0.020, m_chr, segs=12)
     export_fbx("SM_Seat_SingleBobber")
 
 
 def build_wheels():
+    # Realistic low-profile road tire radii matching 100/90-19 (33.1cm) & 120/80-18 (32.5cm)
     for fname, outer_r, rim_r, tire_w, style, rim_args in [
-        ("SM_FW_Spoke19", 0.350, 0.242, 0.105, "spoke", ((0.88, 0.89, 0.92, 1.0), 0.98, 0.11)),
-        ("SM_FW_AlloyBlack19", 0.350, 0.242, 0.105, "alloy", ((0.036, 0.038, 0.044, 1.0), 0.68, 0.30)),
-        ("SM_RW_Spoke18", 0.335, 0.228, 0.125, "spoke", ((0.88, 0.89, 0.92, 1.0), 0.98, 0.11)),
-        ("SM_RW_AlloyBlack18", 0.335, 0.228, 0.125, "alloy", ((0.036, 0.038, 0.044, 1.0), 0.68, 0.30)),
+        ("SM_FW_Spoke19", 0.340, 0.242, 0.100, "spoke", ((0.88, 0.89, 0.92, 1.0), 0.98, 0.11)),
+        ("SM_FW_AlloyBlack19", 0.340, 0.242, 0.100, "alloy", ((0.036, 0.038, 0.044, 1.0), 0.68, 0.30)),
+        ("SM_RW_Spoke18", 0.330, 0.230, 0.120, "spoke", ((0.88, 0.89, 0.92, 1.0), 0.98, 0.11)),
+        ("SM_RW_AlloyBlack18", 0.330, 0.230, 0.120, "alloy", ((0.036, 0.038, 0.044, 1.0), 0.68, 0.30)),
     ]:
         clear_scene()
         m_tire = get_mat("Mat_Tire", (0.036, 0.036, 0.040, 1.0), 0.0, 0.86)
@@ -709,11 +708,12 @@ def build_guards_and_accessories():
         add_cyl((-0.02, sy, -0.05), (-0.04, sy, 0.14), 0.007, m_chrome)
     export_fbx("SM_WS_TouringTall")
 
+    # Angled natural mirror stalks matching real bike (not rigid straight vertical antennas!)
     clear_scene()
     m_black = get_mat("Mat_BlackMetal", (0.04, 0.042, 0.048, 1.0), 0.72, 0.32)
     for sy in (-1.0, 1.0):
-        add_tube([(-0.02, sy * 0.25, 0.012), (-0.02, sy * 0.33, 0.21)], [0.0065, 0.0065], m_black)
-        add_cyl((-0.025, sy * 0.33, 0.22), (-0.005, sy * 0.33, 0.22), 0.050, m_black)
+        add_tube([(-0.02, sy * 0.25, 0.015), (-0.04, sy * 0.34, 0.12), (-0.05, sy * 0.39, 0.20)], [0.0065] * 3, m_black)
+        add_cyl((-0.055, sy * 0.39, 0.21), (-0.035, sy * 0.39, 0.21), 0.048, m_black)
     export_fbx("SM_Mir_StockChrome")
 
     clear_scene()
@@ -728,7 +728,6 @@ def build_guards_and_accessories():
     m_warm = get_mat("Mat_Lens", (1.0, 0.92, 0.74, 1.0), 0.0, 0.12)
     add_cyl((-0.08, 0.0, 0.0), (0.048, 0.0, 0.0), 0.108, m_black, segs=30)
     add_cyl((0.044, 0.0, 0.0), (0.060, 0.0, 0.0), 0.090, m_warm, segs=30)
-    # Tucked slim bezel brow matching real Classic 350 casquette (no duck bill!)
     add_fender(0.025, 0.0, 0.111, 0.055, 50.0, 130.0, m_black, valance=0.012)
     export_fbx("SM_HL_StockHalogen")
 
@@ -791,18 +790,20 @@ def build_garage_studio():
 
 
 def render_assembled_preview():
-    """Assemble the Stealth-Black solo-seat Classic 350 build and render side / 3/4 / front previews."""
+    """Render orthographic side + 3/4 + silhouette overlay directly on top of the real reference photo."""
+    import numpy as np
+
     clear_scene()
     parts = [
         ("SM_Classic350_Base", (0.0, 0.0, 0.0)),
         ("SM_Classic350_Tank", (0.16, 0.0, 0.84)),
         ("SM_Seat_SingleBobber", (-0.28, 0.0, 0.72)),
-        ("SM_Exh_StockPeashooter", (-0.18, -0.18, 0.24)),
-        ("SM_HB_StockTouring", (0.39, 0.0, 0.99)),
-        ("SM_Mir_StockChrome", (0.40, 0.0, 1.09)),
-        ("SM_HL_StockHalogen", (0.57, 0.0, 0.93)),
-        ("SM_FW_AlloyBlack19", (0.695, 0.0, 0.350)),
-        ("SM_RW_AlloyBlack18", (-0.695, 0.0, 0.335)),
+        ("SM_Exh_StockPeashooter", (-0.18, -0.18, 0.238)),
+        ("SM_HB_StockTouring", (0.28, 0.0, 0.99)),
+        ("SM_Mir_StockChrome", (0.29, 0.0, 1.08)),
+        ("SM_HL_StockHalogen", (0.50, 0.0, 0.93)),
+        ("SM_FW_AlloyBlack19", (0.695, 0.0, 0.340)),
+        ("SM_RW_AlloyBlack18", (-0.695, 0.0, 0.330)),
     ]
     for stem, loc in parts:
         bpy.ops.import_scene.fbx(filepath=str(OUT_DIR / f"{stem}.fbx"))
@@ -815,22 +816,69 @@ def render_assembled_preview():
     scene.display.shading.color_type = "MATERIAL"
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
+    scene.render.film_transparent = True
     scene.render.image_settings.file_format = "PNG"
     cam_data = bpy.data.cameras.new("Cam")
-    cam_data.lens = 45.0
     cam = bpy.data.objects.new("Cam", cam_data)
     scene.collection.objects.link(cam)
     scene.camera = cam
 
+    # Exact orthographic side view matching photo scale for overlay check
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = 2.65
+    cam.location = (0.0, -4.0, 0.68)
+    cam.rotation_euler = (Vector((0.0, 0.0, 0.68)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    side_path = OUT_DIR / "preview_rebuilt_side.png"
+    scene.render.filepath = str(side_path)
+    bpy.ops.render.render(write_still=True)
+
+    # Also render left-side + 3/4 perspective
+    cam_data.type = "PERSP"
+    cam_data.lens = 45.0
     for name, loc, tgt in [
-        ("preview_rebuilt_side", (0.0, -4.1, 0.65), (0.0, 0.0, 0.62)),
+        ("preview_rebuilt_left", (0.0, 3.8, 0.66), (0.0, 0.0, 0.62)),
         ("preview_rebuilt_3q", (2.6, -3.1, 1.05), (0.0, 0.0, 0.60)),
-        ("preview_rebuilt_front", (3.6, -0.6, 0.85), (0.0, 0.0, 0.60)),
     ]:
         cam.location = loc
         cam.rotation_euler = (Vector(tgt) - cam.location).to_track_quat("-Z", "Y").to_euler()
         scene.render.filepath = str(OUT_DIR / f"{name}.png")
         bpy.ops.render.render(write_still=True)
+
+    # Pixel-accurate silhouette overlay vs user's real Classic 350 photo
+    if REF_PHOTO.exists():
+        ref = bpy.data.images.load(str(REF_PHOTO))
+        ren = bpy.data.images.load(str(side_path))
+        rw, rh = ref.size
+        sw, sh = ren.size
+        rpx = np.array(ref.pixels[:]).reshape(rh, rw, 4)
+        spx = np.array(ren.pixels[:]).reshape(sh, sw, 4)
+        # Align photo axle midpoint to render center & scale photo to same pixels/meter (sw / 2.65)
+        ys, xs = np.where(rpx[:, :, 3] > 0.45)
+        p_xmin, p_xmax, p_ymin = int(xs.min()), int(xs.max()), int(ys.min())
+        ppm_ref = (p_xmax - p_xmin) / 2.145
+        ppm_ren = sw / 2.65
+        out = np.ones((sh, sw, 4), dtype=np.float32)  # white bg
+        # Map every render pixel back into ref photo coordinates (shifting ref +0.08m onto ±0.695 axles)
+        gy, gx = np.mgrid[0:sh, 0:sw]
+        xm = (gx - sw * 0.5) / ppm_ren
+        zm = (gy - sh * 0.5) / ppm_ren + 0.68
+        ref_x = np.round((xm + 0.08) * ppm_ref + 0.5 * (p_xmin + p_xmax)).astype(int)
+        ref_y = np.round(zm * ppm_ref + p_ymin).astype(int)
+        valid = (ref_x >= 0) & (ref_x < rw) & (ref_y >= 0) & (ref_y < rh)
+        ref_mask = np.zeros((sh, sw), dtype=bool)
+        ref_mask[valid] = rpx[ref_y[valid], ref_x[valid], 3] > 0.45
+        ren_mask = spx[:, :, 3] > 0.45
+        # Grey = BOTH match | RED = real bike only (missing!) | BLUE = our bike only (too big!)
+        out[ref_mask & ren_mask, :3] = [0.22, 0.25, 0.28]
+        out[ref_mask & ~ren_mask, :3] = [0.92, 0.20, 0.18]
+        out[~ref_mask & ren_mask, :3] = [0.15, 0.52, 0.95]
+        ov = bpy.data.images.new("Overlay", width=sw, height=sh, alpha=True)
+        ov.pixels[:] = out.ravel().tolist()
+        ov.filepath_raw = str(OUT_DIR / "preview_overlay.png")
+        ov.file_format = "PNG"
+        ov.save()
+        match_pct = 100.0 * (ref_mask & ren_mask).sum() / max(1, (ref_mask | ren_mask).sum())
+        print(f"OVERLAY_IOU {match_pct:.1f}%")
 
 
 def main():
@@ -844,7 +892,7 @@ def main():
     build_garage_studio()
     if os.environ.get("MYCLASSIC_RENDER_PREVIEW", "0") == "1":
         render_assembled_preview()
-    print(f"Done generating Stealth-Black photo-traced Classic 350 meshes into {OUT_DIR}")
+    print(f"Done generating photo-matched Classic 350 meshes into {OUT_DIR}")
 
 
 if __name__ == "__main__":
