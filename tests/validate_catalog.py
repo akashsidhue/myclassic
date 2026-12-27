@@ -77,6 +77,16 @@ def check_no_unsafe_saved_map_iter() -> None:
     assert ": GI->SavedPartIds)" not in bike_cpp, "Snapshot GI->SavedPartIds before iterating"
 
 
+def check_ghat_road_rules() -> None:
+    road_cpp = (ROOT / "Source" / "MyClassic" / "GhatRoadActor.cpp").read_text(encoding="utf-8")
+    assert 'SetCollisionProfileName(TEXT("BlockAll"))' in road_cpp, "GhatRoadActor must set BlockAll collision profile"
+    assert "UpdateMesh()" in road_cpp, "GhatRoadActor must call UpdateMesh() on spline segments"
+    assert "RebuildRoad()" in road_cpp, "GhatRoadActor must rebuild in BeginPlay if segments are empty"
+    ghat_py = (ROOT / "scripts" / "setup_western_ghats_ue.py").read_text(encoding="utf-8")
+    assert "used_with_spline_meshes" in ghat_py, "Road materials must set used_with_spline_meshes=True"
+    assert "base_z + 110.0" in ghat_py, "GhatBikeSpawn must sit well above the road deck (+110 cm)"
+
+
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
     assert uproject["FileVersion"] == 3
@@ -119,6 +129,7 @@ def main() -> None:
     check_slope_pitch_math()
     check_braking_math()
     check_no_unsafe_saved_map_iter()
+    check_ghat_road_rules()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "

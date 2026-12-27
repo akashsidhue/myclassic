@@ -80,8 +80,9 @@ def build_road_segment():
     m_white = get_mat("Mat_WhitePaint", (0.90, 0.90, 0.88, 1.0), 0.0, 0.72)
     m_dark = get_mat("Mat_CurbDark", (0.08, 0.08, 0.09, 1.0), 0.0, 0.78)
 
-    # Roadbed deck (top face sits flush at Z = 0.0 so bike tires ride smoothly at Z=0!)
+    # Roadbed deck (top face sits flush at Z = 0.0) + deep stone retaining skirt so road never looks paper-thin
     add_box((5.0, 0.0, -0.35), (10.0, 7.6, 0.70), m_asphalt, name="Deck")
+    add_box((5.0, 0.0, -2.20), (10.0, 9.8, 3.20), m_dark, name="RetainingWall")
     # Reddish Western Ghats laterite gravel shoulders
     for sy in (-1.0, 1.0):
         add_box((5.0, sy * 4.55, -0.37), (10.0, 1.5, 0.66), m_shoulder, name=f"Shoulder_{sy}")

@@ -24,6 +24,7 @@ public:
     void RebuildRoad() { OnConstruction(GetActorTransform()); }
 
 protected:
+    virtual void BeginPlay() override;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Road")
     TObjectPtr<USplineComponent> RoadSpline;
 

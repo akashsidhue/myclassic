@@ -19,6 +19,17 @@ AGhatRoadActor::AGhatRoadActor()
     RoadSpline->AddSplinePoint(FVector(6500.0f, 250.0f, 380.0f), ESplineCoordinateSpace::Local, true);
 }
 
+void AGhatRoadActor::BeginPlay()
+{
+    Super::BeginPlay();
+
+    // Ensure spline road collision exists after World Partition streaming load.
+    if (RoadSegments.Num() == 0 && RoadMesh)
+    {
+        RebuildRoad();
+    }
+}
+
 void AGhatRoadActor::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
@@ -57,10 +68,13 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         Seg->SetupAttachment(RoadSpline);
         Seg->SetStaticMesh(RoadMesh);
         Seg->SetForwardAxis(ESplineMeshAxis::X);
-        Seg->SetStartAndEnd(StartPos, StartTangent, EndPos, EndTangent, true);
-        Seg->SetStartScale(Scale);
-        Seg->SetEndScale(Scale);
+        Seg->SetCollisionProfileName(TEXT("BlockAll"));
+        Seg->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
         Seg->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        Seg->SetStartAndEnd(StartPos, StartTangent, EndPos, EndTangent, false);
+        Seg->SetStartScale(Scale, false);
+        Seg->SetEndScale(Scale, false);
+        Seg->UpdateMesh();
         Seg->RegisterComponent();
 
         RoadSegments.Add(Seg);

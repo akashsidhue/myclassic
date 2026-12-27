@@ -38,7 +38,7 @@ def _import_fbx(unreal, fbx_path: Path, dest_pkg: str, complex_collision: bool =
     return mesh
 
 
-def _make_mat(unreal, pkg: str, name: str, rgb, metallic: float = 0.0, roughness: float = 0.75, emissive: float = 0.0):
+def _make_mat(unreal, pkg: str, name: str, rgb, metallic: float = 0.0, roughness: float = 0.75, emissive: float = 0.0, spline_mesh: bool = False):
     full = f"{pkg}/{name}"
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         unreal.EditorAssetLibrary.delete_asset(full)
@@ -46,6 +46,8 @@ def _make_mat(unreal, pkg: str, name: str, rgb, metallic: float = 0.0, roughness
     mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         name, pkg, unreal.Material, unreal.MaterialFactoryNew()
     )
+    if spline_mesh:
+        mat.set_editor_property("used_with_spline_meshes", True)
     mel = unreal.MaterialEditingLibrary
 
     col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -100)
@@ -131,11 +133,11 @@ def setup_western_ghats() -> None:
     if not (800.0 < road_len < 1200.0):
         raise RuntimeError(f"Unexpected road segment length: {road_len:.1f}cm (expected ~1000cm)")
 
-    m_asphalt = _make_mat(unreal, mat_pkg, "M_Asphalt", (0.045, 0.047, 0.052), 0.02, 0.78)
-    m_shoulder = _make_mat(unreal, mat_pkg, "M_LateriteShoulder", (0.28, 0.16, 0.09), 0.0, 0.94)
-    m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.95, 0.70, 0.06), 0.0, 0.65)
-    m_white = _make_mat(unreal, mat_pkg, "M_WhitePaint", (0.90, 0.90, 0.88), 0.0, 0.72)
-    m_dark = _make_mat(unreal, mat_pkg, "M_CurbDark", (0.07, 0.07, 0.08), 0.0, 0.80)
+    m_asphalt = _make_mat(unreal, mat_pkg, "M_Asphalt", (0.045, 0.047, 0.052), 0.02, 0.78, spline_mesh=True)
+    m_shoulder = _make_mat(unreal, mat_pkg, "M_LateriteShoulder", (0.28, 0.16, 0.09), 0.0, 0.94, spline_mesh=True)
+    m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.95, 0.70, 0.06), 0.0, 0.65, spline_mesh=True)
+    m_white = _make_mat(unreal, mat_pkg, "M_WhitePaint", (0.90, 0.90, 0.88), 0.0, 0.72, spline_mesh=True)
+    m_dark = _make_mat(unreal, mat_pkg, "M_CurbDark", (0.07, 0.07, 0.08), 0.0, 0.80, spline_mesh=True)
     m_wood = _make_mat(unreal, mat_pkg, "M_TapriWood", (0.26, 0.15, 0.07), 0.0, 0.82)
     m_tin = _make_mat(unreal, mat_pkg, "M_TinRoof", (0.24, 0.30, 0.34), 0.78, 0.48)
     m_red = _make_mat(unreal, mat_pkg, "M_BannerRed", (0.68, 0.10, 0.07), 0.05, 0.55)
@@ -189,8 +191,8 @@ def setup_western_ghats() -> None:
             fc.set_editor_property("fog_height_falloff", 0.14)
             fc.set_editor_property("enable_volumetric_fog", True)
 
-    # 3. Spawn winding ascending Western Ghats road spline (elevated cleanly above template dune floor)
-    base_z = 850.0
+    # 3. Spawn winding ascending Western Ghats road spline anchored onto terrain (retaining skirt seats deep)
+    base_z = 80.0
     road_pts = [
         (0.0, 0.0, 0.0),
         (3600.0, 120.0, 80.0),
@@ -238,7 +240,7 @@ def setup_western_ghats() -> None:
                 continue
             tx = px + (side * 380.0)
             ty = py + side * (780.0 + (idx % 3) * 180.0)
-            tz = base_z + pz - 120.0
+            tz = base_z + pz - 240.0
             tree = eas.spawn_actor_from_class(
                 unreal.StaticMeshActor,
                 unreal.Vector(tx, ty, tz),
@@ -250,10 +252,10 @@ def setup_western_ghats() -> None:
             tree.static_mesh_component.set_world_scale3d(unreal.Vector(sc, sc, sc))
             tree.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
 
-    # 6. Spawn PlayerStart directly on the starting asphalt lane facing +X down the ghat climb
+    # 6. Spawn PlayerStart well above the asphalt deck (+110 cm) so SpawnActor never pushes pawn below the road
     start = eas.spawn_actor_from_class(
         unreal.PlayerStart,
-        unreal.Vector(450.0, 0.0, base_z + 18.0),
+        unreal.Vector(450.0, 0.0, base_z + 110.0),
         unreal.Rotator(0.0, 0.0, 0.0),
     )
     start.set_actor_label("GhatBikeSpawn")

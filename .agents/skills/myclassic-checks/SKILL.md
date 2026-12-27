@@ -1,0 +1,46 @@
+---
+name: myclassic-checks
+description: >-
+  Regression checklist of real bugs fixed in the myclassic UE 5.4 open-source
+  project. Read before editing C++, UE Python scripts, materials, FBX exports,
+  or maps, and add a new entry whenever a bug is fixed.
+---
+
+# myclassic — Fixed Bug & Regression Checklist
+
+Every real bug we hit in `myclassic` becomes a permanent check here (and, where possible, an automated assertion in `tests/validate_catalog.py`).
+
+## Mandatory Checks Before Editing / Committing
+
+1. **Blender → UE5 FBX scale (`D-020`)**
+   - Always export with `apply_unit_scale=False, apply_scale_options="FBX_SCALE_NONE"` in Blender.
+   - Always assert imported bounding-box length inside UE Python (`SM_Classic350_Base`: `180..250 cm`; `SM_GhatRoadSeg`: `800..1200 cm`).
+2. **UE 5.4 MSVC compiler pin (`D-018`)**
+   - Keep `<CompilerVersion>14.38.33130</CompilerVersion>` in `%APPDATA%\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml` (do not hack engine headers for MSVC `14.44`).
+3. **`Config/DefaultEngine.ini` hygiene**
+   - Keep `r.GenerateMeshDistanceFields=True` (required for software Lumen without warnings).
+   - Keep `r.Streaming.LimitPoolSizeToVRAM=1` (protects 8 GB RTX 4060 Laptop VRAM).
+   - Keep `AndroidFileServer` disabled in `MyClassic.uproject` so UE Editor stops injecting an Android `SecurityToken`.
+4. **Never mutate a `TMap` while iterating it (`5335ba7`)**
+   - `ABikePawn::BeginPlay()` crashed with a **51.14 GiB virtual-memory infinite loop** iterating `GI->SavedPartIds` while `EquipPart()`/`RemovePart()` called `SavedPartIds.Add(...)`.
+   - Always snapshot (`const TMap<...> SavedCopy = GI->SavedPartIds;`) **before** calling `ApplyBikeSpec()` or iterating.
+5. **SpringArm self-collapse & floor clipping (`02df461`, `b6fb7a2`)**
+   - Keep `SpringArm->bDoCollisionTest = false` (marked `shortcut:` until self-ignore walls exist), clamp `ViewPitchMin=-65 / ViewPitchMax=2`, and run the ground-trace in `bGarageMode` too so the bike never floats above sloped or flat ground.
+6. **Spline road materials, collision & spawn height (`L_WesternGhats`)**
+   - **Every** material applied to a `USplineMeshComponent` must set `used_with_spline_meshes = True` (`bUsedWithSplineMeshes`) or UE5 drops it to the default material with a log warning.
+   - Dynamic `USplineMeshComponent`s created via `NewObject` must call `SetCollisionProfileName(TEXT("BlockAll"))`, `SetCollisionResponseToChannel(ECC_Visibility, ECR_Block)`, `SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics)`, and `UpdateMesh()`.
+   - `AGhatRoadActor::BeginPlay()` must rebuild segments if `RoadSegments` is empty after World Partition load.
+   - `PlayerStart` (`GhatBikeSpawn`) must spawn cleanly **above** the road deck (`+110 cm` minimum, never inside the bike mesh height) so `SpawnActor` cannot shove the pawn underneath the road.
+   - Seat trees & road skirts cleanly into terrain (`base_z` low, retaining-wall skirt extending below road deck) so nothing floats.
+7. **World Partition commits**
+   - Always stage `Content/__ExternalActors__/` and `Content/__ExternalObjects__/` together with World Partition `.umap` files (e.g., `L_WesternGhats.umap`).
+8. **Log inspection after headless UE scripts**
+   - UE `UnrealEditor-Cmd.exe` can exit `0` even when Python raises or saves fail. Always inspect the **newest** `Saved/Logs/MyClassic*.log` for `Traceback`, `Error:`, `Error moving file`, and `missing bUsedWithSplineMeshes=True`.
+9. **Unreal Editor lock check**
+   - Close Unreal Editor before running `Build.bat` (Live Coding blocks linking) or headless scripts that overwrite `.uasset`/`.umap` files.
+10. **Repo scanner exclusions**
+    - Always skip `.git`, `__pycache__`, `Saved`, `Intermediate`, `Binaries`, `DerivedDataCache` in scripts walking the repo.
+11. **Audio changes**
+    - Never push aggressive `tanh`/high-harmonic overdrive onto laptop/JBL speakers without testing on real speakers; prefer real CC0 recorded exhaust `.wav` clips.
+12. **Git remotes**
+    - Never push `myclassic` to a profile README repo (`<user>/<user>`); confirm the dedicated `myclassic` repo URL first.
