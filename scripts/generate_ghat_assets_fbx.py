@@ -131,7 +131,8 @@ def build_road_segment():
     add_subdiv_box((7.5, 0.0, 0.0015), (3.2, 0.16, 0.003), m_yellow, segs_x=4, name="Dash2")
     for sy in (-1.0, 1.0):
         add_subdiv_box((5.0, sy * 3.55, 0.0015), (10.0, 0.14, 0.003), m_white, segs_x=12, name=f"Edge_{sy}")
-    # Parapet stones sunk 6 cm INTO shoulder (eliminates 4 cm floating air gap)
+    # Parapet stones sunk 6 cm INTO shoulder + continuous valley curb tie-bar reusing Mat_CurbDark (spline flag on)
+    add_subdiv_box((5.0, -4.08, 0.05), (10.0, 0.24, 0.22), m_dark, segs_x=12, name="ValleyCurbTieBar")
     for i in range(5):
         px = 1.0 + i * 2.0
         add_box((px, -4.08, 0.30), (1.05, 0.42, 0.72), m_white if i % 2 == 0 else m_dark, bevel=0.04, name=f"Parapet_{i}")
@@ -222,26 +223,33 @@ def build_ghat_shrub():
         sp.scale = (1.18, 1.05, 0.62)
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         for v in sp.data.vertices:
-            w = math.sin(v.co.x * 3.4 + i) * math.cos(v.co.y * 3.1 - i)
-            v.co += v.normal * (0.08 * w)
+            w = (
+                math.sin(v.co.x * 4.2 + i) * math.cos(v.co.y * 3.9 - i)
+                + 0.45 * math.sin(v.co.x * 7.8 - v.co.z * 6.3 + i)
+            )
+            v.co += v.normal * (0.10 * w)
         sp.data.materials.append(mat)
         sp.data.polygons.foreach_set("use_smooth", [True] * len(sp.data.polygons))
     export_fbx("SM_GhatShrub")
 
 
 def build_ghat_boulder():
-    """Weathered Deccan basalt roadside boulder."""
+    """Weathered Deccan basalt roadside boulder (smooth subdiv=3 stratified rock, never d20 die)."""
     clear_scene()
     m_rock = get_mat("Mat_Rock", (0.11, 0.10, 0.095, 1.0), 0.0, 0.90)
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0, location=(0.0, 0.0, 0.42))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=(0.0, 0.0, 0.42))
     sp = bpy.context.active_object
     sp.scale = (1.35, 0.96, 0.62)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     for v in sp.data.vertices:
-        n = math.sin(v.co.x * 2.3) * math.cos(v.co.y * 2.8) + 0.4 * math.sin(v.co.z * 4.1)
-        v.co += v.normal * (0.14 * n)
+        n = (
+            math.sin(v.co.x * 2.1) * math.cos(v.co.y * 2.6)
+            + 0.38 * math.sin(v.co.z * 7.2 + v.co.x * 1.4)
+            + 0.22 * math.cos(v.co.x * 5.1 - v.co.y * 4.8)
+        )
+        v.co += v.normal * (0.12 * n)
     sp.data.materials.append(m_rock)
-    sp.data.polygons.foreach_set("use_smooth", [False] * len(sp.data.polygons))
+    sp.data.polygons.foreach_set("use_smooth", [True] * len(sp.data.polygons))
     export_fbx("SM_GhatBoulder")
 
 

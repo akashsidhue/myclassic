@@ -122,7 +122,7 @@ def setup_western_ghats() -> None:
         macro_scale_cm=1100.0, fine_scale_cm=110.0,
         color_var=0.40, roughness_var=0.22, normal_strength=0.45, spline_mesh=True,
         normal_tex=nrm_asphalt, normal_tile_cm=85.0,
-        roughness_tex=rgh_asphalt, roughness_min=0.70, roughness_max=0.90, roughness_tile_cm=110.0,
+        roughness_tex=rgh_asphalt, roughness_min=0.82, roughness_max=0.96, roughness_tile_cm=110.0,
         tyre_tracks=True,
     )
     m_shoulder = make_world_noise_material(

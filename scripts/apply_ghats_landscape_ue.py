@@ -37,6 +37,18 @@ def apply_ghats_landscape():
     les.load_level("/Game/Maps/L_WesternGhats")
     world = ues.get_editor_world()
 
+    # Load all unloaded World Partition actor descriptors (proxies + stale HLODs) so headless runs see the full map.
+    wp_lib = getattr(unreal, "WorldPartitionBlueprintLibrary", None)
+    if wp_lib:
+        try:
+            descs = wp_lib.get_actor_descs()
+            guids = [d.guid for d in descs]
+            if guids:
+                wp_lib.load_actors(guids)
+                unreal.log(f"WP_LOADED count={len(guids)}")
+        except Exception as exc:
+            unreal.log_warning(f"WP_LOAD_SKIP: {exc}")
+
     landscapes = [a for a in eas.get_all_level_actors() if isinstance(a, unreal.Landscape)]
     assert landscapes, "No main Landscape actor found in L_WesternGhats!"
     land = landscapes[0]
@@ -113,9 +125,53 @@ def apply_ghats_landscape():
             max_z = max(max_z, o.z + e.z)
     unreal.log(f"LAND_BOUNDS z=[{min_z:.0f} .. {max_z:.0f}] cm")
 
+    remove_stale_hlods(unreal, eas, world, proxies)
+
     les.save_current_level()
     assert road_check_ok, "Terrain poked too close to the road deck!"
     unreal.log("LAND_DONE: 2x2 km Western Ghats World Partition hills applied cleanly.")
+
+
+def remove_stale_hlods(unreal, eas, world, proxies=None):
+    """Strip stale OpenWorld WorldPartitionHLOD actors that cause paper-ribbon horizon tears & yellow banner."""
+    # 1. Defensively clear default_hlod_layer on WorldSettings / WorldPartition (UE 5.4 uses try/except on get/set_editor_property).
+    ws = world.get_world_settings() if world else None
+    if ws:
+        for prop in ("default_hlod_layer", "hlod_layer"):
+            try:
+                ws.get_editor_property(prop)
+                ws.set_editor_property(prop, None)
+                unreal.log(f"HLOD_CLR world_settings.{prop}=None")
+            except Exception as exc:
+                unreal.log(f"HLOD_SKIP world_settings.{prop}: {exc}")
+        if hasattr(ws, "get_world_partition"):
+            try:
+                wp = ws.get_world_partition()
+                if wp:
+                    wp.set_editor_property("default_hlod_layer", None)
+                    unreal.log("HLOD_CLR world_partition.default_hlod_layer=None")
+            except Exception as exc:
+                unreal.log(f"HLOD_SKIP world_partition: {exc}")
+
+    # 2. Clear hlod_layer on all LandscapeProxy actors so HLODs aren't flagged dirty again.
+    if proxies is None:
+        proxies = [a for a in eas.get_all_level_actors() if isinstance(a, unreal.LandscapeProxy)]
+    for proxy in proxies:
+        try:
+            proxy.set_editor_property("hlod_layer", None)
+        except Exception:
+            pass
+
+    # 3. Destroy all stale WorldPartitionHLOD actors (embedded pre-heightmap proxy meshes).
+    removed = 0
+    for actor in list(eas.get_all_level_actors()):
+        cls_name = actor.get_class().get_name() if actor else ""
+        if "HLOD" in cls_name or "WorldPartitionHLOD" in cls_name:
+            if eas.destroy_actor(actor):
+                removed += 1
+    remaining = sum(1 for a in eas.get_all_level_actors() if a and "HLOD" in a.get_class().get_name())
+    unreal.log(f"HLOD_REMOVED removed={removed} remaining={remaining}")
+    return removed, remaining
 
 
 if __name__ == "__main__":

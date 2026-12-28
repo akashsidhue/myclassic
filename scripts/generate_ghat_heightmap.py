@@ -185,13 +185,13 @@ def _interp_road_by_x(wx: float):
     return ROAD_PTS_M[-1][1], ROAD_PTS_M[-1][2]
 
 
-def eval_world_height_m(wx: float, wy: float, poly, fbm, ridge, g_max: int) -> float:
+def eval_macro_height_m(wx: float, wy: float, fbm, ridge, g_max: int) -> float:
     u = (wx + HALF_M) / (2.0 * HALF_M)
     v = (wy + HALF_M) / (2.0 * HALF_M)
     n_macro = _sample_grid(fbm, g_max, u, v)
     n_ridge = _sample_grid(ridge, g_max, u, v)
-    ridge_shape = 1.0 - abs(2.0 * n_ridge - 1.0)
-    ridge_shape = ridge_shape * ridge_shape
+    # Softened ridge power (1.25 vs 2.0) removes steep faceted ridge walls near the far border.
+    ridge_shape = math.pow(max(0.0, 1.0 - abs(2.0 * n_ridge - 1.0)), 1.25)
 
     # Broad mountain/valley macro relief uses smooth Y(x), Z(x) -> zero Voronoi cliff lines anywhere!
     ry_s, rz_s = _interp_road_by_x(wx)
@@ -200,12 +200,12 @@ def eval_world_height_m(wx: float, wy: float, poly, fbm, ridge, g_max: int) -> f
 
     t_hill = _smoothstep((abs_dy - 8.0) / 150.0)
     far_hill = _smoothstep((abs_dy - 8.0) / 480.0)
-    hill_z = rz_s - 0.55 + t_hill * (42.0 + 40.0 * ridge_shape) + far_hill * (52.0 * n_macro + 24.0 * ridge_shape)
+    hill_z = rz_s - 0.55 + t_hill * (40.0 + 34.0 * ridge_shape) + far_hill * (48.0 * n_macro + 20.0 * ridge_shape)
 
     drop_t = _smoothstep((abs_dy - 8.0) / 115.0)
     valley_z = rz_s - 0.55 - drop_t * (50.0 + 18.0 * n_macro)
     far_ridge_t = _smoothstep((abs_dy - 220.0) / 420.0)
-    valley_z += far_ridge_t * (80.0 * n_macro + 48.0 * ridge_shape)
+    valley_z += far_ridge_t * (72.0 * n_macro + 38.0 * ridge_shape)
 
     side_blend = _smoothstep((dy_s + 26.0) / 52.0)  # 0 = hill (-Y), 1 = valley (+Y)
     target = hill_z + (valley_z - hill_z) * side_blend
@@ -213,15 +213,43 @@ def eval_world_height_m(wx: float, wy: float, poly, fbm, ridge, g_max: int) -> f
     end_x = max(0.0, -wx, wx - 462.0)
     if end_x > 0.0:
         et = _smoothstep(end_x / 240.0)
-        neutral_z = rz_s - 0.55 + 32.0 * n_macro + 38.0 * ridge_shape
+        neutral_z = rz_s - 0.55 + 32.0 * n_macro + 30.0 * ridge_shape
         target = target + (neutral_z - target) * et
 
-    # Exact polyline nearest-distance ONLY inside the tight road corridor to carve 0.55 m under the deck
-    dist, _, rz = _nearest_road(wx, wy, poly)
+    # Taper outer 120 m border smoothly to eliminate cliff walls at the map edge.
+    edge_d = min(HALF_M - abs(wx), HALF_M - abs(wy))
+    if edge_d < 120.0:
+        eb = _smoothstep(edge_d / 120.0)
+        edge_base = 12.0 + 18.0 * n_macro
+        target = edge_base + (target - edge_base) * eb
+
+    return max(-120.0, min(215.0, target))
+
+
+def apply_corridor_and_tapri(wx: float, wy: float, macro_z: float, poly) -> float:
+    """Full 1.0 m resolution road corridor with asymmetric berm + Chai Tapri terrace."""
+    target = macro_z
+    dist, signed_d, rz = _nearest_road(wx, wy, poly)
     if dist < 28.0:
-        blend = _smoothstep((dist - 6.5) / 21.5)
-        corridor_z = rz - 0.55
-        target = corridor_z + (target - corridor_z) * blend
+        if dist <= 4.30:
+            # Strictly under roadbed deck so terrain never pokes through asphalt.
+            target = rz - 0.52
+        elif signed_d < 0.0:
+            # Hillside (-Y, unguarded): ramp flush to rz-0.06 m at shoulder edge (4.90 m) -> zero 30 deg wheelie!
+            if dist <= 4.90:
+                bt = _smoothstep((dist - 4.30) / 0.60)
+                target = (rz - 0.52) + ((rz - 0.06) - (rz - 0.52)) * bt
+            else:
+                blend = _smoothstep((dist - 4.90) / 23.1)
+                berm_z = rz - 0.06
+                target = berm_z + (max(target, berm_z) - berm_z) * blend
+        else:
+            # Valley (+Y, parapet-guarded): keep <= rz-0.48 m past shoulder edge, then drop smoothly.
+            if dist <= 6.20:
+                target = min(target, rz - 0.48)
+            else:
+                blend = _smoothstep((dist - 6.20) / 21.8)
+                target = (rz - 0.48) + (target - (rz - 0.48)) * blend
 
     # Flat solid pull-out terrace for Chai Tapri (172 m, 6.2 m)
     td = math.hypot(wx - TAPRI_XY_M[0], wy - TAPRI_XY_M[1])
@@ -232,6 +260,10 @@ def eval_world_height_m(wx: float, wy: float, poly, fbm, ridge, g_max: int) -> f
     return max(-120.0, min(215.0, target))
 
 
+def eval_world_height_m(wx: float, wy: float, poly, fbm, ridge, g_max: int) -> float:
+    return apply_corridor_and_tapri(wx, wy, eval_macro_height_m(wx, wy, fbm, ridge, g_max), poly)
+
+
 def main() -> None:
     poly = _catmull_rom_samples(ROAD_PTS_M, per_seg=10)
     g_res = 257
@@ -239,7 +271,7 @@ def main() -> None:
     fbm = _make_fbm_grid(g_res, [(4, 0.45), (8, 0.28), (16, 0.16), (32, 0.08), (64, 0.03)], seed=2026)
     ridge = _make_fbm_grid(g_res, [(5, 0.50), (11, 0.30), (23, 0.20)], seed=7331)
 
-    # Compute on a 505x505 master lattice and bilinearly upsample to 2017x2017 (fast & silky smooth!)
+    # Compute macro hills on a 505x505 lattice (fast & smooth); carve road corridor at full 2017x2017 (1.0 m)!
     coarse_n = 505
     step_c = (2.0 * HALF_M) / (coarse_n - 1)
     coarse = [[0.0] * coarse_n for _ in range(coarse_n)]
@@ -248,13 +280,19 @@ def main() -> None:
         row = coarse[j]
         for i in range(coarse_n):
             wx = -HALF_M + i * step_c
-            row[i] = eval_world_height_m(wx, wy, poly, fbm, ridge, g_max)
+            row[i] = eval_macro_height_m(wx, wy, fbm, ridge, g_max)
 
-    # Upsample to 2017x2017, pack 16-bit grayscale
+    # Upsample macro to 2017x2017, apply full-res road corridor only inside AABB, pack 16-bit grayscale
+    px_min = min(p[0] for p in ROAD_PTS_M) - 32.0
+    px_max = max(p[0] for p in ROAD_PTS_M) + 32.0
+    py_min = min(p[1] for p in ROAD_PTS_M) - 32.0
+    py_max = max(p[1] for p in ROAD_PTS_M) + 32.0
     raw16 = bytearray()
     min_z, max_z = 1e9, -1e9
     c_max = coarse_n - 1
     for j in range(RES):
+        wy = -HALF_M + (j / (RES - 1)) * (2.0 * HALF_M)
+        in_y = py_min <= wy <= py_max
         gy = (j / (RES - 1)) * c_max
         y0 = int(gy)
         y1 = c_max if y0 >= c_max else y0 + 1
@@ -271,6 +309,10 @@ def main() -> None:
             a = r0[x0] + (r0[x1] - r0[x0]) * fx
             b = r1[x0] + (r1[x1] - r1[x0]) * fx
             z = a + (b - a) * fy
+            if in_y:
+                wx = -HALF_M + (i / (RES - 1)) * (2.0 * HALF_M)
+                if px_min <= wx <= px_max:
+                    z = apply_corridor_and_tapri(wx, wy, z, poly)
             if z < min_z:
                 min_z = z
             if z > max_z:
@@ -284,15 +326,21 @@ def main() -> None:
     p16 = OUT_DIR / "T_GhatsHeightmap_2017.png"
     _write_png(p16, RES, RES, 16, 0, bytes(raw16))
 
-    # Self-checks: verify road corridor never pokes through, Chai Tapri solid, hill up & valley down, no endpoint cliff
+    # Self-checks: road deck clear, asymmetric berm flush on hill (-Y) & recessed on valley (+Y), Chai Tapri solid
     for idx, (rx, ry, rz) in enumerate(ROAD_PTS_M):
         hz = eval_world_height_m(rx, ry, poly, fbm, ridge, g_max)
         assert hz <= rz - 0.35, f"Terrain pokes too close at road pt {idx}: terrain={hz:.2f}m road={rz:.2f}m"
+    # Verify hillside shoulder edge (dist=4.90m, -Y) is gentle, valley edge stays recessed
+    rx_t, ry_t, rz_t = ROAD_PTS_M[0]
+    hz_hill_edge = eval_world_height_m(rx_t, ry_t - 4.90, poly, fbm, ridge, g_max)
+    hz_val_edge = eval_world_height_m(rx_t, ry_t + 4.90, poly, fbm, ridge, g_max)
+    assert abs(hz_hill_edge - (rz_t - 0.06)) < 0.08, f"Hillside berm not flush: {hz_hill_edge:.2f} vs {rz_t - 0.06:.2f}"
+    assert hz_val_edge <= rz_t - 0.45, f"Valley edge too high: {hz_val_edge:.2f} vs {rz_t - 0.48:.2f}"
     tz = eval_world_height_m(TAPRI_XY_M[0], TAPRI_XY_M[1], poly, fbm, ridge, g_max)
     assert abs(tz - TAPRI_Z_M) < 0.10, f"Chai Tapri pad off: {tz:.2f}m vs {TAPRI_Z_M:.2f}m"
     hill_sample = eval_world_height_m(180.0, -180.0, poly, fbm, ridge, g_max)
     valley_sample = eval_world_height_m(180.0, 140.0, poly, fbm, ridge, g_max)
-    assert hill_sample > 40.0, f"Hillside too low: {hill_sample:.1f}m"
+    assert hill_sample > 35.0, f"Hillside too low: {hill_sample:.1f}m"
     assert valley_sample < -25.0, f"Valley not deep enough: {valley_sample:.1f}m"
     # Check smooth continuity across y=0 beyond road endpoints (no vertical cliff wall!)
     seam_start = abs(eval_world_height_m(-150.0, -2.0, poly, fbm, ridge, g_max) - eval_world_height_m(-150.0, 2.0, poly, fbm, ridge, g_max))

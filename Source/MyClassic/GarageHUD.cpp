@@ -62,18 +62,18 @@ void AGarageHUD::DrawHUD()
     if (!Bike->IsGarageMode())
     {
         const float PX = 28.0f;
-        // Offset below UE5 top-left screen-message strip so dev warnings never obscure speedometer.
-        const float PY = 56.0f;
+        // Offset below UE5 top-left Shift+F1 pill so HUD stays unobstructed.
+        const float PY = 68.0f;
         const float PW = 356.0f;
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.92f), PX, PY, PW, 214.0f);
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.94f), PX, PY, PW, 214.0f);
         DrawRect(Gold, PX, PY, PW, 3.0f);
 
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
         DrawText(
-            FString::Printf(TEXT("%.0f km/h    |    G%s%s    |    %.0f°"),
-                Bike->GetSpeedKmh(), *GearStr, *AutoTag, Bike->GetLeanAngleDeg()),
-            Gold, PX + 14.0f, PY + 12.0f, Font, 1.15f);
+            FString::Printf(TEXT("%.0f km/h  |  G%s%s  |  R%.0f° P%.0f°"),
+                Bike->GetSpeedKmh(), *GearStr, *AutoTag, Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()),
+            Gold, PX + 14.0f, PY + 12.0f, Font, 1.10f);
 
         // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
         const float RpmFrac = FMath::Clamp(0.05f + 0.95f * ((Bike->GetEngineRpm() - 1050.0f) / 5450.0f), 0.05f, 1.0f);

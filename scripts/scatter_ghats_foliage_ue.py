@@ -87,6 +87,15 @@ def scatter_ghats_foliage() -> None:
     les.load_level("/Game/Maps/L_WesternGhats")
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    # Load World Partition landscape proxies so downward line traces hit solid terrain.
+    wp_lib = getattr(unreal, "WorldPartitionBlueprintLibrary", None)
+    if wp_lib:
+        try:
+            descs = wp_lib.get_actor_descs()
+            if descs:
+                wp_lib.load_actors([d.guid for d in descs])
+        except Exception as exc:
+            unreal.log_warning(f"SCATTER_WP_LOAD_SKIP: {exc}")
 
     # Remove previous scatter actor so reruns stay idempotent.
     for a in list(eas.get_all_level_actors()):
@@ -137,38 +146,54 @@ def scatter_ghats_foliage() -> None:
         comp.set_editor_property("cast_shadow", cast_shadow)
         return comp
 
+    # Same 4 ISM draw calls, expanded with distant ridge band (145..520 m) & roadside grass (5.2..32 m).
     specs = [
-        ("Trees", sm_tree, True, 48, 13.0, 145.0, (0.90, 1.65), -18.0),
-        ("Shrubs", sm_shrub, True, 190, 8.2, 115.0, (0.85, 1.95), -14.0),
-        ("Boulders", sm_boulder, True, 110, 7.6, 125.0, (0.65, 2.15), -22.0),
-        ("Grass", sm_grass, False, 260, 7.4, 72.0, (0.80, 1.45), -3.0),
+        ("Trees", sm_tree, True, [
+            (48, 13.0, 145.0, (0.90, 1.65)),
+            (90, 145.0, 520.0, (1.20, 2.35)),
+        ], -18.0),
+        ("Shrubs", sm_shrub, True, [
+            (190, 8.2, 115.0, (0.85, 1.95)),
+            (160, 145.0, 520.0, (1.15, 2.50)),
+        ], -14.0),
+        ("Boulders", sm_boulder, True, [
+            (110, 7.6, 125.0, (0.65, 2.15)),
+            (80, 145.0, 520.0, (1.10, 2.90)),
+        ], -22.0),
+        ("Grass", sm_grass, False, [
+            (260, 7.4, 72.0, (0.80, 1.45)),
+            (240, 5.2, 32.0, (0.72, 1.25)),
+        ], -3.0),
     ]
     totals = {}
-    for label, mesh, shadows, target_count, d_min, d_max, (s_min, s_max), z_sink in specs:
+    for label, mesh, shadows, bands, z_sink in specs:
         ism = make_ism(label, mesh, shadows)
         placed = 0
-        attempts = 0
-        while placed < target_count and attempts < target_count * 6:
-            attempts += 1
-            # Sample biased along the 462m climb corridor where the player rides & sees the hills.
-            rx = rng.uniform(-35.0, 505.0)
-            base_pt = poly[min(len(poly) - 1, max(0, int((max(0.0, min(462.0, rx)) / 462.0) * (len(poly) - 1))))]
-            side = rng.choice((-1.0, 1.0))
-            dist_band = rng.uniform(d_min, d_max)
-            ry = base_pt[1] + side * dist_band
-            dist, _, _ = _nearest_road(rx, ry, poly)
-            if dist < d_min:
-                continue
-            if math.hypot(rx - TAPRI_XY_M[0], ry - TAPRI_XY_M[1]) < 15.0:
-                continue
-            gz = trace_ground_z(rx * 100.0, ry * 100.0)
-            if gz is None:
-                continue
-            sc = rng.uniform(s_min, s_max)
-            rot = unreal.Rotator(roll=0.0, pitch=0.0, yaw=rng.uniform(0.0, 360.0))
-            tr = unreal.Transform(location=unreal.Vector(rx * 100.0, ry * 100.0, gz + z_sink), rotation=rot, scale=unreal.Vector(sc, sc, sc * rng.uniform(0.88, 1.15)))
-            ism.add_instance(tr, True)
-            placed += 1
+        for target_count, d_min, d_max, (s_min, s_max) in bands:
+            band_placed = 0
+            attempts = 0
+            while band_placed < target_count and attempts < target_count * 6:
+                attempts += 1
+                # Sample biased along the 462m climb corridor where the player rides & sees the hills.
+                rx = rng.uniform(-120.0, 620.0) if d_max > 200.0 else rng.uniform(-35.0, 505.0)
+                base_pt = poly[min(len(poly) - 1, max(0, int((max(0.0, min(462.0, rx)) / 462.0) * (len(poly) - 1))))]
+                side = rng.choice((-1.0, 1.0))
+                dist_band = rng.uniform(d_min, d_max)
+                ry = base_pt[1] + side * dist_band
+                dist, _, _ = _nearest_road(rx, ry, poly)
+                if dist < d_min:
+                    continue
+                if math.hypot(rx - TAPRI_XY_M[0], ry - TAPRI_XY_M[1]) < 15.0:
+                    continue
+                gz = trace_ground_z(rx * 100.0, ry * 100.0)
+                if gz is None:
+                    continue
+                sc = rng.uniform(s_min, s_max)
+                rot = unreal.Rotator(roll=0.0, pitch=0.0, yaw=rng.uniform(0.0, 360.0))
+                tr = unreal.Transform(location=unreal.Vector(rx * 100.0, ry * 100.0, gz + z_sink), rotation=rot, scale=unreal.Vector(sc, sc, sc * rng.uniform(0.88, 1.15)))
+                ism.add_instance(tr, True)
+                band_placed += 1
+            placed += band_placed
         totals[label] = placed
 
     les.save_current_level()

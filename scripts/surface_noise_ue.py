@@ -272,8 +272,8 @@ def make_world_noise_material(
         mel.connect_material_expressions(sr, "R", rgh_lerp, "Alpha")
         rgh_final = rgh_lerp
         if tyre_tracks and rut_mask is not None:
-            # Smooth worn tyre tracks (up to -0.24 roughness) without leaving physical specular bounds
-            rgh_final = op(unreal.MaterialExpressionSubtract, rgh_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, const(0.24, 370, 880), 490, 810), 610, 300)
+            # Subtle worn tyre tracks (capped at -0.08 so dry asphalt stays >= 0.74 under grazing sun)
+            rgh_final = op(unreal.MaterialExpressionSubtract, rgh_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, const(0.08, 370, 880), 490, 810), 610, 300)
         rgh_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 740, 260)
         rgh_clamp.set_editor_property("min_default", 0.08)
         rgh_clamp.set_editor_property("max_default", 0.98)

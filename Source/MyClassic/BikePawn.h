@@ -82,6 +82,9 @@ public:
     float GetLeanAngleDeg() const { return CurrentLeanDeg; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetPitchAngleDeg() const { return CurrentPitchDeg; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetGripUsage() const { return GripUsage; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
@@ -128,6 +131,15 @@ protected:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UStaticMeshComponent> RiderMesh;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMesh> RiderMeshStock;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMesh> RiderMeshApe;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMesh> RiderMeshCafe;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
     TObjectPtr<USpringArmComponent> SpringArm;
@@ -177,6 +189,8 @@ private:
     void ToggleHeadlamp();
     void UpdateMotionBlur();
     void UpdateVehicleLights();
+    void UpdateMirrorAttachment();
+    void UpdateRiderMeshForBar();
     void ApplyAtmosphere();
     void ZoomCamera(float DeltaLength);
     void ZoomIn();

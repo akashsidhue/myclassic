@@ -69,3 +69,8 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Always call `bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])` in Blender procedural helpers (`add_tube`, `add_fender`, tank/seat caps, pre-solidify shells) so no tube/cylinder exports inside-out.
     - Resample `USplineMeshComponent` spans to match the segment mesh's native length (`~10 m` for `SM_GhatRoadSeg`) and subdivide lengthwise along X so curves stay smooth and parapets/dashes never stretch `3–4×`.
     - Never rely on `MaterialExpressionIf` pin names in UE Python for triplanar world-space blending — use `Clamp` + `LinearInterpolate` instead, and verify zero `Failed to compile Material` errors in DX12.
+20. **World Partition loading, stale HLODs & runtime material sync (`D-044`)**
+    - Always call `WorldPartitionBlueprintLibrary.load_actors([d.guid for d in get_actor_descs()])` after `load_level()` in headless scripts before landscape imports, tree reseats, or scatter line traces (otherwise `GetLandscapeExtent` fails or traces hit zero proxies).
+    - Keep `AGhatRoadActor::SetWetness()` dry roughness endpoints synced with `M_Asphalt` (`0.82f / 0.96f`), since `BeginPlay()` calls `SetWetness(0.0f)` and silently overwrites material defaults.
+    - Verify `hlod_descs=0` in `L_WesternGhats` after map rebuilds (`OpenWorld` template clones carry 64 stale `WorldPartitionHLOD` external actor files that cause horizon tears and dev banners).
+    - Keep rider meshes closed manifold (`cap=True`, `open_edges=0`) and derive tank badges/pads from the exact shared `tank_surface_y(x_local, z_local)` function used by `add_sculpted_tank()`.

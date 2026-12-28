@@ -128,8 +128,8 @@ void AGhatRoadActor::SetWetness(float Wetness)
     }
     if (WetAsphaltMID)
     {
-        WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMin"), FMath::Lerp(0.70f, 0.18f, W));
-        WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMax"), FMath::Lerp(0.90f, 0.36f, W));
+        WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMin"), FMath::Lerp(0.82f, 0.18f, W));
+        WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMax"), FMath::Lerp(0.96f, 0.36f, W));
     }
 }
 

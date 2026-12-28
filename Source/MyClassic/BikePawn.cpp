@@ -297,6 +297,14 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
     }
 
     EquippedParts.Add(Part->Slot, Part);
+    if (Part->Slot == EBikePartSlot::Handlebar || Part->Slot == EBikePartSlot::Mirrors)
+    {
+        UpdateMirrorAttachment();
+    }
+    if (Part->Slot == EBikePartSlot::Handlebar)
+    {
+        UpdateRiderMeshForBar();
+    }
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
         GI->SavedPartIds.Add(Part->Slot, Part->PartId);
@@ -324,6 +332,14 @@ void ABikePawn::RemovePart(EBikePartSlot Slot)
     }
 
     EquippedParts.Remove(Slot);
+    if (Slot == EBikePartSlot::Handlebar || Slot == EBikePartSlot::Mirrors)
+    {
+        UpdateMirrorAttachment();
+    }
+    if (Slot == EBikePartSlot::Handlebar)
+    {
+        UpdateRiderMeshForBar();
+    }
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
         GI->SavedPartIds.Add(Slot, NAME_None);
@@ -559,12 +575,17 @@ void ABikePawn::Tick(float DeltaTime)
     constexpr float RedlineRpm = 6500.0f;
     constexpr float DrivetrainEff = 0.85f;
 
-    const float MassKg = FMath::Max(50.0f, CurrentStats.WeightKg + (FuelLiters - 11.7f) * 0.74f);
-    const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
+    // Include 75 kg rider + 1.15x drivetrain rotational inertia for authentic Classic 350 acceleration.
+    constexpr float RiderMassKg = 75.0f;
+    constexpr float RotationalInertiaFactor = 1.15f;
+    const float BikeMassKg = FMath::Max(50.0f, CurrentStats.WeightKg + (FuelLiters - 11.7f) * 0.74f);
+    const float MassKg = BikeMassKg + RiderMassKg;
+    const float EffectiveMassKg = MassKg * RotationalInertiaFactor;
+    const float BaseMassKg = (ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f) + RiderMassKg;
     const float MassScale = FMath::Clamp(BaseMassKg / MassKg, 0.70f, 1.30f);
 
-    // Aero drag reacts to touring mods (panniers add drag, windshield trims slightly).
-    float CdA = 0.62f;
+    // Aero drag reacts to touring mods (stock CdA=0.50 -> 0-60 ~6.1 s, Vmax ~116 km/h).
+    float CdA = 0.50f;
     if (!GetEquippedPartId(EBikePartSlot::Panniers).IsNone()) { CdA += 0.08f; }
     if (!GetEquippedPartId(EBikePartSlot::Windshield).IsNone()) { CdA -= 0.04f; }
 
@@ -619,10 +640,17 @@ void ABikePawn::Tick(float DeltaTime)
 
     const bool bGrounded = bFrontHit || bRearHit;
     float SlopePitchDeg = CurrentPitchDeg;
+    float PitchBiasCm = 0.0f;
     if (bFrontHit && bRearHit)
     {
-        const float TargetGroundZ = 0.5f * (FrontZ + RearZ) + GroundClearanceCm;
-        SlopePitchDeg = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(FrontZ - RearZ, WheelbaseM * 100.0f)), -32.0f, 32.0f);
+        const float RawSlopeDeg = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(FrontZ - RearZ, WheelbaseM * 100.0f)), -32.0f, 32.0f);
+        // Slew-limit sudden curb/drop steps (>35 cm delta) so crossing an edge never snaps into a 30 deg wheelie.
+        SlopePitchDeg = FMath::Abs(FrontZ - RearZ) > 35.0f
+            ? FMath::FInterpConstantTo(CurrentPitchDeg, RawSlopeDeg, Dt, 28.0f)
+            : RawSlopeDeg;
+        // Raise chassis by half-wheelbase * |sin(susp_pitch)| so neither tire sinks during squat or braking dive.
+        PitchBiasCm = 69.5f * FMath::Abs(FMath::Sin(FMath::DegreesToRadians(CurrentPitchDeg - SlopePitchDeg)));
+        const float TargetGroundZ = 0.5f * (FrontZ + RearZ) + GroundClearanceCm + PitchBiasCm;
         Location.Z = FMath::FInterpTo(Location.Z, TargetGroundZ, Dt, 14.0f);
         VerticalVelMps = 0.0f;
     }
@@ -775,7 +803,7 @@ void ABikePawn::Tick(float DeltaTime)
         if (!bWalkBackInput)
         {
             const float PrevSpeed = CurrentSpeedMps;
-            CurrentSpeedMps += (NetForceN / MassKg) * Dt;
+            CurrentSpeedMps += (NetForceN / EffectiveMassKg) * Dt;
             if (BrakeForceN > FMath::Abs(DriveForceN + GravityForceN) && FMath::Sign(PrevSpeed) != FMath::Sign(CurrentSpeedMps))
             {
                 CurrentSpeedMps = 0.0f;
@@ -833,21 +861,35 @@ void ABikePawn::Tick(float DeltaTime)
         }
     }
 
-    // Suspension pitch clamped to factory 130 mm front fork / 90 mm rear shock travel limits.
+    // Suspension pitch clamped to factory 130 mm front fork / 90 mm rear shock travel limits (+/-1.5 deg visual cap).
     // Nose-dive on braking: RearTravelM < FrontTravelM gives negative Pitch (front drops, rear rises).
     const float FrontTravelM = FMath::Clamp(-LongAccelMps2 * 0.0085f, -0.065f, 0.065f);
     const float RearTravelM = FMath::Clamp(LongAccelMps2 * 0.0060f, -0.045f, 0.045f);
-    const float SuspensionPitch = FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM));
+    const float SuspensionPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM)), -1.5f, 1.5f);
     CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch, Dt, 9.0f);
+
+    // Move first with wall-slide projection before rotating so sweeps never snag on sloped barriers.
+    SetActorLocation(Location, true);
+    const FVector MoveDelta = HorizForward * CurrentSpeedMps * 100.0f * Dt;
+    if (!MoveDelta.IsNearlyZero())
+    {
+        FHitResult MoveHit;
+        AddActorWorldOffset(MoveDelta, true, &MoveHit);
+        if (MoveHit.bBlockingHit)
+        {
+            const FVector Slide = FVector::VectorPlaneProject(MoveDelta * (1.0f - MoveHit.Time), MoveHit.Normal);
+            if (!Slide.IsNearlyZero())
+            {
+                AddActorWorldOffset(Slide, true);
+            }
+        }
+    }
 
     FRotator NewRot = GetActorRotation();
     NewRot.Yaw += YawDeltaDeg;
     NewRot.Pitch = CurrentPitchDeg;
     NewRot.Roll = CurrentLeanDeg;
     SetActorRotation(NewRot);
-
-    SetActorLocation(Location, true);
-    AddActorWorldOffset(HorizForward * CurrentSpeedMps * 100.0f * Dt, true);
 
     // Visual wheel spin (100/90-19 r=0.340m, 120/80-18 r=0.330m) + handlebar steering turn.
     if (!bGarageMode && FMath::Abs(CurrentSpeedMps) > 0.01f)
@@ -1016,6 +1058,59 @@ FString ABikePawn::GetTimeOfDayLabel() const
         case 3: return TEXT("DAWN");
         case 4: return TEXT("NOON");
         default: return TEXT("GOLD HR");
+    }
+}
+
+void ABikePawn::UpdateMirrorAttachment()
+{
+    UStaticMeshComponent* Mir = EquippedPartMeshes.FindRef(EBikePartSlot::Mirrors);
+    if (!Mir)
+    {
+        return;
+    }
+    const FName BarId = GetEquippedPartId(EBikePartSlot::Handlebar);
+    const FName MirId = GetEquippedPartId(EBikePartSlot::Mirrors);
+    const bool bBarEnd = (MirId == TEXT("mir_barend_black"));
+    FVector Loc(0.0f, 0.0f, 0.0f);
+    float ScaleY = 1.116f;
+    if (BarId == TEXT("hb_ape_hanger_10"))
+    {
+        Loc = bBarEnd ? FVector(-1.0f, 0.0f, 16.0f) : FVector(1.0f, 0.0f, 14.0f);
+        ScaleY = bBarEnd ? 1.086f : 1.209f;
+    }
+    else if (BarId == TEXT("hb_cafe_clipon"))
+    {
+        Loc = bBarEnd ? FVector(-7.0f, 0.0f, -17.0f) : FVector(-3.0f, 0.0f, -15.0f);
+        ScaleY = bBarEnd ? 0.914f : 1.023f;
+    }
+    else
+    {
+        Loc = bBarEnd ? FVector(-1.0f, 0.0f, 0.0f) : FVector(0.0f, 0.0f, 0.0f);
+        ScaleY = bBarEnd ? 1.114f : 1.116f;
+    }
+    Mir->SetRelativeLocation(Loc);
+    Mir->SetRelativeScale3D(FVector(1.0f, ScaleY, 1.0f));
+}
+
+void ABikePawn::UpdateRiderMeshForBar()
+{
+    if (!RiderMesh)
+    {
+        return;
+    }
+    const FName BarId = GetEquippedPartId(EBikePartSlot::Handlebar);
+    UStaticMesh* Target = RiderMeshStock;
+    if (BarId == TEXT("hb_ape_hanger_10") && RiderMeshApe)
+    {
+        Target = RiderMeshApe;
+    }
+    else if (BarId == TEXT("hb_cafe_clipon") && RiderMeshCafe)
+    {
+        Target = RiderMeshCafe;
+    }
+    if (Target && RiderMesh->GetStaticMesh() != Target)
+    {
+        RiderMesh->SetStaticMesh(Target);
     }
 }
 

@@ -268,6 +268,29 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
     return obj
 
 
+def _tank_smoothstep(e0: float, e1: float, x: float) -> float:
+    t = 0.0 if e1 == e0 else max(0.0, min(1.0, (x - e0) / (e1 - e0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def tank_surface_y(x_local: float, z_local: float) -> float:
+    """Exact shared surface half-width of add_sculpted_tank() (smoothstep tuck, zero cliff!)."""
+    t = max(0.02, min(0.98, (x_local + 0.34) / 0.66))
+    width = 0.075 + 0.145 * math.sin(math.pow(t, 0.72) * math.pi)
+    top_z = -0.045 + 0.185 * math.sin(math.pow(t, 0.66) * math.pi * 0.96) + 0.015 * t
+    bot_z = -0.118 - 0.042 * math.sin(math.pow(t, 0.75) * math.pi)
+    cz = 0.5 * (top_z + bot_z)
+    hz = max(0.022, 0.5 * (top_z - bot_z))
+    rel_z = max(-0.92, min(1.0, (z_local - cz) / hz))
+    ratio = abs(rel_z) / (1.0 if rel_z >= 0.0 else 0.92)
+    cz_p = math.copysign(math.pow(min(1.0, ratio), 1.0 / 0.78), rel_z)
+    sy = math.sqrt(max(0.0, 1.0 - cz_p * cz_p))
+    tuck_t = 1.0 - _tank_smoothstep(0.34, 0.50, t)
+    tuck_z = 1.0 - _tank_smoothstep(-0.10, 0.25, cz_p)
+    tuck = 1.0 - 0.14 * tuck_t * tuck_z
+    return width * sy * tuck
+
+
 def add_sculpted_tank(mat):
     """Deep, bulbous, rounded Classic 350 teardrop tank hugging the engine head (local to socket_tank=(0.16,0,0.84))."""
     bm = bmesh.new()
@@ -279,20 +302,21 @@ def add_sculpted_tank(mat):
         x = -0.34 + t * 0.66
         # Fat muscular shoulders in front, tapers cleanly toward seat
         width = 0.075 + 0.145 * math.sin(math.pow(t, 0.72) * math.pi)
-        # Tall rounded dome (top reaches +0.135 => 0.975m world) & LOW skirt (bot reaches -0.155 => 0.685m!)
-        # Closes the giant sky gap above the engine head completely!
         top_z = -0.045 + 0.185 * math.sin(math.pow(t, 0.66) * math.pi * 0.96) + 0.015 * t
         bot_z = -0.118 - 0.042 * math.sin(math.pow(t, 0.75) * math.pi)
         cz = 0.5 * (top_z + bot_z)
         hz = max(0.022, 0.5 * (top_z - bot_z))
+        tuck_t = 1.0 - _tank_smoothstep(0.34, 0.50, t)
         ring = []
         for j in range(v_steps):
             ang = 2.0 * math.pi * j / v_steps
             sy = math.sin(ang)
             cz_p = math.cos(ang)
-            # Round full crown + tucked bottom wrapping engine backbone
+            # Round full crown + smoothstep-tucked bottom wrapping engine backbone (no 30 mm step cliff!)
             z_off = hz * (math.pow(abs(cz_p), 0.78) * (1.0 if cz_p >= 0 else -0.92))
-            y_off = width * sy * (0.86 if (t < 0.42 and cz_p < 0.1) else 1.0)
+            tuck_z = 1.0 - _tank_smoothstep(-0.10, 0.25, cz_p)
+            tuck = 1.0 - 0.14 * tuck_t * tuck_z
+            y_off = width * sy * tuck
             ring.append(bm.verts.new((x, y_off, cz + z_off)))
         rings.append(ring)
     for i in range(u_steps):
@@ -496,8 +520,15 @@ def build_base_chassis():
         add_cyl((-0.960, sy * 0.170, 0.625), (-0.996, sy * 0.170, 0.625), 0.021, m_fender, segs=16)
         add_cyl((-0.994, sy * 0.170, 0.625), (-1.006, sy * 0.170, 0.625), 0.016, m_amber, segs=16)
 
-    # Left-side mechanical detail: sprocket/chain inboard at y=0.096 (clear of Swingarm_L=0.125 & tire=0.060).
-    add_disc_ring(0.105, 0.042, 0.007, 0.096, m_chrome, segs=32, name="RearSprocket", cx=-0.695, cz=0.335)
+    # Left-side mechanical detail: oiled steel 36-tooth sprocket & gunmetal chain inboard at y=0.096.
+    m_sprocket = get_mat("Mat_Sprocket", (0.20, 0.20, 0.22, 1.0), metallic=0.88, roughness=0.42)
+    m_chain = get_mat("Mat_Chain", (0.10, 0.10, 0.11, 1.0), metallic=0.80, roughness=0.48)
+    add_disc_ring(0.098, 0.042, 0.007, 0.096, m_sprocket, segs=36, name="RearSprocket", cx=-0.695, cz=0.335)
+    for ti in range(36):
+        ta = 2.0 * math.pi * ti / 36.0
+        tx = -0.695 + math.cos(ta) * 0.1025
+        tz = 0.335 + math.sin(ta) * 0.1025
+        add_box((tx, 0.096, tz), (0.009, 0.007, 0.008), m_sprocket, rot=(0.0, -ta, 0.0), name=f"SprocketTooth_{ti}")
     for b in range(6):
         ba = 2.0 * math.pi * b / 6.0
         add_cyl(
@@ -505,13 +536,13 @@ def build_base_chassis():
             (-0.695 + math.cos(ba) * 0.062, 0.103, 0.335 + math.sin(ba) * 0.062),
             0.006, m_frame, segs=6,
         )
-    # Curved chain guard sweeping cleanly above upper chain
+    # Curved chain guard raised to clear 36-tooth r_tip=0.107 (z_top=0.442 -> guard z=0.470/0.452).
     add_tube(
-        [(-0.18, 0.098, 0.382), (-0.42, 0.098, 0.415), (-0.64, 0.098, 0.448), (-0.75, 0.098, 0.425), (-0.79, 0.098, 0.365)],
+        [(-0.18, 0.098, 0.390), (-0.42, 0.098, 0.432), (-0.64, 0.098, 0.470), (-0.75, 0.098, 0.452), (-0.79, 0.098, 0.382)],
         [0.018, 0.020, 0.022, 0.018, 0.016], m_fender, segs=10, name="ChainGuardCurved",
     )
-    add_cyl((-0.18, 0.096, 0.255), (-0.695, 0.096, 0.232), 0.009, m_engine, segs=8, name="LowerChain")
-    add_cyl((-0.18, 0.096, 0.365), (-0.695, 0.096, 0.436), 0.008, m_engine, segs=8, name="UpperChain")
+    add_cyl((-0.18, 0.096, 0.255), (-0.695, 0.096, 0.232), 0.009, m_chain, segs=8, name="LowerChain")
+    add_cyl((-0.18, 0.096, 0.365), (-0.695, 0.096, 0.438), 0.008, m_chain, segs=8, name="UpperChain")
     # Gear shifter lever (left, clears lifted boot toe) & rear brake pedal (right)
     add_tube([(-0.02, 0.145, 0.295), (0.11, 0.205, 0.275), (0.175, 0.235, 0.278)], [0.007, 0.007, 0.011], m_frame, segs=8, name="GearShifter")
     add_tube([(0.02, -0.145, 0.290), (0.13, -0.20, 0.270), (0.19, -0.21, 0.278)], [0.007, 0.007, 0.012], m_frame, segs=8, name="RearBrakePedal")
@@ -556,11 +587,11 @@ def build_base_chassis():
         [0.024] * 6, m_pipe, segs=20, name="ExhaustHeader",
     )
     add_cyl((-0.16, -0.21, 0.24), (-0.20, -0.21, 0.24), 0.031, m_pipe, segs=18, name="ExhaustCollar")
-    # Angled side stand pivoted cleanly off frame + tucked dual-leg center stand under belly
-    add_cyl((-0.14, 0.125, 0.212), (-0.36, 0.175, 0.248), 0.0095, m_frame, segs=8, name="SideStand")
-    add_box((-0.36, 0.180, 0.248), (0.028, 0.024, 0.008), m_frame, name="SideStandFoot")
+    # Angled side stand & center stand tucked higher for realistic cornering clearance.
+    add_cyl((-0.14, 0.125, 0.228), (-0.34, 0.160, 0.255), 0.0095, m_frame, segs=8, name="SideStand")
+    add_box((-0.34, 0.164, 0.255), (0.028, 0.024, 0.008), m_frame, name="SideStandFoot")
     add_tube(
-        [(-0.08, -0.095, 0.210), (-0.24, -0.105, 0.195), (-0.24, 0.105, 0.195), (-0.08, 0.095, 0.210)],
+        [(-0.08, -0.095, 0.224), (-0.24, -0.105, 0.215), (-0.24, 0.105, 0.215), (-0.08, 0.095, 0.224)],
         [0.009] * 4, m_frame, segs=8, name="CenterStand",
     )
 
@@ -624,12 +655,11 @@ def _add_embossed_badge(text_str, loc, rot_euler, size, extrude, mat):
     return _finish(txt, mat, smooth=True)
 
 
-def _tank_surface_y_and_top(x_local: float):
-    """Exact surface half-width and top Z of add_sculpted_tank() for flush badge/pad/cap seating."""
+def _tank_surface_y_and_top(x_local: float, z_local: float = 0.0):
+    """Exact surface half-width and top Z from shared tank_surface_y() for flush badge/pad/cap seating."""
     t = max(0.02, min(0.98, (x_local + 0.34) / 0.66))
-    width = 0.075 + 0.145 * math.sin(math.pow(t, 0.72) * math.pi)
     top_z = -0.045 + 0.185 * math.sin(math.pow(t, 0.66) * math.pi * 0.96) + 0.015 * t
-    return width, top_z
+    return tank_surface_y(x_local, z_local), top_z
 
 
 def build_tank():
@@ -639,24 +669,25 @@ def build_tank():
     m_pad = get_mat("Mat_Rubber", (0.026, 0.026, 0.030, 1.0), metallic=0.0, roughness=0.88)
     m_badge = get_mat("Mat_AbsCarrier", (0.08, 0.082, 0.090, 1.0), metallic=0.65, roughness=0.42)
     m_cap = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), metallic=0.98, roughness=0.14)
-    kw_r, _ = _tank_surface_y_and_top(-0.18)
-    kw_f, _ = _tank_surface_y_and_top(-0.02)
-    kw_m, _ = _tank_surface_y_and_top(-0.10)
+    kw_r, _ = _tank_surface_y_and_top(-0.18, -0.022)
+    kw_f, _ = _tank_surface_y_and_top(-0.02, -0.022)
+    kw_m, _ = _tank_surface_y_and_top(-0.10, -0.022)
     pad_yaw = math.atan2(kw_f - kw_r, 0.16)
-    cw_r, _ = _tank_surface_y_and_top(0.02)
-    cw_f, _ = _tank_surface_y_and_top(0.14)
-    cw_m, _ = _tank_surface_y_and_top(0.08)
+    cw_r, _ = _tank_surface_y_and_top(0.02, 0.016)
+    cw_f, _ = _tank_surface_y_and_top(0.14, 0.016)
+    cw_m, _ = _tank_surface_y_and_top(0.08, 0.016)
     crest_yaw = math.atan2(cw_f - cw_r, 0.12)
     for sy in (-1.0, 1.0):
-        # Compute knee pad and crest tangent flush against exact tank width curve.
-        add_box((-0.10, sy * (kw_m + 0.004), -0.022), (0.165, 0.014, 0.068), m_pad, rot=(0.0, -0.08, sy * pad_yaw), bevel=0.006, name=f"KneePad_{sy}")
+        # Compute knee pad and crest tangent flush against exact tank_surface_y() curve.
+        add_box((-0.10, sy * (kw_m + 0.002), -0.022), (0.165, 0.014, 0.068), m_pad, rot=(0.0, -0.08, sy * pad_yaw), bevel=0.006, name=f"KneePad_{sy}")
         for r in range(5):
             rz = -0.046 + r * 0.012
-            add_box((-0.10, sy * (kw_m + 0.012), rz), (0.148, 0.007, 0.005), m_pad, rot=(0.0, -0.08, sy * pad_yaw), bevel=0.002)
-        add_sphere((0.08, sy * (cw_m + 0.002), 0.016), (0.064, 0.005, 0.024), m_badge, rot=(0.0, -0.06, sy * crest_yaw), name=f"Crest_{sy}")
+            ry, _ = _tank_surface_y_and_top(-0.10, rz)
+            add_box((-0.10, sy * (ry + 0.010), rz), (0.148, 0.007, 0.005), m_pad, rot=(0.0, -0.08, sy * pad_yaw), bevel=0.002)
+        add_sphere((0.08, sy * (cw_m + 0.001), 0.016), (0.064, 0.005, 0.024), m_badge, rot=(0.0, -0.06, sy * crest_yaw), name=f"Crest_{sy}")
         rot_z = -crest_yaw if sy < 0 else math.pi + crest_yaw
-        _add_embossed_badge("MYCLASSIC", (0.08, sy * (cw_m + 0.008), 0.022), (math.pi * 0.5, 0.0, rot_z), 0.019, 0.0026, m_cap)
-        _add_embossed_badge("350", (0.08, sy * (cw_m + 0.008), 0.004), (math.pi * 0.5, 0.0, rot_z), 0.015, 0.0024, m_cap)
+        _add_embossed_badge("MYCLASSIC", (0.08, sy * (cw_m + 0.006), 0.022), (math.pi * 0.5, 0.0, rot_z), 0.019, 0.0026, m_cap)
+        _add_embossed_badge("350", (0.08, sy * (cw_m + 0.006), 0.004), (math.pi * 0.5, 0.0, rot_z), 0.015, 0.0024, m_cap)
     # Fuel cap seated squarely near tank crown peak (x_local=-0.04) with collar proud all around.
     _, cap_top = _tank_surface_y_and_top(-0.04)
     add_cyl((-0.04, 0.0, cap_top - 0.020), (-0.04, 0.0, cap_top + 0.008), 0.044, m_pad, segs=22, name="FuelCollar")
@@ -1002,34 +1033,59 @@ def build_garage_studio():
     export_fbx("SM_GarageStudio")
 
 
-def build_rider():
-    """Relaxed upright Classic 350 rider in dark Indian touring gear + retro full-face helmet."""
+def build_rider(
+    hand_target=(0.235, 0.315, 1.115),
+    elbow_target=(-0.001, 0.277, 1.041),
+    lean_deg: float = 0.0,
+    stem: str = "SM_Rider_Classic",
+):
+    """Relaxed Classic 350 rider with closed manifold Torso/Arms tuned per handlebar grip target."""
     clear_scene()
-    m_jacket = get_mat("Mat_Jacket", (0.095, 0.060, 0.040, 1.0), metallic=0.0, roughness=0.72)  # Dark brown leather jacket
-    m_jeans = get_mat("Mat_Jeans", (0.032, 0.045, 0.075, 1.0), metallic=0.0, roughness=0.90)    # Dark indigo denim
+    m_jacket = get_mat("Mat_Jacket", (0.042, 0.026, 0.018, 1.0), metallic=0.0, roughness=0.78)
+    m_jeans = get_mat("Mat_Jeans", (0.032, 0.045, 0.075, 1.0), metallic=0.0, roughness=0.90)
     m_boots = get_mat("Mat_Boots", (0.032, 0.028, 0.026, 1.0), metallic=0.05, roughness=0.58)
     m_gloves = get_mat("Mat_Gloves", (0.028, 0.026, 0.028, 1.0), metallic=0.0, roughness=0.68)
     m_helmet = get_mat("Mat_Helmet", (0.042, 0.044, 0.048, 1.0), metallic=0.35, roughness=0.22)
     m_stripe = get_mat("Mat_HelmetStripe", (0.88, 0.78, 0.56, 1.0), metallic=0.0, roughness=0.35)
     m_visor = get_mat("Mat_Visor", (0.020, 0.024, 0.030, 1.0), metallic=0.85, roughness=0.08)
 
+    lean_rad = math.radians(lean_deg)
+    hip = Vector((-0.265, 0.0, 0.89))
+
+    def torso_pt(local_dx: float, local_dz: float):
+        return (
+            hip.x + local_dx * math.cos(lean_rad) + local_dz * math.sin(lean_rad),
+            0.0,
+            hip.z - local_dx * math.sin(lean_rad) + local_dz * math.cos(lean_rad),
+        )
+
     # Pelvis seated cleanly above RiderSaddle dip without intersecting rear lip or tank tail.
     add_sphere((-0.26, 0.0, 0.858), (0.138, 0.148, 0.088), m_jeans, name="Pelvis")
-    # Rounded torso (open top cap avoids flat shelf crease) + jacket collar + zipper placket + belt
-    add_tube(
-        [(-0.275, 0.0, 0.89), (-0.23, 0.0, 1.06), (-0.185, 0.0, 1.245)],
-        [0.140, 0.156, 0.164], m_jacket, segs=22, name="Torso", cap=False,
-    )
-    add_sphere((-0.18, 0.0, 1.248), (0.128, 0.195, 0.095), m_jacket, name="Shoulders")
-    add_cyl((-0.174, 0.0, 1.305), (-0.165, 0.0, 1.345), 0.072, m_jacket, segs=18, name="Collar")
-    add_box((-0.055, 0.0, 1.09), (0.020, 0.016, 0.30), m_boots, rot=(0.0, 0.24, 0.0), bevel=0.004, name="Zipper")
-    add_cyl((-0.268, 0.0, 0.905), (-0.262, 0.0, 0.935), 0.146, m_boots, segs=20, name="Belt")
+    # Closed manifold Torso (cap=True) tapered cleanly inside Shoulders so zero dark fin pokes out.
+    t0 = torso_pt(-0.008, 0.00)
+    t1 = torso_pt(0.036, 0.175)
+    t2 = torso_pt(0.078, 0.340)
+    torso_pitch = math.atan2(t2[0] - t0[0], t2[2] - t0[2])
+    add_tube([t0, t1, t2], [0.128, 0.138, 0.118], m_jacket, segs=22, name="Torso", cap=True)
+    sh = torso_pt(0.082, 0.356)
+    add_sphere(sh, (0.136, 0.198, 0.098), m_jacket, rot=(0.0, torso_pitch * 0.4, 0.0), name="Shoulders")
+    col0 = torso_pt(0.088, 0.415)
+    col1 = torso_pt(0.096, 0.455)
+    add_cyl(col0, col1, 0.072, m_jacket, segs=18, name="Collar")
+    zip_c = torso_pt(0.168, 0.190)
+    add_box(zip_c, (0.014, 0.016, 0.28), m_boots, rot=(0.0, torso_pitch, 0.0), bevel=0.004, name="Zipper")
+    b0 = torso_pt(-0.002, 0.018)
+    b1 = torso_pt(0.005, 0.048)
+    add_cyl(b0, b1, 0.136, m_boots, segs=22, name="Belt")
     # Natural matte neck + retro full-face helmet + slim tapered stripe + curved flush visor w/ pivot discs
-    add_cyl((-0.17, 0.0, 1.32), (-0.15, 0.0, 1.435), 0.058, m_boots, segs=18, name="Neck")
-    hc = (-0.14, 0.0, 1.515)
+    nk0 = torso_pt(0.092, 0.430)
+    nk1 = torso_pt(0.112, 0.545)
+    add_cyl(nk0, nk1, 0.058, m_boots, segs=18, name="Neck")
+    hc = torso_pt(0.122, 0.625)
     add_sphere(hc, (0.132, 0.118, 0.134), m_helmet, segs=28, rings=20, name="Helmet")
-    add_sphere((-0.118, 0.0, 1.472), (0.112, 0.094, 0.064), m_helmet, segs=22, rings=12, name="ChinBar")
-    add_fender(hc[0], hc[2], 0.1355, 0.028, 22.0, 188.0, m_stripe, valance=0.0, name="HelmetStripe")
+    add_sphere((hc[0] + 0.022, 0.0, hc[2] - 0.043), (0.112, 0.094, 0.064), m_helmet, segs=22, rings=12, name="ChinBar")
+    # Tapered helmet stripe embedded at rear end (no blunt notch step).
+    add_fender(hc[0], hc[2], 0.1335, 0.026, 26.0, 182.0, m_stripe, valance=0.0, name="HelmetStripe")
 
     # Curved visor shell conforming to helmet front face (no protruding flat box corners).
     bm_v = bmesh.new()
@@ -1062,8 +1118,10 @@ def build_rider():
     for sy in (-1.0, 1.0):
         add_cyl((hc[0] + 0.072, sy * 0.098, hc[2] + 0.014), (hc[0] + 0.072, sy * 0.112, hc[2] + 0.014), 0.012, m_boots, segs=12, name=f"VisorPivot_{sy}")
 
+    hx, hy, hz = hand_target
+    ex, ey, ez = elbow_target
     for sy in (-1.0, 1.0):
-        # Thigh hugging tank knee pad, smooth knee cap, shin down into widened boot cuff, boot on TOP of peg
+        # Thigh hugging tank knee pad, smooth knee cap, shin down into tapered boot cuff, boot on TOP of peg
         add_tube(
             [(-0.27, sy * 0.115, 0.835), (-0.08, sy * 0.195, 0.755), (0.045, sy * 0.215, 0.680)],
             [0.088, 0.078, 0.068], m_jeans, segs=16, name=f"Thigh_{sy}",
@@ -1073,19 +1131,22 @@ def build_rider():
             [(0.045, sy * 0.215, 0.680), (0.025, sy * 0.222, 0.500), (0.015, sy * 0.222, 0.365)],
             [0.068, 0.056, 0.048], m_jeans, segs=16, name=f"Shin_{sy}",
         )
-        # Lifted +20 mm together so sole sits cleanly on top of Footpeg (z_top=0.295) w/ zero 0.4 mm z-fight.
+        # Lifted +20 mm together so sole sits cleanly on top of Footpeg (z_top=0.295); tapered cuff avoids shelf.
         add_box((0.045, sy * 0.225, 0.332), (0.215, 0.092, 0.072), m_boots, bevel=0.022, name=f"Boot_{sy}")
-        add_cyl((0.015, sy * 0.222, 0.355), (0.015, sy * 0.222, 0.435), 0.064, m_boots, segs=16, name=f"BootCuff_{sy}")
-        # Arms tucked inside Torso/Shoulders w/ deltoid sphere cap (eliminates flat Playmobil cylinder rims).
-        add_sphere((-0.18, sy * 0.192, 1.242), (0.068, 0.068, 0.068), m_jacket, segs=16, rings=12, name=f"Deltoid_{sy}")
         add_tube(
-            [(-0.18, sy * 0.150, 1.240), (-0.02, sy * 0.275, 1.105), (0.195, sy * 0.315, 1.115)],
-            [0.056, 0.050, 0.042], m_jacket, segs=16, name=f"Arm_{sy}", cap=False,
+            [(0.015, sy * 0.222, 0.352), (0.015, sy * 0.222, 0.435)],
+            [0.064, 0.052], m_boots, segs=16, name=f"BootCuff_{sy}", cap=True,
         )
-        add_sphere((-0.02, sy * 0.275, 1.105), (0.054, 0.054, 0.054), m_jacket, segs=14, rings=10, name=f"Elbow_{sy}")
-        add_sphere((0.215, sy * 0.318, 1.112), (0.048, 0.042, 0.036), m_gloves, segs=14, name=f"Glove_{sy}")
+        # Blended deltoid + closed manifold Arm_R/Arm_L (cap=True) meeting handlebar grip exactly.
+        add_sphere((sh[0], sy * 0.180, sh[2] - 0.008), (0.060, 0.056, 0.060), m_jacket, segs=16, rings=12, name=f"Deltoid_{sy}")
+        add_tube(
+            [(sh[0], sy * 0.165, sh[2] - 0.010), (ex, sy * ey, ez), (hx - 0.018, sy * (hy - 0.004), hz)],
+            [0.056, 0.049, 0.042], m_jacket, segs=16, name=f"Arm_{sy}", cap=True,
+        )
+        add_sphere((ex, sy * ey, ez), (0.052, 0.052, 0.052), m_jacket, segs=14, rings=10, name=f"Elbow_{sy}")
+        add_sphere((hx, sy * hy, hz), (0.048, 0.042, 0.036), m_gloves, segs=14, name=f"Glove_{sy}")
 
-    export_fbx("SM_Rider_Classic", keep_world_origin=True)
+    export_fbx(stem, keep_world_origin=True)
 
 
 def render_assembled_preview():
@@ -1192,7 +1253,9 @@ def main():
     build_wheels()
     build_guards_and_accessories()
     build_garage_studio()
-    build_rider()
+    build_rider((0.235, 0.315, 1.115), (-0.001, 0.277, 1.041), 0.0, "SM_Rider_Classic")
+    build_rider((0.240, 0.320, 1.265), (0.002, 0.279, 1.113), 0.0, "SM_Rider_Ape")
+    build_rider((0.190, 0.270, 0.955), (-0.022, 0.255, 1.014), 4.0, "SM_Rider_Cafe")
     if os.environ.get("MYCLASSIC_RENDER_PREVIEW", "0") == "1":
         render_assembled_preview()
     print(f"Done generating photo-matched Classic 350 meshes into {OUT_DIR}")

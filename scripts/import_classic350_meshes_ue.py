@@ -180,10 +180,12 @@ def import_all() -> None:
     m_tail = _make_pbr_material(unreal, mat_pkg, "M_TailRed", (0.85, 0.04, 0.04), 0.1, 0.22, emissive=2.5)
     m_tire = _make_pbr_material(unreal, mat_pkg, "M_Tire", (0.014, 0.014, 0.016), 0.0, 0.82)
     m_rotor = _make_pbr_material(unreal, mat_pkg, "M_RotorSteel", (0.34, 0.35, 0.38), 0.92, 0.34)
+    m_sprocket = _make_pbr_material(unreal, mat_pkg, "M_Sprocket", (0.20, 0.20, 0.22), 0.88, 0.42)
+    m_chain = _make_pbr_material(unreal, mat_pkg, "M_Chain", (0.10, 0.10, 0.11), 0.80, 0.48)
     m_refl_amber = _make_pbr_material(unreal, mat_pkg, "M_ReflectorAmber", (0.85, 0.36, 0.02), 0.10, 0.22)
     m_alloy = _make_pbr_material(unreal, mat_pkg, "M_BlackAlloy", (0.06, 0.065, 0.075), 0.78, 0.26)
     m_black = _make_pbr_material(unreal, mat_pkg, "M_BlackMetal", (0.06, 0.065, 0.075), 0.65, 0.40)
-    m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.62, 0.64, 0.66), 0.80, 0.38)
+    m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.46, 0.48, 0.51), 0.86, 0.34)
     m_seat_blk = make_object_normal_material(
         unreal, mat_pkg, "M_SeatBlack", nrm_leather, (0.018, 0.018, 0.022), 0.0, 0.55,
         normal_strength=0.80, normal_tile_cm=6.5,
@@ -227,9 +229,9 @@ def import_all() -> None:
     m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.0)
     m_mirror = _make_pbr_material(unreal, mat_pkg, "M_MirrorGlass", (0.82, 0.86, 0.90), 1.0, 0.04)
     m_dark_bore = _make_pbr_material(unreal, mat_pkg, "M_DarkBore", (0.005, 0.005, 0.006), 0.0, 0.95)
-    # Rider gear PBR materials (rich matte espresso leather & dark indigo denim)
+    # Rider gear PBR materials (deep espresso leather & dark indigo denim)
     m_jacket = make_object_normal_material(
-        unreal, mat_pkg, "M_Jacket", nrm_leather, (0.032, 0.020, 0.014), 0.0, 0.78,
+        unreal, mat_pkg, "M_Jacket", nrm_leather, (0.016, 0.010, 0.007), 0.0, 0.78,
         normal_strength=0.45, normal_tile_cm=8.5,
         roughness_tex=rgh_leather, roughness_min=0.68, roughness_max=0.86, roughness_tile_cm=8.5,
     )
@@ -242,7 +244,7 @@ def import_all() -> None:
 
     tank_mats = {
         "M_Tank_HalcyonBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", None, (0.025, 0.03, 0.038), 0.42, 0.16, roughness_tex=rgh_paint, roughness_min=0.14, roughness_max=0.22, roughness_tile_cm=28.0),
-        "M_Tank_SignalsMarshGrey": make_object_normal_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", None, (0.34, 0.32, 0.24), 0.08, 0.20, roughness_tex=rgh_paint, roughness_min=0.16, roughness_max=0.26, roughness_tile_cm=28.0),
+        "M_Tank_SignalsMarshGrey": make_object_normal_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", None, (0.19, 0.18, 0.135), 0.05, 0.42, roughness_tex=rgh_paint, roughness_min=0.38, roughness_max=0.48, roughness_tile_cm=28.0),
         "M_Tank_ChromeRed": make_object_normal_material(unreal, mat_pkg, "M_Tank_ChromeRed", None, (0.48, 0.02, 0.03), 0.80, 0.16, roughness_tex=rgh_paint, roughness_min=0.14, roughness_max=0.22, roughness_tile_cm=28.0),
         "M_Tank_StealthBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_StealthBlack", None, (0.04, 0.042, 0.048), 0.28, 0.28, roughness_tex=rgh_paint, roughness_min=0.24, roughness_max=0.34, roughness_tile_cm=28.0),
     }
@@ -269,6 +271,8 @@ def import_all() -> None:
             "Mat_TailRed": m_tail,
             "Mat_Amber": m_amber,
             "Mat_ReflectorAmber": m_refl_amber,
+            "Mat_Sprocket": m_sprocket,
+            "Mat_Chain": m_chain,
         },
         m_frame,
     )
@@ -314,19 +318,17 @@ def import_all() -> None:
     _assign_materials_by_slot(meshes["SM_HL_LedGrillBlack"], {"Mat_BlackMetal": m_black, "Mat_DarkBore": m_dark_bore, "Mat_Lens": m_lens_led}, m_black)
     _assign_materials_by_slot(meshes["SM_Pan_LadakhAluminum"], {"Mat_Aluminum": m_alu, "Mat_BlackMetal": m_black}, m_alu)
     _assign_materials_by_slot(meshes["SM_Bash_Aluminum"], {}, m_alu)
-    _assign_materials_by_slot(
-        meshes["SM_Rider_Classic"],
-        {
-            "Mat_Jacket": m_jacket,
-            "Mat_Jeans": m_jeans,
-            "Mat_Boots": m_boots,
-            "Mat_Gloves": m_gloves,
-            "Mat_Helmet": m_helmet,
-            "Mat_HelmetStripe": m_stripe,
-            "Mat_Visor": m_visor,
-        },
-        m_jacket,
-    )
+    rider_slots = {
+        "Mat_Jacket": m_jacket,
+        "Mat_Jeans": m_jeans,
+        "Mat_Boots": m_boots,
+        "Mat_Gloves": m_gloves,
+        "Mat_Helmet": m_helmet,
+        "Mat_HelmetStripe": m_stripe,
+        "Mat_Visor": m_visor,
+    }
+    for rider_stem in ("SM_Rider_Classic", "SM_Rider_Ape", "SM_Rider_Cafe"):
+        _assign_materials_by_slot(meshes[rider_stem], rider_slots, m_jacket)
 
     for m in meshes.values():
         unreal.EditorAssetLibrary.save_loaded_asset(m)
@@ -350,6 +352,9 @@ def import_all() -> None:
     cdo = unreal.get_default_object(bp.generated_class())
     cdo.get_editor_property("base_bike_mesh").set_static_mesh(base)
     cdo.get_editor_property("rider_mesh").set_static_mesh(meshes["SM_Rider_Classic"])
+    cdo.set_editor_property("rider_mesh_stock", meshes["SM_Rider_Classic"])
+    cdo.set_editor_property("rider_mesh_ape", meshes["SM_Rider_Ape"])
+    cdo.set_editor_property("rider_mesh_cafe", meshes["SM_Rider_Cafe"])
     cdo.set_editor_property("ground_clearance_cm", 0.0)  # Wheels sit flush at Z=0
     cdo.get_editor_property("spring_arm").set_editor_property("target_arm_length", 310.0)
     cdo.get_editor_property("spring_arm").set_editor_property("socket_offset", unreal.Vector(0.0, 0.0, 72.0))

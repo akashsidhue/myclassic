@@ -96,7 +96,7 @@ def check_bike_sim_physics() -> None:
     kmh_5th_6100 = (6100.0 / (primary_final * gears[5])) / 60.0 * circ * 3.6
     assert 115.0 < kmh_5th_6100 < 130.0, f"Unexpected 5th-gear speed @6100RPM: {kmh_5th_6100:.1f}"
 
-    # Flat tarmac power-limited top speed with CdA=0.62, 195kg, 27Nm peak torque curve
+    # Flat tarmac power-limited top speed with CdA=0.50, 195kg bike + 75kg rider, 27Nm peak torque curve
     def torque(rpm: float) -> float:
         c = max(950.0, min(6500.0, rpm))
         if c <= 4000.0:
@@ -105,15 +105,19 @@ def check_bike_sim_physics() -> None:
         return 27.0 * (1.0 - 0.34 * t * t)
 
     def net_force(v: float, gear: int, slope_rad: float = 0.0) -> float:
+        total_kg = 195.0 + 75.0
         ratio = primary_final * gears[gear]
         rpm = max(1050.0, min(6500.0, (v / circ) * 60.0 * ratio))
         drive = (torque(rpm) * ratio * 0.85) / r_w if rpm < 6440.0 else 0.0
-        aero = 0.5 * 1.225 * 0.62 * v * v
-        roll = 0.015 * 195.0 * 9.81 * math.cos(slope_rad)
-        grav = -195.0 * 9.81 * math.sin(slope_rad)
+        aero = 0.5 * 1.225 * 0.50 * v * v
+        roll = 0.015 * total_kg * 9.81 * math.cos(slope_rad)
+        grav = -total_kg * 9.81 * math.sin(slope_rad)
         return drive + grav - aero - roll
 
     assert net_force(30.0, 5, 0.0) > net_force(30.0, 5, math.radians(5.0))  # uphill resists climb
+    assert "RiderMassKg = 75.0f" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "RotationalInertiaFactor = 1.15f" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "float CdA = 0.50f;" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
     # Combined friction circle: safe 25deg lean vs hard brake at 40deg lean
     safe_grip = math.tan(math.radians(25.0)) / 0.90
     lowside_grip = math.hypot(math.tan(math.radians(40.0)) / 0.90, 0.85)
@@ -176,8 +180,21 @@ def check_round5_regressions() -> None:
     assert "scatter_ghats_foliage()" in ghat_ue, "setup_western_ghats_ue.py must chain scatter_ghats_foliage()"
     # 9. Grass upward-biased normals & low height
     assert "normals_split_custom_set_from_vertices" in gen_ghat, "SM_GhatGrassClump missing upward-biased normals"
-    # 10. Swingarm clears chain inboard at y=0.096 & BootCuff clears Shin by >= 10mm
-    assert "0.096, m_chrome" in gen_bike and "0.064, m_boots" in gen_bike, "Swingarm/chain or BootCuff clearance regression"
+    # 10. Swingarm clears chain inboard at y=0.096 (dedicated oiled steel Mat_Sprocket) & BootCuff clears Shin
+    assert "0.096, m_sprocket" in gen_bike and "0.064, 0.052" in gen_bike, "Swingarm/sprocket or BootCuff regression"
+    # 11. Post-297b48a convergence guards (closed torso/arms, tank smoothstep, boulder smooth, berm, pitch, mirrors, dry asphalt, HLOD strip)
+    road_cpp = (ROOT / "Source" / "MyClassic" / "GhatRoadActor.cpp").read_text(encoding="utf-8")
+    hm_py = (ROOT / "scripts" / "generate_ghat_heightmap.py").read_text(encoding="utf-8")
+    surf_py = (ROOT / "scripts" / "surface_noise_ue.py").read_text(encoding="utf-8")
+    land_py = (ROOT / "scripts" / "apply_ghats_landscape_ue.py").read_text(encoding="utf-8")
+    assert 'name="Torso", cap=True' in gen_bike and 'name=f"Arm_{sy}", cap=True' in gen_bike, "Torso/Arm must be closed manifold"
+    assert "def tank_surface_y(" in gen_bike and "tank_surface_y(x_local, z_local)" in gen_bike, "Tank badges/pads must share tank_surface_y()"
+    assert "subdivisions=3, radius=1.0" in gen_ghat and "use_smooth" in gen_ghat, "SM_GhatBoulder must be subdiv=3 smooth"
+    assert "def apply_corridor_and_tapri(" in hm_py and "rz - 0.06" in hm_py, "Missing full-res asymmetric berm"
+    assert "-1.5f, 1.5f" in pawn_cpp and "UpdateMirrorAttachment()" in pawn_cpp, "Missing SuspensionPitch clamp or mirror matrix"
+    assert "Lerp(0.82f, 0.18f, W)" in road_cpp and "Lerp(0.96f, 0.36f, W)" in road_cpp, "GhatRoadActor dry roughness endpoints drifted"
+    assert "const(0.08, 370, 880)" in surf_py, "Dry asphalt tyre_tracks deduction exceeds 0.08"
+    assert "def remove_stale_hlods(" in land_py, "Missing stale HLOD removal helper"
 
 
 def main() -> None:
