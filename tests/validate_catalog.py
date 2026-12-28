@@ -128,6 +128,22 @@ def check_bike_sim_physics() -> None:
     assert "FuelLiters" in pawn_cpp and "bAbsEnabled" in pawn_cpp, "Missing ABS/fuel simulation in BikePawn.cpp"
 
 
+def check_color_grading_presets() -> None:
+    path = ROOT / "scripts" / "color_grading_ue.py"
+    py_compile.compile(str(path), doraise=True)
+    spec = importlib.util.spec_from_file_location("color_grading_ue", path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+    ghats = mod.GRADING_PRESETS["ghats_golden_hour"]
+    garage = mod.GRADING_PRESETS["garage_neutral"]
+    assert ghats["white_temp"] > garage["white_temp"] == 6500.0
+    assert ghats["auto_exposure_min_brightness"] <= ghats["auto_exposure_max_brightness"]
+    assert garage["auto_exposure_min_brightness"] == garage["auto_exposure_max_brightness"]
+    assert ghats["vignette_intensity"] < 0.30 and garage["vignette_intensity"] == 0.0
+    assert ghats["color_offset_shadows"][0] > 0.0 and garage["color_offset"][0] > 0.0
+
+
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
     assert uproject["FileVersion"] == 3
@@ -172,6 +188,7 @@ def main() -> None:
     check_no_unsafe_saved_map_iter()
     check_ghat_road_rules()
     check_bike_sim_physics()
+    check_color_grading_presets()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "

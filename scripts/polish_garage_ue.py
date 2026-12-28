@@ -7,6 +7,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_world_noise_material
+from color_grading_ue import apply_color_grading
 
 
 def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str, is_fbx: bool = False):
@@ -197,6 +198,7 @@ def polish_garage() -> None:
     pps.set_editor_property("override_ambient_occlusion_fade_distance", True)
     pps.set_editor_property("ambient_occlusion_fade_distance", 2500.0)
     ppv.set_editor_property("settings", pps)
+    apply_color_grading(unreal, ppv, "garage_neutral")
 
     if not has_fog:
         fog = eas.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 0.0))

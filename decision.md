@@ -302,3 +302,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Added `make_foliage_material()` in `scripts/surface_noise_ue.py` (`MSM_TWO_SIDED_FOLIAGE`, `two_sided=True`, `TransmissionColor * TransmissionStrength → MP_SUBSURFACE_COLOR`).
   - Upgraded **only** `M_Leaves` (`TransmissionColor=(0.62, 0.78, 0.14)`, `TransmissionStrength=0.90`) and `M_LeavesDark` (`(0.48, 0.64, 0.10)`, `0.68`) in place; synced `scripts/setup_western_ghats_ue.py`. Left `M_Trunk` (`MSM_DEFAULT_LIT`), road, bike, rider, tree placement, and collision untouched.
 - **Verified:** Matched backlit DX12 shots looking toward the sun (`before_foliage_sun.png` vs `after_foliage_sun.png`) show soft warm yellow-green leaf transmission; frame time stayed locked (`16.65 ms` before → `16.66 ms` after, `60.0 FPS`); zero material/shader warnings; `tests/validate_catalog.py` passed.
+
+## D-040: Built-in PostProcessVolume color grading presets & narrow/locked exposure
+- **Context:** Both `GhatsPostProcess` and `GaragePostProcess` only overrode AO, running UE 5.4's default wide auto-exposure (`0.03..8.0`, `bias=+1.0`, `ExtendDefaultLuminanceRange=False` linear luminance scale), `vignette_intensity=0.40`, and neutral ungraded ACES (`film_toe=0.55`). Western Ghats looked pale/minty and brightness pumped between sky and shadow.
+- **Decision:**
+  - Added `scripts/color_grading_ue.py` with `GRADING_PRESETS` dict (`ghats_golden_hour`, `garage_neutral`) and idempotent `apply_color_grading(unreal, ppv, preset_name)` using **built-in UE 5.4 controls only** (no external LUTs). Easy to extend with future time-of-day or monsoon presets.
+  - Wired `apply_color_grading()` into `scripts/polish_garage_ue.py` and `scripts/setup_western_ghats_ue.py`.
+  - `L_WesternGhats` (`ghats_golden_hour`): narrow linear auto-exposure (`0.80..1.40`, `bias=0.35`), warm `white_temp=7250K`, warm highlights `(1.10, 1.03, 0.90)`, cool shadows `(0.91, 0.96, 1.07)`, non-neon olive-shifted midtone greens, gentle contrast `1.08`, very light vignette `0.18`, softer `film_toe=0.50`.
+  - `L_Garage` (`garage_neutral`): locked linear exposure (`1.00..1.00`, `bias=0.85`), neutral `6500K` white balance, mild contrast `1.05`, zero saturation/hue tint shift, `vignette_intensity=0.0`, subtle black lift (`0.002`) + `film_toe=0.50` so `Stealth Black` never crushes.
+  - `AGarageHUD` draws on `UCanvas` post-tonemapper, so HUD readability is unaffected.
+- **Verified:** Matched DX12 captures (`before_grade_ghats.png`/`after_grade_ghats.png`, `before_grade_garage.png`/`after_grade_garage.png`) + all 4 garage tank paints (`Halcyon Black`, `Stealth Black`, `Signals Marsh Grey`, `Chrome Red`); zero shader/Python errors; `tests/validate_catalog.py` passed.

@@ -8,6 +8,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_foliage_material, make_world_noise_material
+from color_grading_ue import apply_color_grading
 
 
 def _import_fbx(unreal, fbx_path: Path, dest_pkg: str, complex_collision: bool = False):
@@ -294,6 +295,7 @@ def setup_western_ghats() -> None:
     pps.set_editor_property("override_ambient_occlusion_fade_distance", True)
     pps.set_editor_property("ambient_occlusion_fade_distance", 8000.0)
     ppv.set_editor_property("settings", pps)
+    apply_color_grading(unreal, ppv, "ghats_golden_hour")
 
     les.save_current_level()
     # Apply the 2x2 km Western Ghats hills heightmap + slope-blended material + tree reseat
