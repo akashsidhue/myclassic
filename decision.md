@@ -222,3 +222,8 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Added visual **wheel spin** on `FrontWheel`/`RearWheel` socket meshes (`r=0.340 m` / `0.330 m`) and **handlebar/mirror steering turn** (`±14°` yaw; `shortcut:` forks stay rigid on `BaseBikeMesh`).
   - Trimmed the 2–3 cm rear seat piping overhang spotted in `ue_live_rear.png` in `scripts/generate_classic350_fbx.py` and re-exported FBXs.
 - **Verified:** `Build.bat` linked `7/7` (`10.41s`, 0 errors), UE 5.4 import/polish logs clean (`len=210.8cm`), and `tests/validate_catalog.py` checks `ToggleAbs`, `130mm/90mm` clamps, `FuelLiters`, and `bAbsEnabled`.
+
+## D-031: Real CC BY 3.0 4-stroke exhaust recording (JBL-safe mastered loop)
+- **Context:** Procedural WAV sounded synthetic on real JBL speakers (`myclassic-checks #11`); roadmap #2 calls for a real open-licensed exhaust loop.
+- **Decision:** Replaced `Art/classic_350/SFX_Classic350_Idle.wav` with a mastered loop cut from Wikimedia Commons `Lextek_CP8C_Exhaust_Sound-_Suzuki_SV650_(15-17).ogg` (**CC BY 3.0**, `Lextek Products`, credited in `CREDITS.md`): `ss=1.20s, t=2.80s` steady idle, pitched `0.64x` (~`70 Hz` warm single-cylinder thump feel), `55 Hz` HPF / `1400 Hz` LPF (zero `tanh` overdrive), normalized `-2.5 dBFS` (`pk=0.750, rms=0.166`), and `0.45 s` equal-power crossfade (`seam_delta=0.0009`).
+- **Why:** Genuine recorded combustion resonance, zero clipping/fizz on JBL Flip 5 speakers, properly attributed CC BY 3.0 license, and keeps existing `ExhaustPitch` mod multipliers working seamlessly in `ABikePawn`.
