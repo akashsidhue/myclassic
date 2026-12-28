@@ -204,10 +204,86 @@ def build_ghat_tree():
     export_fbx("SM_GhatTree")
 
 
+def build_ghat_shrub():
+    """Low organic hillside shrub cluster for Sahyadri slopes."""
+    clear_scene()
+    m_leaf = get_mat("Mat_Leaves", (0.06, 0.15, 0.04, 1.0), 0.0, 0.82)
+    m_leaf2 = get_mat("Mat_LeavesDark", (0.035, 0.105, 0.03, 1.0), 0.0, 0.86)
+    for i, (loc, r, mat) in enumerate([
+        ((0.0, 0.0, 0.55), 0.95, m_leaf),
+        ((0.68, 0.42, 0.42), 0.68, m_leaf2),
+        ((-0.62, -0.38, 0.40), 0.65, m_leaf2),
+        ((0.15, -0.58, 0.48), 0.58, m_leaf),
+    ]):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=loc)
+        sp = bpy.context.active_object
+        sp.scale = (1.18, 1.05, 0.62)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        for v in sp.data.vertices:
+            w = math.sin(v.co.x * 3.4 + i) * math.cos(v.co.y * 3.1 - i)
+            v.co += v.normal * (0.08 * w)
+        sp.data.materials.append(mat)
+        sp.data.polygons.foreach_set("use_smooth", [True] * len(sp.data.polygons))
+    export_fbx("SM_GhatShrub")
+
+
+def build_ghat_boulder():
+    """Weathered Deccan basalt roadside boulder."""
+    clear_scene()
+    m_rock = get_mat("Mat_Rock", (0.11, 0.10, 0.095, 1.0), 0.0, 0.90)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0, location=(0.0, 0.0, 0.42))
+    sp = bpy.context.active_object
+    sp.scale = (1.35, 0.96, 0.62)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    for v in sp.data.vertices:
+        n = math.sin(v.co.x * 2.3) * math.cos(v.co.y * 2.8) + 0.4 * math.sin(v.co.z * 4.1)
+        v.co += v.normal * (0.14 * n)
+    sp.data.materials.append(m_rock)
+    sp.data.polygons.foreach_set("use_smooth", [False] * len(sp.data.polygons))
+    export_fbx("SM_GhatBoulder")
+
+
+def build_ghat_grass_clump():
+    """Lightweight opaque crossed grass-blade tuft (zero alpha-overdraw cost on RTX 4060)."""
+    import bmesh
+
+    clear_scene()
+    m_leaf = get_mat("Mat_Leaves", (0.06, 0.14, 0.038, 1.0), 0.0, 0.85)
+    bm = bmesh.new()
+    for i in range(7):
+        ang = (i / 7.0) * math.tau
+        ca, sa = math.cos(ang), math.sin(ang)
+        r = 0.08 + (i % 3) * 0.06
+        h = 0.52 + (i % 3) * 0.14
+        w = 0.065
+        lean = 0.14 + (i % 2) * 0.09
+        bx, by = ca * r, sa * r
+        px, py = -sa * w, ca * w
+        v0 = bm.verts.new((bx - px, by - py, 0.0))
+        v1 = bm.verts.new((bx + px, by + py, 0.0))
+        v2 = bm.verts.new((bx + ca * lean * 0.5 + px * 0.65, by + sa * lean * 0.5 + py * 0.65, h * 0.55))
+        v3 = bm.verts.new((bx + ca * lean * 0.5 - px * 0.65, by + sa * lean * 0.5 - py * 0.65, h * 0.55))
+        vt = bm.verts.new((bx + ca * lean, by + sa * lean, h))
+        bm.faces.new((v0, v1, v2, v3))
+        bm.faces.new((v3, v2, vt))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    mesh = bpy.data.meshes.new("GrassClump")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("GrassClump", mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(m_leaf)
+    export_fbx("SM_GhatGrassClump")
+
+
 def main():
     build_road_segment()
     build_chai_tapri()
     build_ghat_tree()
+    build_ghat_shrub()
+    build_ghat_boulder()
+    build_ghat_grass_clump()
     print(f"Done generating Western Ghats assets into {OUT_DIR}")
 
 

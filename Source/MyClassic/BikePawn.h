@@ -9,8 +9,18 @@ class UStaticMeshComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UAudioComponent;
+class USpotLightComponent;
 class UMaterialInterface;
 class USoundBase;
+
+UENUM(BlueprintType)
+enum class ERoadSurface : uint8
+{
+    Asphalt,
+    WetAsphalt,
+    Gravel,
+    Grass,
+};
 
 UCLASS()
 class MYCLASSIC_API ABikePawn : public APawn
@@ -92,6 +102,24 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetFuelLiters() const { return FuelLiters; }
 
+    UFUNCTION(BlueprintPure, Category = "Bike|Video")
+    bool IsMotionBlurEnabled() const { return bMotionBlurEnabled; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Atmosphere")
+    int32 GetTimeOfDayIndex() const { return TimeOfDayIndex; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Atmosphere")
+    bool IsMonsoonEnabled() const { return bMonsoonEnabled; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Lights")
+    bool IsHeadlampEnabled() const { return bHeadlampEnabled; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    ERoadSurface GetCurrentSurface() const { return CurrentSurface; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Atmosphere")
+    FString GetTimeOfDayLabel() const;
+
 protected:
     virtual void BeginPlay() override;
 
@@ -109,6 +137,9 @@ protected:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
     TObjectPtr<UAudioComponent> ExhaustAudio;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lights")
+    TObjectPtr<USpotLightComponent> HeadlampLight;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UBikeSpecData> InitialBikeSpec;
@@ -140,6 +171,12 @@ private:
     void ShiftDown();
     void ToggleAutoShift();
     void ToggleAbs();
+    void ToggleMotionBlur();
+    void CycleTimeOfDay();
+    void ToggleMonsoon();
+    void ToggleHeadlamp();
+    void UpdateMotionBlur();
+    void ApplyAtmosphere();
     void ZoomCamera(float DeltaLength);
     void ZoomIn();
     void ZoomOut();
@@ -186,4 +223,11 @@ private:
     float FrontWheelAngleDeg = 0.0f;
     float RearWheelAngleDeg = 0.0f;
     float VisualSteerYawDeg = 0.0f;
+    bool bMotionBlurEnabled = true;
+    int32 TimeOfDayIndex = 0;
+    bool bMonsoonEnabled = false;
+    bool bHeadlampEnabled = false;
+    ERoadSurface CurrentSurface = ERoadSurface::Asphalt;
+    float ActiveGripMu = 0.90f;
+    float ActiveRollCoeff = 0.015f;
 };

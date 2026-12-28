@@ -3,6 +3,7 @@
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 #if WITH_EDITOR
 #include "IImageWrapper.h"
@@ -87,6 +88,48 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         Seg->RegisterComponent();
 
         RoadSegments.Add(Seg);
+    }
+    WetAsphaltMID = nullptr;
+}
+
+bool AGhatRoadActor::IsPointOnShoulder(const FVector& WorldPos) const
+{
+    if (!RoadSpline)
+    {
+        return false;
+    }
+    const FVector Closest = RoadSpline->FindLocationClosestToWorldLocation(WorldPos, ESplineCoordinateSpace::World);
+    return FVector::Dist2D(WorldPos, Closest) > 380.0f;
+}
+
+void AGhatRoadActor::SetWetness(float Wetness)
+{
+    const float W = FMath::Clamp(Wetness, 0.0f, 1.0f);
+    if (!WetAsphaltMID)
+    {
+        for (USplineMeshComponent* Seg : RoadSegments)
+        {
+            if (Seg && Seg->GetMaterial(0))
+            {
+                WetAsphaltMID = UMaterialInstanceDynamic::Create(Seg->GetMaterial(0), this);
+                break;
+            }
+        }
+        if (WetAsphaltMID)
+        {
+            for (USplineMeshComponent* Seg : RoadSegments)
+            {
+                if (Seg)
+                {
+                    Seg->SetMaterial(0, WetAsphaltMID);
+                }
+            }
+        }
+    }
+    if (WetAsphaltMID)
+    {
+        WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMin"), FMath::Lerp(0.70f, 0.18f, W));
+        WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMax"), FMath::Lerp(0.90f, 0.36f, W));
     }
 }
 

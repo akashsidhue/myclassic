@@ -64,7 +64,7 @@ void AGarageHUD::DrawHUD()
         const float PX = 28.0f;
         const float PY = 24.0f;
         const float PW = 336.0f;
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PX, PY, PW, 184.0f);
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PX, PY, PW, 202.0f);
         DrawRect(Gold, PX, PY, PW, 3.0f);
 
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
@@ -102,12 +102,27 @@ void AGarageHUD::DrawHUD()
             FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx"),
                 Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch),
             FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f, PY + 90.0f, Font, 0.90f);
-        DrawText(TEXT("E/Q Shift | T Auto | B ABS | Space F | S R"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 112.0f, Font, 0.84f);
+        const TCHAR* SurfTag = TEXT("DRY");
+        switch (Bike->GetCurrentSurface())
+        {
+            case ERoadSurface::WetAsphalt: SurfTag = TEXT("WET"); break;
+            case ERoadSurface::Gravel:     SurfTag = TEXT("GRV"); break;
+            case ERoadSurface::Grass:      SurfTag = TEXT("GRS"); break;
+            default: break;
+        }
+        DrawText(
+            FString::Printf(TEXT("%s  |  %s  |  HL:%s  |  MB:%s"),
+                *Bike->GetTimeOfDayLabel(),
+                SurfTag,
+                Bike->IsHeadlampEnabled() ? TEXT("ON") : TEXT("OFF"),
+                Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
+            FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f, PY + 110.0f, Font, 0.86f);
+        DrawText(TEXT("E/Q Shift | T Auto | B ABS | M Blur | N Time | R Rain | H Lt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 130.0f, Font, 0.78f);
 
-        DrawButton(PX + 14.0f, PY + 140.0f, 146.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+        DrawButton(PX + 14.0f, PY + 158.0f, 146.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
         {
-            DrawButton(PX + 172.0f, PY + 140.0f, 150.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            DrawButton(PX + 172.0f, PY + 158.0f, 150.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
         }
 
         if (Bike->IsLowsideActive())

@@ -8,6 +8,7 @@ class USplineComponent;
 class USplineMeshComponent;
 class UStaticMesh;
 class ALandscape;
+class UMaterialInstanceDynamic;
 
 /** Spline road generator for short ghat/hairpin stretches.
  * shortcut: for 10+ km open-world highways, prefer UE5 native Landscape Splines or PCG across World Partition tiles. */
@@ -23,6 +24,13 @@ public:
 
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "Road")
     void RebuildRoad() { OnConstruction(GetActorTransform()); }
+
+    /** True when WorldPos lies laterally on the laterite shoulder (> 3.8 m from centerline). */
+    bool IsPointOnShoulder(const FVector& WorldPos) const;
+
+    /** Dynamically adjusts M_Asphalt roughness range for dry (0) vs monsoon wet tarmac (1). */
+    UFUNCTION(BlueprintCallable, Category = "Road|Weather")
+    void SetWetness(float Wetness);
 
 #if WITH_EDITOR
     /** Editor-only helper to import a 16-bit grayscale PNG straight into a UE 5.4 World Partition Landscape. */
@@ -44,4 +52,7 @@ protected:
 private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<USplineMeshComponent>> RoadSegments;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> WetAsphaltMID;
 };

@@ -2,13 +2,21 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "GhatRoadActor.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "LandscapeProxy.h"
 #include "Materials/MaterialInterface.h"
 #include "MyClassicGameInstance.h"
 #include "Sound/SoundBase.h"
@@ -41,6 +49,18 @@ ABikePawn::ABikePawn()
     ExhaustAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("ExhaustAudio"));
     ExhaustAudio->SetupAttachment(RootComponent);
     ExhaustAudio->bAutoActivate = false;
+
+    HeadlampLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("HeadlampLight"));
+    HeadlampLight->SetupAttachment(RootComponent);
+    HeadlampLight->SetRelativeLocation(FVector(58.0f, 0.0f, 93.0f));
+    HeadlampLight->SetRelativeRotation(FRotator(-8.0f, 0.0f, 0.0f));
+    HeadlampLight->SetIntensity(4800.0f);
+    HeadlampLight->SetIntensityUnits(ELightUnits::Lumens);
+    HeadlampLight->SetAttenuationRadius(4500.0f);
+    HeadlampLight->SetInnerConeAngle(18.0f);
+    HeadlampLight->SetOuterConeAngle(34.0f);
+    HeadlampLight->SetLightColor(FLinearColor(1.0f, 0.90f, 0.72f));
+    HeadlampLight->SetVisibility(false);
 }
 
 void ABikePawn::BeginPlay()
@@ -77,7 +97,17 @@ void ABikePawn::BeginPlay()
         }
         bGarageMode = !GI->bStartInRideMode;
         GI->bStartInRideMode = false;
+        bMotionBlurEnabled = GI->bMotionBlurEnabled;
+        TimeOfDayIndex = FMath::Clamp(GI->TimeOfDayIndex, 0, 4);
+        bMonsoonEnabled = GI->bMonsoonEnabled;
+        bHeadlampEnabled = GI->bHeadlampEnabled;
     }
+
+    if (HeadlampLight)
+    {
+        HeadlampLight->SetVisibility(bHeadlampEnabled);
+    }
+    ApplyAtmosphere();
 
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
@@ -110,6 +140,10 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("ShiftDown"), IE_Pressed, this, &ABikePawn::ShiftDown);
     PlayerInputComponent->BindAction(TEXT("ToggleAutoShift"), IE_Pressed, this, &ABikePawn::ToggleAutoShift);
     PlayerInputComponent->BindAction(TEXT("ToggleAbs"), IE_Pressed, this, &ABikePawn::ToggleAbs);
+    PlayerInputComponent->BindAction(TEXT("ToggleMotionBlur"), IE_Pressed, this, &ABikePawn::ToggleMotionBlur);
+    PlayerInputComponent->BindAction(TEXT("CycleTimeOfDay"), IE_Pressed, this, &ABikePawn::CycleTimeOfDay);
+    PlayerInputComponent->BindAction(TEXT("ToggleMonsoon"), IE_Pressed, this, &ABikePawn::ToggleMonsoon);
+    PlayerInputComponent->BindAction(TEXT("ToggleHeadlamp"), IE_Pressed, this, &ABikePawn::ToggleHeadlamp);
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
     PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
     PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
@@ -398,6 +432,7 @@ void ABikePawn::ApplyInputMode()
             PC->SetInputMode(FInputModeGameOnly());
         }
     }
+    UpdateMotionBlur();
 }
 
 void ABikePawn::RecomputeStats()
@@ -484,15 +519,45 @@ void ABikePawn::Tick(float DeltaTime)
 
     bool bFrontHit = false, bRearHit = false;
     float FrontZ = Location.Z, RearZ = Location.Z;
+    FHitResult HitF, HitR;
     if (UWorld* World = GetWorld())
     {
         FCollisionQueryParams Params(SCENE_QUERY_STAT(BikeWheelTrace), false, this);
-        FHitResult HitF, HitR;
         bFrontHit = World->LineTraceSingleByChannel(HitF, FrontWorld + FVector(0, 0, 140), FrontWorld - FVector(0, 0, 220), ECC_Visibility, Params);
         bRearHit = World->LineTraceSingleByChannel(HitR, RearWorld + FVector(0, 0, 140), RearWorld - FVector(0, 0, 220), ECC_Visibility, Params);
         if (bFrontHit) { FrontZ = HitF.ImpactPoint.Z; }
         if (bRearHit) { RearZ = HitR.ImpactPoint.Z; }
     }
+
+    // Detect road surface straight from existing wheel raycast (zero extra traces).
+    const FHitResult& RefHit = bRearHit ? HitR : HitF;
+    ERoadSurface TargetSurface = bMonsoonEnabled ? ERoadSurface::WetAsphalt : ERoadSurface::Asphalt;
+    if (RefHit.GetActor())
+    {
+        if (RefHit.GetActor()->IsA(ALandscapeProxy::StaticClass()))
+        {
+            TargetSurface = ERoadSurface::Grass;
+        }
+        else if (const AGhatRoadActor* Road = Cast<AGhatRoadActor>(RefHit.GetActor()))
+        {
+            if (Road->IsPointOnShoulder(RefHit.ImpactPoint))
+            {
+                TargetSurface = ERoadSurface::Gravel;
+            }
+        }
+    }
+    CurrentSurface = TargetSurface;
+    float TargetMu = TireGripMu;
+    float TargetRoll = 0.015f;
+    switch (CurrentSurface)
+    {
+        case ERoadSurface::WetAsphalt: TargetMu = TireGripMu * 0.69f; TargetRoll = 0.018f; break;
+        case ERoadSurface::Gravel:     TargetMu = TireGripMu * 0.80f; TargetRoll = 0.032f; break;
+        case ERoadSurface::Grass:      TargetMu = TireGripMu * 0.64f; TargetRoll = 0.055f; break;
+        default: break;
+    }
+    ActiveGripMu = FMath::FInterpTo(ActiveGripMu, TargetMu, Dt, 8.0f);
+    ActiveRollCoeff = FMath::FInterpTo(ActiveRollCoeff, TargetRoll, Dt, 8.0f);
 
     const bool bGrounded = bFrontHit || bRearHit;
     float SlopePitchDeg = CurrentPitchDeg;
@@ -613,10 +678,10 @@ void ABikePawn::Tick(float DeltaTime)
         bAbsActive = false;
         if (bGrounded && (FrontBrakeForce > KINDA_SMALL_NUMBER || RearBrakeForce > KINDA_SMALL_NUMBER))
         {
-            const float ReqFront = FrontBrakeForce * NormalTotal * TireGripMu * FrontBrakeBias * 1.15f;
-            const float ReqRear = RearBrakeForce * NormalTotal * TireGripMu * (1.0f - FrontBrakeBias) * 1.10f;
-            const float MaxFront = FrontLoad * TireGripMu;
-            const float MaxRear = RearLoad * TireGripMu;
+            const float ReqFront = FrontBrakeForce * NormalTotal * ActiveGripMu * FrontBrakeBias * 1.15f;
+            const float ReqRear = RearBrakeForce * NormalTotal * ActiveGripMu * (1.0f - FrontBrakeBias) * 1.10f;
+            const float MaxFront = FrontLoad * ActiveGripMu;
+            const float MaxRear = RearLoad * ActiveGripMu;
             const float AbsCap = bAbsEnabled ? 0.92f : 1.0f;
             if (bAbsEnabled && (ReqFront > MaxFront * AbsCap || ReqRear > MaxRear * AbsCap))
             {
@@ -637,7 +702,7 @@ void ABikePawn::Tick(float DeltaTime)
         // Slope gravity + aero drag + rolling resistance.
         const float GravityForceN = -MassKg * Gravity * FMath::Sin(SlopeRad);
         const float AeroDragN = 0.5f * 1.225f * CdA * CurrentSpeedMps * FMath::Abs(CurrentSpeedMps);
-        const float RollResistN = (FMath::Abs(CurrentSpeedMps) > 0.05f ? FMath::Sign(CurrentSpeedMps) : 0.0f) * 0.015f * NormalTotal;
+        const float RollResistN = (FMath::Abs(CurrentSpeedMps) > 0.05f ? FMath::Sign(CurrentSpeedMps) : 0.0f) * ActiveRollCoeff * NormalTotal;
 
         float NetForceN = DriveForceN + GravityForceN - AeroDragN - RollResistN;
         if (CurrentSpeedMps > 0.0f)
@@ -685,10 +750,10 @@ void ABikePawn::Tick(float DeltaTime)
         }
 
         // Combined friction circle (longitudinal + lateral grip demand).
-        const float MaxLatG = TireGripMu;
+        const float MaxLatG = ActiveGripMu;
         const float LatDemand = bGrounded && SpeedAbs > 2.5f ? FMath::Abs(FMath::Tan(FMath::DegreesToRadians(CurrentLeanDeg))) / MaxLatG : 0.0f;
         const float LongDemand = bGrounded && (FrontBrakeForce > 0.05f || RearBrakeForce > 0.05f)
-            ? FMath::Abs(BrakeForceN / FMath::Max(1.0f, MassKg * Gravity * TireGripMu))
+            ? FMath::Abs(BrakeForceN / FMath::Max(1.0f, MassKg * Gravity * ActiveGripMu))
             : 0.0f;
         GripUsage = FMath::Sqrt(LatDemand * LatDemand + LongDemand * LongDemand);
 
@@ -845,4 +910,204 @@ void ABikePawn::ToggleAutoShift()
 void ABikePawn::ToggleAbs()
 {
     bAbsEnabled = !bAbsEnabled;
+}
+
+void ABikePawn::ToggleMotionBlur()
+{
+    bMotionBlurEnabled = !bMotionBlurEnabled;
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        GI->bMotionBlurEnabled = bMotionBlurEnabled;
+    }
+    UpdateMotionBlur();
+}
+
+void ABikePawn::UpdateMotionBlur()
+{
+    if (!Camera)
+    {
+        return;
+    }
+    const bool bActive = !bGarageMode && bMotionBlurEnabled;
+    Camera->PostProcessBlendWeight = 1.0f;
+    FPostProcessSettings& PPS = Camera->PostProcessSettings;
+    PPS.bOverride_MotionBlurAmount = true;
+    PPS.MotionBlurAmount = bActive ? 0.3f : 0.0f;
+    PPS.bOverride_MotionBlurMax = true;
+    PPS.MotionBlurMax = 2.0f;
+    PPS.bOverride_MotionBlurTargetFPS = true;
+    PPS.MotionBlurTargetFPS = 60;
+}
+
+FString ABikePawn::GetTimeOfDayLabel() const
+{
+    if (bMonsoonEnabled) { return TEXT("MONSOON"); }
+    switch (TimeOfDayIndex)
+    {
+        case 1: return TEXT("DUSK");
+        case 2: return TEXT("NIGHT");
+        case 3: return TEXT("DAWN");
+        case 4: return TEXT("NOON");
+        default: return TEXT("GOLD HR");
+    }
+}
+
+void ABikePawn::CycleTimeOfDay()
+{
+    TimeOfDayIndex = (TimeOfDayIndex + 1) % 5;
+    // Auto-switch headlamp on for dusk/night, off for bright daytime.
+    if (TimeOfDayIndex == 1 || TimeOfDayIndex == 2)
+    {
+        bHeadlampEnabled = true;
+    }
+    else if (TimeOfDayIndex == 0 || TimeOfDayIndex == 4)
+    {
+        bHeadlampEnabled = bMonsoonEnabled;
+    }
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        GI->TimeOfDayIndex = TimeOfDayIndex;
+        GI->bHeadlampEnabled = bHeadlampEnabled;
+    }
+    if (HeadlampLight)
+    {
+        HeadlampLight->SetVisibility(bHeadlampEnabled);
+    }
+    ApplyAtmosphere();
+}
+
+void ABikePawn::ToggleMonsoon()
+{
+    bMonsoonEnabled = !bMonsoonEnabled;
+    if (bMonsoonEnabled)
+    {
+        bHeadlampEnabled = true;
+    }
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        GI->bMonsoonEnabled = bMonsoonEnabled;
+        GI->bHeadlampEnabled = bHeadlampEnabled;
+    }
+    if (HeadlampLight)
+    {
+        HeadlampLight->SetVisibility(bHeadlampEnabled);
+    }
+    ApplyAtmosphere();
+}
+
+void ABikePawn::ToggleHeadlamp()
+{
+    bHeadlampEnabled = !bHeadlampEnabled;
+    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    {
+        GI->bHeadlampEnabled = bHeadlampEnabled;
+    }
+    if (HeadlampLight)
+    {
+        HeadlampLight->SetVisibility(bHeadlampEnabled);
+    }
+}
+
+void ABikePawn::ApplyAtmosphere()
+{
+    UWorld* World = GetWorld();
+    if (!World || !World->GetMapName().Contains(TEXT("WesternGhats")))
+    {
+        return;
+    }
+
+    // Matches GRADING_PRESETS in scripts/color_grading_ue.py.
+    float SunPitch = -16.0f, SunYaw = -58.0f, SunIntensity = 8.5f;
+    FLinearColor SunColor(1.0f, 0.878f, 0.698f);
+    float FogDensity = 0.0055f;
+    FLinearColor FogColor(0.55f, 0.46f, 0.34f);
+    float WhiteTemp = 7250.0f, ExposureBias = 0.35f;
+    FVector4 GainHi(1.10, 1.03, 0.90, 1.0), GainSh(0.91, 0.96, 1.07, 1.0);
+    FVector4 Sat(1.08, 1.04, 1.02, 1.0);
+    float Wetness = 0.0f;
+
+    if (bMonsoonEnabled)
+    {
+        SunPitch = -34.0f; SunYaw = -120.0f; SunIntensity = 2.6f;
+        SunColor = FLinearColor(0.76f, 0.84f, 0.94f);
+        FogDensity = 0.015f; FogColor = FLinearColor(0.32f, 0.38f, 0.42f);
+        WhiteTemp = 5700.0f; ExposureBias = 0.25f;
+        GainHi = FVector4(0.94, 0.99, 1.06, 1.0);
+        GainSh = FVector4(0.86, 0.94, 1.06, 1.0);
+        Sat = FVector4(0.96, 1.05, 1.02, 1.0);
+        Wetness = 1.0f;
+    }
+    else if (TimeOfDayIndex == 1) // Dusk
+    {
+        SunPitch = -4.5f; SunYaw = -140.0f; SunIntensity = 3.2f;
+        SunColor = FLinearColor(1.0f, 0.56f, 0.32f);
+        FogDensity = 0.0075f; FogColor = FLinearColor(0.45f, 0.28f, 0.22f);
+        WhiteTemp = 7700.0f; ExposureBias = 0.05f;
+        GainHi = FVector4(1.14, 0.95, 0.84, 1.0);
+        GainSh = FVector4(0.82, 0.88, 1.12, 1.0);
+    }
+    else if (TimeOfDayIndex == 2) // Night
+    {
+        SunPitch = -28.0f; SunYaw = -140.0f; SunIntensity = 0.35f;
+        SunColor = FLinearColor(0.42f, 0.56f, 0.88f);
+        FogDensity = 0.009f; FogColor = FLinearColor(0.05f, 0.07f, 0.12f);
+        WhiteTemp = 5400.0f; ExposureBias = -0.55f;
+        GainHi = FVector4(0.88, 0.94, 1.08, 1.0);
+        GainSh = FVector4(0.82, 0.88, 1.14, 1.0);
+        Sat = FVector4(0.85, 0.88, 0.98, 1.0);
+    }
+    else if (TimeOfDayIndex == 3) // Dawn
+    {
+        SunPitch = -11.0f; SunYaw = 68.0f; SunIntensity = 5.5f;
+        SunColor = FLinearColor(1.0f, 0.82f, 0.68f);
+        FogDensity = 0.0095f; FogColor = FLinearColor(0.62f, 0.52f, 0.44f);
+        WhiteTemp = 6900.0f; ExposureBias = 0.20f;
+        GainHi = FVector4(1.08, 0.99, 0.94, 1.0);
+        GainSh = FVector4(0.88, 0.94, 1.10, 1.0);
+    }
+    else if (TimeOfDayIndex == 4) // Noon
+    {
+        SunPitch = -64.0f; SunYaw = -35.0f; SunIntensity = 10.5f;
+        SunColor = FLinearColor(1.0f, 0.98f, 0.94f);
+        FogDensity = 0.0038f; FogColor = FLinearColor(0.58f, 0.66f, 0.78f);
+        WhiteTemp = 6400.0f; ExposureBias = 0.25f;
+        GainHi = FVector4(1.00, 1.00, 1.00, 1.0);
+        GainSh = FVector4(0.96, 0.98, 1.03, 1.0);
+    }
+
+    if (AActor* SunActor = UGameplayStatics::GetActorOfClass(World, ADirectionalLight::StaticClass()))
+    {
+        SunActor->SetActorRotation(FRotator(SunPitch, SunYaw, 0.0f));
+        if (UDirectionalLightComponent* LC = Cast<UDirectionalLightComponent>(SunActor->GetComponentByClass(UDirectionalLightComponent::StaticClass())))
+        {
+            LC->SetIntensity(SunIntensity);
+            LC->SetLightColor(SunColor);
+        }
+    }
+    if (AActor* FogActor = UGameplayStatics::GetActorOfClass(World, AExponentialHeightFog::StaticClass()))
+    {
+        if (UExponentialHeightFogComponent* FC = Cast<UExponentialHeightFogComponent>(FogActor->GetComponentByClass(UExponentialHeightFogComponent::StaticClass())))
+        {
+            FC->SetFogDensity(FogDensity);
+            FC->SetFogInscatteringColor(FogColor);
+        }
+    }
+    if (APostProcessVolume* PPV = Cast<APostProcessVolume>(UGameplayStatics::GetActorOfClass(World, APostProcessVolume::StaticClass())))
+    {
+        FPostProcessSettings& PPS = PPV->Settings;
+        PPS.bOverride_WhiteTemp = true;
+        PPS.WhiteTemp = WhiteTemp;
+        PPS.bOverride_AutoExposureBias = true;
+        PPS.AutoExposureBias = ExposureBias;
+        PPS.bOverride_ColorGainHighlights = true;
+        PPS.ColorGainHighlights = GainHi;
+        PPS.bOverride_ColorGainShadows = true;
+        PPS.ColorGainShadows = GainSh;
+        PPS.bOverride_ColorSaturation = true;
+        PPS.ColorSaturation = Sat;
+    }
+    if (AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(World, AGhatRoadActor::StaticClass())))
+    {
+        Road->SetWetness(Wetness);
+    }
 }

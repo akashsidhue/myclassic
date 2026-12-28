@@ -18,4 +18,17 @@ public:
 
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Garage")
     bool bStartInRideMode = false;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Video")
+    bool bMotionBlurEnabled = true;
+
+    /** 0=GoldenHour, 1=Dusk, 2=Night, 3=Dawn, 4=Noon */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Atmosphere")
+    int32 TimeOfDayIndex = 0;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Atmosphere")
+    bool bMonsoonEnabled = false;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Lights")
+    bool bHeadlampEnabled = false;
 };
