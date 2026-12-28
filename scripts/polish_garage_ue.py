@@ -6,7 +6,7 @@ from pathlib import Path
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
-from surface_noise_ue import ensure_surface_noise_texture, make_world_noise_material
+from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, make_world_noise_material
 
 
 def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str, is_fbx: bool = False):
@@ -109,12 +109,15 @@ def polish_garage() -> None:
 
     hdri = _import_simple(unreal, root / "Art" / "env" / "garage_1k.hdr", hdri_pkg, "T_Garage_HDRI")
     noise_tex = ensure_surface_noise_texture(unreal)
-    # World-space dual-scale concrete floor with subtle normal grain (replaces per-pixel Noise node)
+    nrm_pkg = "/Game/Environment/Textures"
+    nrm_concrete = import_normal_map(unreal, "Art/env/T_Nrm_Concrete.png", nrm_pkg, "T_Nrm_Concrete")
+    # World-space dual-scale concrete floor with DirectX normal map (replaces per-pixel Noise node)
     concrete = make_world_noise_material(
         unreal, mat_pkg, "M_GarageConcrete", noise_tex,
         base_rgb=(0.042, 0.044, 0.048), metallic=0.02, roughness=0.64,
         macro_scale_cm=900.0, fine_scale_cm=140.0,
-        color_var=0.26, roughness_var=0.16, normal_strength=0.24,
+        color_var=0.26, roughness_var=0.16, normal_strength=0.60,
+        normal_tex=nrm_concrete, normal_tile_cm=160.0,
     )
 
     if unreal.EditorAssetLibrary.does_asset_exist(f"{env_mesh_pkg}/SM_GarageStudio"):
