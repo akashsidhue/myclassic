@@ -276,6 +276,25 @@ def setup_western_ghats() -> None:
     )
     start.set_actor_label("GhatBikeSpawn")
 
+    # 7. Unbound PostProcessVolume for crisp short-range contact AO without crushing valley shadows
+    ppv = eas.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0.0, 0.0, 0.0))
+    ppv.set_actor_label("GhatsPostProcess")
+    ppv.set_editor_property("unbound", True)
+    pps = ppv.get_editor_property("settings")
+    pps.set_editor_property("override_ambient_occlusion_intensity", True)
+    pps.set_editor_property("ambient_occlusion_intensity", 0.58)
+    pps.set_editor_property("override_ambient_occlusion_radius", True)
+    pps.set_editor_property("ambient_occlusion_radius", 65.0)
+    pps.set_editor_property("override_ambient_occlusion_static_fraction", True)
+    pps.set_editor_property("ambient_occlusion_static_fraction", 0.0)
+    pps.set_editor_property("override_ambient_occlusion_quality", True)
+    pps.set_editor_property("ambient_occlusion_quality", 60.0)
+    pps.set_editor_property("override_ambient_occlusion_bias", True)
+    pps.set_editor_property("ambient_occlusion_bias", 2.0)
+    pps.set_editor_property("override_ambient_occlusion_fade_distance", True)
+    pps.set_editor_property("ambient_occlusion_fade_distance", 8000.0)
+    ppv.set_editor_property("settings", pps)
+
     les.save_current_level()
     unreal.log("Western Ghats ready: OpenWorld (World Partition), 14-point climb road, Chai Tapri, 23 trees, golden-hour fog.")
 

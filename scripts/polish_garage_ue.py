@@ -150,7 +150,7 @@ def polish_garage() -> None:
     les.load_level("/Game/Maps/L_Garage")
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
-    has_fog = has_rim = has_studio = has_overhead = False
+    has_fog = has_rim = has_studio = has_overhead = has_ppv = False
     for actor in eas.get_all_level_actors():
         label = actor.get_actor_label()
         if label == "GarageFloor" and isinstance(actor, unreal.StaticMeshActor):
@@ -163,6 +163,9 @@ def polish_garage() -> None:
                 actor.static_mesh_component.set_static_mesh(studio_mesh)
         elif label == "OverheadShopLight":
             has_overhead = True
+        elif isinstance(actor, unreal.PostProcessVolume) and label == "GaragePostProcess":
+            has_ppv = True
+            ppv = actor
         elif isinstance(actor, unreal.SkyLight) and hdri:
             slc = actor.light_component
             slc.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
@@ -175,6 +178,25 @@ def polish_garage() -> None:
         elif label == "WarmRimLight":
             has_rim = True
             actor.light_component.set_editor_property("intensity", 14.0)
+
+    if not has_ppv:
+        ppv = eas.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0.0, 0.0, 0.0))
+        ppv.set_actor_label("GaragePostProcess")
+    ppv.set_editor_property("unbound", True)
+    pps = ppv.get_editor_property("settings")
+    pps.set_editor_property("override_ambient_occlusion_intensity", True)
+    pps.set_editor_property("ambient_occlusion_intensity", 0.68)
+    pps.set_editor_property("override_ambient_occlusion_radius", True)
+    pps.set_editor_property("ambient_occlusion_radius", 45.0)
+    pps.set_editor_property("override_ambient_occlusion_static_fraction", True)
+    pps.set_editor_property("ambient_occlusion_static_fraction", 0.0)
+    pps.set_editor_property("override_ambient_occlusion_quality", True)
+    pps.set_editor_property("ambient_occlusion_quality", 70.0)
+    pps.set_editor_property("override_ambient_occlusion_bias", True)
+    pps.set_editor_property("ambient_occlusion_bias", 1.5)
+    pps.set_editor_property("override_ambient_occlusion_fade_distance", True)
+    pps.set_editor_property("ambient_occlusion_fade_distance", 2500.0)
+    ppv.set_editor_property("settings", pps)
 
     if not has_fog:
         fog = eas.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 0.0))

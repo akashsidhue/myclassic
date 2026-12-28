@@ -330,6 +330,33 @@ def make_world_noise_material(
     return mat
 
 
+def import_ao_map(unreal, png_rel_path: str, dest_pkg: str, dest_name: str):
+    """Idempotently import a baked linear AO map (TC_MASKS, sRGB=False, TA_CLAMP)."""
+    full = f"{dest_pkg}/{dest_name}"
+    root = Path(unreal.Paths.project_dir())
+    png_path = root / png_rel_path
+    assert png_path.exists(), f"Missing {png_path}; run scripts/bake_base_ao_blender.py first."
+
+    unreal.EditorAssetLibrary.make_directory(dest_pkg)
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", str(png_path))
+    task.set_editor_property("destination_path", dest_pkg)
+    task.set_editor_property("destination_name", dest_name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", True)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+    tex = unreal.EditorAssetLibrary.load_asset(full)
+    assert tex is not None, f"Failed to import {full}"
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    unreal.EditorAssetLibrary.save_loaded_asset(tex)
+    return tex
+
+
 def make_object_normal_material(
     unreal,
     pkg: str,
@@ -344,6 +371,8 @@ def make_object_normal_material(
     roughness_min: float = 0.45,
     roughness_max: float = 0.65,
     roughness_tile_cm: float = 0.0,
+    ao_tex=None,
+    ao_strength: float = 1.0,
 ):
     """Create/rebuild an object-space triplanar PBR material (optional DirectX normal + TC_MASKS roughness)."""
     full = f"{pkg}/{name}"
@@ -511,6 +540,18 @@ def make_object_normal_material(
         wn_norm = mel.create_material_expression(mat, unreal.MaterialExpressionNormalize, 1100, 480)
         mel.connect_material_expressions(wn_out, "", wn_norm, "")
         mel.connect_material_property(wn_norm, "", unreal.MaterialProperty.MP_NORMAL)
+
+    # Optional self-only baked AO wired strictly to MP_AMBIENT_OCCLUSION (never into BaseColor)
+    if ao_tex is not None:
+        p_ao_s = scalar_param("AOStrength", ao_strength, -300, -480)
+        ao_s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, -460)
+        ao_s.set_editor_property("texture", ao_tex)
+        ao_s.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        ao_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -100, -460)
+        mel.connect_material_expressions(const(1.0, -300, -560), "", ao_lerp, "A")
+        mel.connect_material_expressions(ao_s, "R", ao_lerp, "B")
+        mel.connect_material_expressions(p_ao_s, "", ao_lerp, "Alpha")
+        mel.connect_material_property(ao_lerp, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)

@@ -275,3 +275,12 @@ Every technical and design decision is recorded here with the **reason** it was 
     - `M_EngineBlack`: `0.40–0.60` (tile `5.5 cm`, matching normal map).
     - `M_Chrome` & `M_MirrorGlass`: untouched (`0.09`, `0.04`).
 - **Verified:** DX12 SM6 matched before/after captures (`after_rgh_garage.png`, `after_rgh_ghats.png` at golden hour) with zero shader/spline warnings; `tests/validate_catalog.py` passed.
+
+## D-037: Software Lumen Short-Range AO, PPVs, and self-only `M_EngineBlack` AO bake
+- **Context:** Neither `L_Garage` nor `L_WesternGhats` had a `PostProcessVolume`, and UE 5.4's `AmbientOcclusion` buffer view rendered solid white under software Lumen defaults — leaving engine cooling fins, wall joints, and contact points flat.
+- **Decision:**
+  - Updated `Config/DefaultEngine.ini` with verified UE 5.4.4 CVars only (`r.Lumen.ScreenProbeGather.ShortRangeAO=1`, `MaxMultibounceAlbedo=0.25`, `HardwareRayTracing=0`, `r.Lumen.DiffuseIndirect.SSAO=1`, `r.AmbientOcclusionStaticFraction=0.0`, `r.AmbientOcclusionRadiusScale=0.75`). Removed UE 5.5+ dummy CVars (`HorizonSearch`, `BentNormal`) after log inspection caught `deferred - dummy variable created`.
+  - Added unbound `PostProcessVolume` actors idempotently in `polish_garage_ue.py` (`GaragePostProcess`: intensity `0.68`, radius `45`, bias `1.5`, static fraction `0`) and `setup_western_ghats_ue.py` (`GhatsPostProcess`: intensity `0.58`, radius `65`, bias `2.0`, static fraction `0`).
+  - Added `scripts/bake_base_ao_blender.py` to smart-project UV0 (fixing outward normals via `normals_make_consistent(inside=False)`) and bake a **self-only** `1024×1024` linear AO map (`Art/classic_350/T_AO_Classic350_Base.png`, `distance=6%` of bike length, lifted `[0.25..1.0]`, white gutter margin) strictly from `SM_Classic350_Base.fbx` with **zero swappable parts in the scene**.
+  - Wired `T_AO_Classic350_Base` (`TC_MASKS`, `sRGB=False`, `TA_CLAMP`) strictly to `MP_AMBIENT_OCCLUSION` (never `BaseColor`) on **`M_EngineBlack` only** (exclusive to `SM_Classic350_Base`, so none of the 27 mods ever sample mismatched UVs or inherit dark patches).
+- **Verified:** `apply_ao_to_ue.py` re-imported `SM_Classic350_Base` (`len=210.8 cm`, all 12 sockets, `Mat_Tank` slot `0`, all 5 spline materials enabled); DX12 captures (`after_ao_garage_lit.png`, `after_ao_engine_cu.png`, `after_ao_ghats_lit.png`) clean with zero material/spline warnings; `tests/validate_catalog.py` passed.

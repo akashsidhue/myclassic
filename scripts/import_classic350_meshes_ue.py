@@ -6,7 +6,7 @@ from pathlib import Path
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
-from surface_noise_ue import import_normal_map, import_roughness_map, make_object_normal_material
+from surface_noise_ue import import_ao_map, import_normal_map, import_roughness_map, make_object_normal_material
 
 # Part ID -> (FBX stem, optional tank material asset name)
 PART_ASSET_MAP = {
@@ -155,13 +155,15 @@ def import_all() -> None:
     rgh_paint = import_roughness_map(unreal, "Art/classic_350/T_Rgh_Paint.png", bike_tex_pkg, "T_Rgh_Paint")
     rgh_leather = import_roughness_map(unreal, "Art/classic_350/T_Rgh_Leather.png", bike_tex_pkg, "T_Rgh_Leather")
     rgh_cast = import_roughness_map(unreal, "Art/classic_350/T_Rgh_CastMetal.png", bike_tex_pkg, "T_Rgh_CastMetal")
+    ao_base = import_ao_map(unreal, "Art/classic_350/T_AO_Classic350_Base.png", bike_tex_pkg, "T_AO_Classic350_Base")
 
-    # PBR Materials
+    # PBR Materials (self-only AO strictly on M_EngineBlack — exclusive to SM_Classic350_Base)
     m_frame = _make_pbr_material(unreal, mat_pkg, "M_Frame", (0.030, 0.032, 0.036), 0.40, 0.44)
     m_engine = make_object_normal_material(
         unreal, mat_pkg, "M_EngineBlack", nrm_cast, (0.042, 0.044, 0.048), 0.48, 0.48,
         normal_strength=0.75, normal_tile_cm=5.5,
         roughness_tex=rgh_cast, roughness_min=0.40, roughness_max=0.60, roughness_tile_cm=5.5,
+        ao_tex=ao_base, ao_strength=1.0,
     )
     m_pipe = _make_pbr_material(unreal, mat_pkg, "M_ExhaustPipe", (0.036, 0.038, 0.042), 0.50, 0.40)
     m_abs = _make_pbr_material(unreal, mat_pkg, "M_AbsCarrier", (0.040, 0.042, 0.048), 0.65, 0.38)
