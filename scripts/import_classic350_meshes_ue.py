@@ -6,7 +6,7 @@ from pathlib import Path
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
-from surface_noise_ue import import_normal_map, make_object_normal_material
+from surface_noise_ue import import_normal_map, import_roughness_map, make_object_normal_material
 
 # Part ID -> (FBX stem, optional tank material asset name)
 PART_ASSET_MAP = {
@@ -148,14 +148,21 @@ def import_all() -> None:
     unreal.EditorAssetLibrary.make_directory(mesh_pkg)
     unreal.EditorAssetLibrary.make_directory(mat_pkg)
 
-    # Normal maps for seat leather and engine cast metal only (DirectX, object-space triplanar)
+    # Normal & roughness maps for seat leather, engine cast metal, and tank paint (chrome/mirrors untouched)
     bike_tex_pkg = "/Game/Bikes/classic_350/Textures"
     nrm_leather = import_normal_map(unreal, "Art/classic_350/T_Nrm_Leather.png", bike_tex_pkg, "T_Nrm_Leather")
     nrm_cast = import_normal_map(unreal, "Art/classic_350/T_Nrm_CastMetal.png", bike_tex_pkg, "T_Nrm_CastMetal")
+    rgh_paint = import_roughness_map(unreal, "Art/classic_350/T_Rgh_Paint.png", bike_tex_pkg, "T_Rgh_Paint")
+    rgh_leather = import_roughness_map(unreal, "Art/classic_350/T_Rgh_Leather.png", bike_tex_pkg, "T_Rgh_Leather")
+    rgh_cast = import_roughness_map(unreal, "Art/classic_350/T_Rgh_CastMetal.png", bike_tex_pkg, "T_Rgh_CastMetal")
 
     # PBR Materials
     m_frame = _make_pbr_material(unreal, mat_pkg, "M_Frame", (0.030, 0.032, 0.036), 0.40, 0.44)
-    m_engine = make_object_normal_material(unreal, mat_pkg, "M_EngineBlack", nrm_cast, (0.042, 0.044, 0.048), 0.48, 0.48, normal_strength=0.75, normal_tile_cm=5.5)
+    m_engine = make_object_normal_material(
+        unreal, mat_pkg, "M_EngineBlack", nrm_cast, (0.042, 0.044, 0.048), 0.48, 0.48,
+        normal_strength=0.75, normal_tile_cm=5.5,
+        roughness_tex=rgh_cast, roughness_min=0.40, roughness_max=0.60, roughness_tile_cm=5.5,
+    )
     m_pipe = _make_pbr_material(unreal, mat_pkg, "M_ExhaustPipe", (0.036, 0.038, 0.042), 0.50, 0.40)
     m_abs = _make_pbr_material(unreal, mat_pkg, "M_AbsCarrier", (0.040, 0.042, 0.048), 0.65, 0.38)
     m_stitch = _make_pbr_material(unreal, mat_pkg, "M_Stitch", (0.78, 0.78, 0.80), 0.0, 0.75)
@@ -166,8 +173,16 @@ def import_all() -> None:
     m_alloy = _make_pbr_material(unreal, mat_pkg, "M_BlackAlloy", (0.06, 0.065, 0.075), 0.78, 0.26)
     m_black = _make_pbr_material(unreal, mat_pkg, "M_BlackMetal", (0.06, 0.065, 0.075), 0.65, 0.40)
     m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.74, 0.76, 0.79), 0.90, 0.28)
-    m_seat_blk = make_object_normal_material(unreal, mat_pkg, "M_SeatBlack", nrm_leather, (0.018, 0.018, 0.022), 0.0, 0.86, normal_strength=0.80, normal_tile_cm=6.5)
-    m_seat_tan = make_object_normal_material(unreal, mat_pkg, "M_SeatTan", nrm_leather, (0.28, 0.12, 0.045), 0.0, 0.78, normal_strength=0.80, normal_tile_cm=6.5)
+    m_seat_blk = make_object_normal_material(
+        unreal, mat_pkg, "M_SeatBlack", nrm_leather, (0.018, 0.018, 0.022), 0.0, 0.55,
+        normal_strength=0.80, normal_tile_cm=6.5,
+        roughness_tex=rgh_leather, roughness_min=0.45, roughness_max=0.65, roughness_tile_cm=6.5,
+    )
+    m_seat_tan = make_object_normal_material(
+        unreal, mat_pkg, "M_SeatTan", nrm_leather, (0.28, 0.12, 0.045), 0.0, 0.55,
+        normal_strength=0.80, normal_tile_cm=6.5,
+        roughness_tex=rgh_leather, roughness_min=0.45, roughness_max=0.65, roughness_tile_cm=6.5,
+    )
     m_amber = _make_pbr_material(unreal, mat_pkg, "M_Amber", (0.95, 0.45, 0.03), 0.05, 0.18, emissive=1.8)
     m_glass = _make_pbr_material(unreal, mat_pkg, "M_Glass", (0.82, 0.90, 0.96), 0.0, 0.06, opacity=0.32)
     m_lens_warm = _make_pbr_material(unreal, mat_pkg, "M_LensWarm", (1.0, 0.90, 0.70), 0.0, 0.12, emissive=2.8)
@@ -184,10 +199,10 @@ def import_all() -> None:
     m_visor = _make_pbr_material(unreal, mat_pkg, "M_Visor", (0.020, 0.024, 0.030), 0.85, 0.08)
 
     tank_mats = {
-        "M_Tank_HalcyonBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", (0.025, 0.03, 0.038), 0.42, 0.14),
-        "M_Tank_SignalsMarshGrey": _make_pbr_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", (0.34, 0.32, 0.24), 0.08, 0.62),
-        "M_Tank_ChromeRed": _make_pbr_material(unreal, mat_pkg, "M_Tank_ChromeRed", (0.48, 0.02, 0.03), 0.80, 0.11),
-        "M_Tank_StealthBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_StealthBlack", (0.04, 0.042, 0.048), 0.28, 0.48),
+        "M_Tank_HalcyonBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", None, (0.025, 0.03, 0.038), 0.42, 0.25, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
+        "M_Tank_SignalsMarshGrey": make_object_normal_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", None, (0.34, 0.32, 0.24), 0.08, 0.28, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
+        "M_Tank_ChromeRed": make_object_normal_material(unreal, mat_pkg, "M_Tank_ChromeRed", None, (0.48, 0.02, 0.03), 0.80, 0.24, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
+        "M_Tank_StealthBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_StealthBlack", None, (0.04, 0.042, 0.048), 0.28, 0.28, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
     }
 
     # Import bike FBX files fresh (skip environment studio mesh handled by polish_garage_ue.py)

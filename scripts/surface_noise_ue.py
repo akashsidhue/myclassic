@@ -65,6 +65,33 @@ def import_normal_map(unreal, png_rel_path: str, dest_pkg: str, dest_name: str):
     return tex
 
 
+def import_roughness_map(unreal, png_rel_path: str, dest_pkg: str, dest_name: str):
+    """Idempotently import a grayscale roughness wear map (TC_MASKS, sRGB=False, TA_WRAP)."""
+    full = f"{dest_pkg}/{dest_name}"
+    root = Path(unreal.Paths.project_dir())
+    png_path = root / png_rel_path
+    assert png_path.exists(), f"Missing {png_path}; run scripts/generate_roughness_maps.py first."
+
+    unreal.EditorAssetLibrary.make_directory(dest_pkg)
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", str(png_path))
+    task.set_editor_property("destination_path", dest_pkg)
+    task.set_editor_property("destination_name", dest_name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", True)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+    tex = unreal.EditorAssetLibrary.load_asset(full)
+    assert tex is not None, f"Failed to import {full}"
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP)
+    tex.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
+    unreal.EditorAssetLibrary.save_loaded_asset(tex)
+    return tex
+
+
 def make_world_noise_material(
     unreal,
     pkg: str,
@@ -82,6 +109,11 @@ def make_world_noise_material(
     spline_mesh: bool = False,
     normal_tex=None,
     normal_tile_cm: float = 140.0,
+    roughness_tex=None,
+    roughness_min: float = 0.70,
+    roughness_max: float = 0.90,
+    roughness_tile_cm: float = 140.0,
+    tyre_tracks: bool = False,
 ):
     """Create/rebuild a lightweight world-space dual-scale PBR material with exposed parameters."""
     full = f"{pkg}/{name}"
@@ -145,9 +177,7 @@ def make_world_noise_material(
     p_macro_s = scalar_param("MacroScaleCm", macro_scale_cm, -1040, -240)
     p_fine_s = scalar_param("FineScaleCm", fine_scale_cm, -1040, 200)
     p_col_var = scalar_param("ColorVarStrength", color_var, -620, -340)
-    p_rgh_var = scalar_param("RoughnessVarStrength", roughness_var, -620, 320)
     p_base = vec_param("BaseColor", base_rgb, -620, -480)
-    p_rgh_base = scalar_param("BaseRoughness", roughness, -620, 220)
 
     # Dual-scale UV sampling of ONE seamless linear RGBA noise texture (anti-tiling: 2nd macro tap at 0.37x offset)
     uv_macro = op(unreal.MaterialExpressionDivide, wcoord, p_macro_s, -820, -200)
@@ -183,18 +213,56 @@ def make_world_noise_material(
     met = const(metallic, 230, 0)
     mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
 
-    # Roughness variation from fine G channel + subtle macro blend
-    f_centered = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -220, 210)
-    mel.connect_material_expressions(s_fine, "G", f_centered, "A")
-    mel.connect_material_expressions(const(0.5, -320, 290), "", f_centered, "B")
-    f_scaled = op(unreal.MaterialExpressionMultiply, f_centered, const(2.0, -180, 310), -60, 250)
-    f_var = op(unreal.MaterialExpressionMultiply, f_scaled, p_rgh_var, 80, 270)
-    rgh_sum = op(unreal.MaterialExpressionAdd, p_rgh_base, f_var, 220, 240)
-    rgh_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 360, 240)
-    rgh_clamp.set_editor_property("min_default", 0.08)
-    rgh_clamp.set_editor_property("max_default", 0.98)
-    mel.connect_material_expressions(rgh_sum, "", rgh_clamp, "")
-    mel.connect_material_property(rgh_clamp, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # Roughness: dedicated TC_MASKS wear map (Lerp Min..Max + optional tyre tracks), or legacy fine G fallback
+    if roughness_tex is not None:
+        p_rmin = scalar_param("RoughnessMin", roughness_min, -420, 220)
+        p_rmax = scalar_param("RoughnessMax", roughness_max, -420, 300)
+        p_rtile = scalar_param("RoughnessTileCm", roughness_tile_cm, -1040, 320)
+        uv_rgh = op(unreal.MaterialExpressionDivide, wcoord, p_rtile, -820, 310)
+        sr = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 280)
+        sr.set_editor_property("texture", roughness_tex)
+        sr.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        mel.connect_material_expressions(uv_rgh, "", sr, "UVs")
+        rgh_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, 250)
+        mel.connect_material_expressions(p_rmin, "", rgh_lerp, "A")
+        mel.connect_material_expressions(p_rmax, "", rgh_lerp, "B")
+        mel.connect_material_expressions(sr, "R", rgh_lerp, "Alpha")
+        rgh_final = rgh_lerp
+        if tyre_tracks:
+            # SM_GhatRoadSeg deck spans UE V in [0.25, 0.50] across road width; bends cleanly with spline curves
+            tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -820, 740)
+            tc_v = mask(tc, False, True, False, False, -680, 740)
+            t_across = op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, tc_v, const(0.25, -680, 810), -540, 760), const(0.25, -540, 830), -410, 770)
+            d_center = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -280, 770)
+            mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, t_across, const(0.5, -410, 850), -340, 820), "", d_center, "")
+            d_lane = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -140, 770)
+            mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_center, const(0.25, -280, 850), -210, 820), "", d_lane, "")
+            d_rut = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, 0, 770)
+            mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_lane, const(0.095, -140, 850), -70, 820), "", d_rut, "")
+            rut_raw = op(unreal.MaterialExpressionSubtract, const(1.0, 0, 850), op(unreal.MaterialExpressionDivide, d_rut, const(0.068, 0, 910), 130, 820), 250, 790)
+            rut_mask = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 370, 790)
+            mel.connect_material_expressions(rut_raw, "", rut_mask, "")
+            # Smooth worn tyre tracks (up to -0.14 roughness) without leaving physical specular bounds
+            rgh_final = op(unreal.MaterialExpressionSubtract, rgh_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, const(0.14, 370, 880), 490, 810), 610, 300)
+        rgh_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 740, 260)
+        rgh_clamp.set_editor_property("min_default", 0.08)
+        rgh_clamp.set_editor_property("max_default", 0.98)
+        mel.connect_material_expressions(rgh_final, "", rgh_clamp, "")
+        mel.connect_material_property(rgh_clamp, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    else:
+        p_rgh_base = scalar_param("BaseRoughness", roughness, -620, 220)
+        p_rgh_var = scalar_param("RoughnessVarStrength", roughness_var, -620, 320)
+        f_centered = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -220, 210)
+        mel.connect_material_expressions(s_fine, "G", f_centered, "A")
+        mel.connect_material_expressions(const(0.5, -320, 290), "", f_centered, "B")
+        f_scaled = op(unreal.MaterialExpressionMultiply, f_centered, const(2.0, -180, 310), -60, 250)
+        f_var = op(unreal.MaterialExpressionMultiply, f_scaled, p_rgh_var, 80, 270)
+        rgh_sum = op(unreal.MaterialExpressionAdd, p_rgh_base, f_var, 220, 240)
+        rgh_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 360, 240)
+        rgh_clamp.set_editor_property("min_default", 0.08)
+        rgh_clamp.set_editor_property("max_default", 0.98)
+        mel.connect_material_expressions(rgh_sum, "", rgh_clamp, "")
+        mel.connect_material_property(rgh_clamp, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     # Normal map (world-space DirectX TC_NORMALMAP) or legacy T_SurfaceNoise slope fallback
     if normal_tex is not None:
@@ -272,8 +340,12 @@ def make_object_normal_material(
     roughness: float = 0.78,
     normal_strength: float = 0.7,
     normal_tile_cm: float = 6.0,
+    roughness_tex=None,
+    roughness_min: float = 0.45,
+    roughness_max: float = 0.65,
+    roughness_tile_cm: float = 0.0,
 ):
-    """Create/rebuild an object-space triplanar DirectX normal-mapped PBR material (zero UV dependency)."""
+    """Create/rebuild an object-space triplanar PBR material (optional DirectX normal + TC_MASKS roughness)."""
     full = f"{pkg}/{name}"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(full):
@@ -285,7 +357,7 @@ def make_object_normal_material(
             name, pkg, unreal.Material, unreal.MaterialFactoryNew()
         )
     # World-space output lets us perturb object-space normals cleanly with zero reliance on procedural bmesh UVs
-    mat.set_editor_property("tangent_space_normal", False)
+    mat.set_editor_property("tangent_space_normal", normal_tex is None)
 
     def scalar_param(pname: str, val: float, x: int, y: int):
         p = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
@@ -321,20 +393,15 @@ def make_object_normal_material(
 
     p_col = vec_param("BaseColor", base_rgb, -300, -180)
     p_met = scalar_param("Metallic", metallic, -300, -40)
-    p_rgh = scalar_param("BaseRoughness", roughness, -300, 60)
-    p_nrm_s = scalar_param("NormalStrength", normal_strength, -300, 180)
-    p_nrm_t = scalar_param("NormalTileCm", normal_tile_cm, -1240, 220)
     mel.connect_material_property(p_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(p_met, "", unreal.MaterialProperty.MP_METALLIC)
-    mel.connect_material_property(p_rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    # Transform WorldPosition -> LocalPosition so texture stays locked to bike when riding/leaning
+    # Transform WorldPosition -> LocalPosition so textures stay locked to bike when riding/leaning
     wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1480, 320)
     tpos = mel.create_material_expression(mat, unreal.MaterialExpressionTransformPosition, -1260, 320)
     tpos.set_editor_property("transform_source_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD)
     tpos.set_editor_property("transform_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
     mel.connect_material_expressions(wpos, "", tpos, "")
-    lpos_t = op(unreal.MaterialExpressionDivide, tpos, p_nrm_t, -1040, 320)
 
     # Transform VertexNormalWS -> LocalNormal for smooth triplanar blend weights
     vn_ws = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1480, 560)
@@ -342,35 +409,6 @@ def make_object_normal_material(
     ln.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD)
     ln.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
     mel.connect_material_expressions(vn_ws, "", ln, "")
-
-    lx = mask(lpos_t, True, False, False, False, -840, 240)
-    ly = mask(lpos_t, False, True, False, False, -840, 300)
-    lz = mask(lpos_t, False, False, True, False, -840, 360)
-    neg_lz = op(unreal.MaterialExpressionMultiply, lz, const(-1.0, -840, 420), -720, 400)
-
-    uv_xy = op(unreal.MaterialExpressionAppendVector, lx, ly, -600, 200)
-    uv_xz = op(unreal.MaterialExpressionAppendVector, lx, neg_lz, -600, 330)
-    uv_yz = op(unreal.MaterialExpressionAppendVector, ly, neg_lz, -600, 460)
-
-    def sample_n(uv, x, y):
-        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, x, y)
-        s.set_editor_property("texture", normal_tex)
-        s.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
-        mel.connect_material_expressions(uv, "", s, "UVs")
-        return s
-
-    s_xy = sample_n(uv_xy, -440, 180)
-    s_xz = sample_n(uv_xz, -440, 340)
-    s_yz = sample_n(uv_yz, -440, 500)
-
-    # Map each planar DirectX sample (nx, ny) back to local-space perturbation axes
-    pxy = op(unreal.MaterialExpressionAppendVector, mask(s_xy, True, True, False, False, -240, 190), const(0.0, -240, 250), -80, 210)
-    xz_x = mask(s_xz, True, False, False, False, -240, 330)
-    xz_z = op(unreal.MaterialExpressionMultiply, mask(s_xz, False, True, False, False, -240, 390), const(-1.0, -240, 450), -110, 410)
-    pxz = op(unreal.MaterialExpressionAppendVector, op(unreal.MaterialExpressionAppendVector, xz_x, const(0.0, -110, 330), 20, 340), xz_z, 150, 370)
-    yz_y = mask(s_yz, True, False, False, False, -240, 520)
-    yz_z = op(unreal.MaterialExpressionMultiply, mask(s_yz, False, True, False, False, -240, 580), const(-1.0, -240, 640), -110, 600)
-    pyz = op(unreal.MaterialExpressionAppendVector, op(unreal.MaterialExpressionAppendVector, const(0.0, -110, 520), yz_y, 20, 530), yz_z, 150, 560)
 
     # Normalize triplanar weights |ln|^4
     ln_abs = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -1040, 560)
@@ -385,20 +423,94 @@ def make_object_normal_material(
     wny = mask(w_norm, False, True, False, False, -210, 740)
     wnz = mask(w_norm, False, False, True, False, -210, 790)
 
-    b_xy = op(unreal.MaterialExpressionMultiply, pxy, wnz, 300, 260)
-    b_xz = op(unreal.MaterialExpressionMultiply, pxz, wny, 300, 390)
-    b_yz = op(unreal.MaterialExpressionMultiply, pyz, wnx, 300, 520)
-    b_sum = op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionAdd, b_xy, b_xz, 440, 330), b_yz, 570, 400)
-    b_scaled = op(unreal.MaterialExpressionMultiply, b_sum, p_nrm_s, 700, 400)
-    ln_pert = op(unreal.MaterialExpressionAdd, ln, b_scaled, 830, 480)
-    # Transform perturbed local normal back to world space
-    wn_out = mel.create_material_expression(mat, unreal.MaterialExpressionTransform, 960, 480)
-    wn_out.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
-    wn_out.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
-    mel.connect_material_expressions(ln_pert, "", wn_out, "")
-    wn_norm = mel.create_material_expression(mat, unreal.MaterialExpressionNormalize, 1100, 480)
-    mel.connect_material_expressions(wn_out, "", wn_norm, "")
-    mel.connect_material_property(wn_norm, "", unreal.MaterialProperty.MP_NORMAL)
+    def tri_uvs(tile_param, y_off: int):
+        lp = op(unreal.MaterialExpressionDivide, tpos, tile_param, -1040, y_off)
+        lx = mask(lp, True, False, False, False, -840, y_off - 40)
+        ly = mask(lp, False, True, False, False, -840, y_off + 20)
+        lz = mask(lp, False, False, True, False, -840, y_off + 80)
+        neg_lz = op(unreal.MaterialExpressionMultiply, lz, const(-1.0, -840, y_off + 140), -720, y_off + 110)
+        return (
+            op(unreal.MaterialExpressionAppendVector, lx, ly, -600, y_off - 60),
+            op(unreal.MaterialExpressionAppendVector, lx, neg_lz, -600, y_off + 40),
+            op(unreal.MaterialExpressionAppendVector, ly, neg_lz, -600, y_off + 140),
+        )
+
+    # Roughness: dedicated TC_MASKS wear map (object-space triplanar Lerp Min..Max) or scalar fallback
+    if roughness_tex is not None:
+        r_tile = roughness_tile_cm if roughness_tile_cm > 0.0 else normal_tile_cm
+        p_rmin = scalar_param("RoughnessMin", roughness_min, -300, -340)
+        p_rmax = scalar_param("RoughnessMax", roughness_max, -300, -260)
+        p_rtile = scalar_param("RoughnessTileCm", r_tile, -1240, -180)
+        r_xy, r_xz, r_yz = tri_uvs(p_rtile, -180)
+
+        def sample_r(uv, x, y):
+            s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, x, y)
+            s.set_editor_property("texture", roughness_tex)
+            s.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+            mel.connect_material_expressions(uv, "", s, "UVs")
+            return s
+
+        sr_xy = sample_r(r_xy, -440, -360)
+        sr_xz = sample_r(r_xz, -440, -200)
+        sr_yz = sample_r(r_yz, -440, -40)
+        rb_xy = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, -320)
+        mel.connect_material_expressions(sr_xy, "R", rb_xy, "A")
+        mel.connect_material_expressions(wnz, "", rb_xy, "B")
+        rb_xz = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, -200)
+        mel.connect_material_expressions(sr_xz, "R", rb_xz, "A")
+        mel.connect_material_expressions(wny, "", rb_xz, "B")
+        rb_yz = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, -80)
+        mel.connect_material_expressions(sr_yz, "R", rb_yz, "A")
+        mel.connect_material_expressions(wnx, "", rb_yz, "B")
+        r_mask = op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionAdd, rb_xy, rb_xz, -20, -260), rb_yz, 120, -180)
+        r_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 280, -200)
+        mel.connect_material_expressions(p_rmin, "", r_lerp, "A")
+        mel.connect_material_expressions(p_rmax, "", r_lerp, "B")
+        mel.connect_material_expressions(r_mask, "", r_lerp, "Alpha")
+        mel.connect_material_property(r_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    else:
+        p_rgh = scalar_param("BaseRoughness", roughness, -300, 60)
+        mel.connect_material_property(p_rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if normal_tex is not None:
+        p_nrm_s = scalar_param("NormalStrength", normal_strength, -300, 180)
+        p_nrm_t = scalar_param("NormalTileCm", normal_tile_cm, -1240, 220)
+        uv_xy, uv_xz, uv_yz = tri_uvs(p_nrm_t, 320)
+
+        def sample_n(uv, x, y):
+            s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, x, y)
+            s.set_editor_property("texture", normal_tex)
+            s.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+            mel.connect_material_expressions(uv, "", s, "UVs")
+            return s
+
+        s_xy = sample_n(uv_xy, -440, 180)
+        s_xz = sample_n(uv_xz, -440, 340)
+        s_yz = sample_n(uv_yz, -440, 500)
+
+        # Map each planar DirectX sample (nx, ny) back to local-space perturbation axes
+        pxy = op(unreal.MaterialExpressionAppendVector, mask(s_xy, True, True, False, False, -240, 190), const(0.0, -240, 250), -80, 210)
+        xz_x = mask(s_xz, True, False, False, False, -240, 330)
+        xz_z = op(unreal.MaterialExpressionMultiply, mask(s_xz, False, True, False, False, -240, 390), const(-1.0, -240, 450), -110, 410)
+        pxz = op(unreal.MaterialExpressionAppendVector, op(unreal.MaterialExpressionAppendVector, xz_x, const(0.0, -110, 330), 20, 340), xz_z, 150, 370)
+        yz_y = mask(s_yz, True, False, False, False, -240, 520)
+        yz_z = op(unreal.MaterialExpressionMultiply, mask(s_yz, False, True, False, False, -240, 580), const(-1.0, -240, 640), -110, 600)
+        pyz = op(unreal.MaterialExpressionAppendVector, op(unreal.MaterialExpressionAppendVector, const(0.0, -110, 520), yz_y, 20, 530), yz_z, 150, 560)
+
+        b_xy = op(unreal.MaterialExpressionMultiply, pxy, wnz, 300, 260)
+        b_xz = op(unreal.MaterialExpressionMultiply, pxz, wny, 300, 390)
+        b_yz = op(unreal.MaterialExpressionMultiply, pyz, wnx, 300, 520)
+        b_sum = op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionAdd, b_xy, b_xz, 440, 330), b_yz, 570, 400)
+        b_scaled = op(unreal.MaterialExpressionMultiply, b_sum, p_nrm_s, 700, 400)
+        ln_pert = op(unreal.MaterialExpressionAdd, ln, b_scaled, 830, 480)
+        # Transform perturbed local normal back to world space
+        wn_out = mel.create_material_expression(mat, unreal.MaterialExpressionTransform, 960, 480)
+        wn_out.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
+        wn_out.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        mel.connect_material_expressions(ln_pert, "", wn_out, "")
+        wn_norm = mel.create_material_expression(mat, unreal.MaterialExpressionNormalize, 1100, 480)
+        mel.connect_material_expressions(wn_out, "", wn_norm, "")
+        mel.connect_material_property(wn_norm, "", unreal.MaterialProperty.MP_NORMAL)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)

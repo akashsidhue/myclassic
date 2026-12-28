@@ -7,7 +7,7 @@ from pathlib import Path
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
-from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, make_world_noise_material
+from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_world_noise_material
 
 
 def _import_fbx(unreal, fbx_path: Path, dest_pkg: str, complex_collision: bool = False):
@@ -111,7 +111,9 @@ def setup_western_ghats() -> None:
     nrm_asphalt = import_normal_map(unreal, "Art/env/T_Nrm_Asphalt.png", nrm_pkg, "T_Nrm_Asphalt")
     nrm_ground = import_normal_map(unreal, "Art/env/T_Nrm_Ground.png", nrm_pkg, "T_Nrm_Ground")
     nrm_stone = import_normal_map(unreal, "Art/env/T_Nrm_StoneWall.png", nrm_pkg, "T_Nrm_StoneWall")
-    # World-space dual-scale materials with DirectX normal maps: zero stretching on spline roads.
+    rgh_asphalt = import_roughness_map(unreal, "Art/env/T_Rgh_Asphalt.png", nrm_pkg, "T_Rgh_Asphalt")
+    rgh_gs = import_roughness_map(unreal, "Art/env/T_Rgh_GroundStone.png", nrm_pkg, "T_Rgh_GroundStone")
+    # World-space dual-scale materials with DirectX normal + TC_MASKS roughness maps.
     # All 5 road materials keep used_with_spline_meshes=True (myclassic-checks #6).
     m_asphalt = make_world_noise_material(
         unreal, mat_pkg, "M_Asphalt", noise_tex,
@@ -119,6 +121,8 @@ def setup_western_ghats() -> None:
         macro_scale_cm=1100.0, fine_scale_cm=110.0,
         color_var=0.40, roughness_var=0.22, normal_strength=0.85, spline_mesh=True,
         normal_tex=nrm_asphalt, normal_tile_cm=85.0,
+        roughness_tex=rgh_asphalt, roughness_min=0.70, roughness_max=0.90, roughness_tile_cm=110.0,
+        tyre_tracks=True,
     )
     m_shoulder = make_world_noise_material(
         unreal, mat_pkg, "M_LateriteShoulder", noise_tex,
@@ -126,6 +130,7 @@ def setup_western_ghats() -> None:
         macro_scale_cm=750.0, fine_scale_cm=95.0,
         color_var=0.38, roughness_var=0.14, normal_strength=0.75, spline_mesh=True,
         normal_tex=nrm_ground, normal_tile_cm=90.0,
+        roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=90.0,
     )
     m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.95, 0.70, 0.06), 0.0, 0.65, spline_mesh=True)
     m_white = make_world_noise_material(
@@ -140,6 +145,7 @@ def setup_western_ghats() -> None:
         macro_scale_cm=650.0, fine_scale_cm=115.0,
         color_var=0.36, roughness_var=0.16, normal_strength=1.15, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_stone, normal_tile_cm=140.0,
+        roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=140.0,
     )
     m_wood = _make_mat(unreal, mat_pkg, "M_TapriWood", (0.26, 0.15, 0.07), 0.0, 0.82)
     m_tin = _make_mat(unreal, mat_pkg, "M_TinRoof", (0.24, 0.30, 0.34), 0.78, 0.48)
@@ -155,6 +161,7 @@ def setup_western_ghats() -> None:
         macro_scale_cm=1800.0, fine_scale_cm=220.0,
         color_var=0.58, roughness_var=0.14, normal_strength=0.65,
         normal_tex=nrm_ground, normal_tile_cm=180.0,
+        roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=180.0,
     )
 
     _assign_slots(road_mesh, {

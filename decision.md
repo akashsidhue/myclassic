@@ -259,3 +259,19 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Updated `polish_garage_ue.py` (`M_GarageConcrete`), `setup_western_ghats_ue.py` (`M_Asphalt`, `M_LateriteShoulder`, `M_CurbDark` stone wall, `M_GhatGrass`), and `import_classic350_meshes_ue.py` (`M_SeatBlack`, `M_SeatTan`, `M_EngineBlack` **only**).
   - Exposed `NormalStrength` and `NormalTileCm` on all 8 materials; kept `bUsedWithSplineMeshes=True` on all 5 road materials and `Mat_Tank` at slot `0`.
 - **Verified:** DX12 SM6 low-sun before/after captures (`after_nrm_ghats.png`, `after_nrm_bike.png`, `after_nrm_garage.png`) with zero material compile/spline warnings; bump lighting matches sun direction on road/shoulder/ground/stone walls/leather/cast metal; `tests/validate_catalog.py` passed.
+
+## D-036: Seamless `TC_MASKS` roughness wear maps & spline-locked tyre tracks
+- **Context:** Surfaces still reflected light fairly uniformly despite normal & macro noise passes. Added dedicated roughness wear maps for uneven real-world specular breakup (visuals only; zero grip/physics changes).
+- **Decision:**
+  - Inspected current roughness values first: env materials used `BaseRoughness ± RoughnessVarStrength`, bike `M_Tank_*` were constants (`0.11–0.62`), `M_SeatBlack`/`M_SeatTan` were matte scalars (`0.86`/`0.78`), `M_EngineBlack` was `0.48`, and `M_Chrome`/`M_MirrorGlass` were `0.09`/`0.04` (left untouched).
+  - Generated 6 seamless `512×512` grayscale maps via `scripts/generate_roughness_maps.py` (reusing periodic fBm/cells from `generate_surface_noise.py` and `generate_normal_maps.py`): `T_Rgh_Asphalt`, `T_Rgh_Concrete`, `T_Rgh_GroundStone` (`Art/env/`), and `T_Rgh_Paint`, `T_Rgh_Leather`, `T_Rgh_CastMetal` (`Art/classic_350/`). Seam ratios `0.30–1.16`.
+  - Imported via `import_roughness_map()` (`TC_MASKS`, `sRGB=False`, `TA_WRAP`) in `scripts/surface_noise_ue.py`.
+  - Replaced `MP_ROUGHNESS` with `Lerp(RoughnessMin, RoughnessMax, mask)` exposing `RoughnessMin`, `RoughnessMax`, `RoughnessTileCm`:
+    - `M_Asphalt`: `0.70–0.90` + spline-following tyre-track smoothness (`-0.14` along all 4 wheel ruts using `SM_GhatRoadSeg`'s verified `V ∈ [0.25, 0.50]` deck UVs, so tracks bend around every curve without swimming).
+    - `M_GarageConcrete`: `0.58–0.68` (tile `160 cm`, matching normal map).
+    - `M_CurbDark`, `M_LateriteShoulder`, `M_GhatGrass`: `0.80–0.95` (reusing normal-map tiling `140 / 90 / 180 cm`).
+    - `M_Tank_*` (all 4 paints): `0.20–0.35` (`Mat_Tank` stays slot `0`, no normal map added).
+    - `M_SeatBlack`, `M_SeatTan`: `0.45–0.65` (tile `6.5 cm`, matching normal map).
+    - `M_EngineBlack`: `0.40–0.60` (tile `5.5 cm`, matching normal map).
+    - `M_Chrome` & `M_MirrorGlass`: untouched (`0.09`, `0.04`).
+- **Verified:** DX12 SM6 matched before/after captures (`after_rgh_garage.png`, `after_rgh_ghats.png` at golden hour) with zero shader/spline warnings; `tests/validate_catalog.py` passed.
