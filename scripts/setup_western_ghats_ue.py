@@ -237,7 +237,7 @@ def setup_western_ghats() -> None:
 
     # 4. Place scenic Chai Tapri pull-out overlooking the mid-climb bend (near index 5)
     tapri_pos = unreal.Vector(17200.0, 620.0, base_z + 780.0)
-    tapri = eas.spawn_actor_from_class(unreal.StaticMeshActor, tapri_pos, unreal.Rotator(0.0, -90.0, 0.0))
+    tapri = eas.spawn_actor_from_class(unreal.StaticMeshActor, tapri_pos, unreal.Rotator(pitch=0.0, yaw=-90.0, roll=0.0))
     tapri.set_actor_label("ChaiTapri")
     tapri.static_mesh_component.set_static_mesh(tapri_mesh)
     bulb = eas.spawn_actor_from_class(unreal.PointLight, tapri_pos + unreal.Vector(0.0, 0.0, 210.0))
@@ -296,7 +296,10 @@ def setup_western_ghats() -> None:
     ppv.set_editor_property("settings", pps)
 
     les.save_current_level()
-    unreal.log("Western Ghats ready: OpenWorld (World Partition), 14-point climb road, Chai Tapri, 23 trees, golden-hour fog.")
+    # Apply the 2x2 km Western Ghats hills heightmap + slope-blended material + tree reseat
+    from apply_ghats_landscape_ue import apply_ghats_landscape
+    apply_ghats_landscape()
+    unreal.log("Western Ghats ready: OpenWorld (World Partition), 2x2 km hills, 14-point climb road, Chai Tapri, 23 trees.")
 
 
 if __name__ == "__main__":

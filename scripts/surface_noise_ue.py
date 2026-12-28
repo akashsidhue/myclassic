@@ -556,3 +556,150 @@ def make_object_normal_material(
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
+
+
+def make_ghat_landscape_material(
+    unreal,
+    pkg: str,
+    name: str,
+    noise_tex,
+    nrm_ground,
+    nrm_rock,
+    rgh_tex,
+    macro_scale_cm: float = 2200.0,
+    normal_tile_cm: float = 220.0,
+    normal_strength: float = 0.85,
+    grass_slope_min: float = 0.78,
+    rock_slope_max: float = 0.60,
+    roughness_min: float = 0.80,
+    roughness_max: float = 0.95,
+):
+    """Slope-blended Western Ghats landscape material (grass / red laterite soil / basalt rock).
+
+    Reuses T_SurfaceNoise, T_Nrm_Ground, T_Nrm_StoneWall, and T_Rgh_GroundStone (zero extra VRAM).
+    """
+    full = f"{pkg}/{name}"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(full):
+        mat = unreal.EditorAssetLibrary.load_asset(full)
+        mel.delete_all_material_expressions(mat)
+    else:
+        unreal.EditorAssetLibrary.make_directory(pkg)
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, pkg, unreal.Material, unreal.MaterialFactoryNew()
+        )
+    mat.set_editor_property("tangent_space_normal", False)
+
+    def sp(pname, val, x, y):
+        p = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+        p.set_editor_property("parameter_name", pname)
+        p.set_editor_property("default_value", float(val))
+        return p
+
+    def vp(pname, rgb, x, y):
+        p = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, x, y)
+        p.set_editor_property("parameter_name", pname)
+        p.set_editor_property("default_value", unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1.0))
+        return p
+
+    def const(val, x, y):
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, x, y)
+        c.set_editor_property("r", float(val))
+        return c
+
+    def op(cls, a, b, x, y, pa="A", pb="B"):
+        n = mel.create_material_expression(mat, cls, x, y)
+        mel.connect_material_expressions(a, "", n, pa)
+        mel.connect_material_expressions(b, "", n, pb)
+        return n
+
+    def mask(src, r, g, b, a, x, y):
+        m = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, x, y)
+        m.set_editor_property("r", r)
+        m.set_editor_property("g", g)
+        m.set_editor_property("b", b)
+        m.set_editor_property("a", a)
+        mel.connect_material_expressions(src, "", m, "")
+        return m
+
+    def lerp3(a, b, alpha, x, y, pin_a="", pin_b=""):
+        l = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, x, y)
+        mel.connect_material_expressions(a, pin_a, l, "A")
+        mel.connect_material_expressions(b, pin_b, l, "B")
+        mel.connect_material_expressions(alpha, "", l, "Alpha")
+        return l
+
+    def clamp01(src, x, y):
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, x, y)
+        mel.connect_material_expressions(src, "", c, "")
+        return c
+
+    # Exposed tuning parameters
+    p_macro = sp("MacroScaleCm", macro_scale_cm, -1100, -320)
+    p_tile = sp("NormalTileCm", normal_tile_cm, -1100, 260)
+    p_nrm_s = sp("NormalStrength", normal_strength, -220, 560)
+    p_gmin = sp("GrassSlopeMin", grass_slope_min, -780, -40)
+    p_rmax_s = sp("RockSlopeMax", rock_slope_max, -780, 60)
+    p_rmin = sp("RoughnessMin", roughness_min, -300, 260)
+    p_rmax = sp("RoughnessMax", roughness_max, -300, 340)
+
+    c_grass = vp("GrassColor", (0.068, 0.145, 0.038), -620, -420)
+    c_soil = vp("LateriteColor", (0.28, 0.125, 0.062), -620, -280)
+    c_rock = vp("RockColor", (0.095, 0.090, 0.084), -620, -140)
+
+    # World-space XY coordinates + dual-scale anti-tiling macro breakup
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1450, -60)
+    wxy = mask(wpos, True, True, False, False, -1240, -60)
+    uv_m1 = op(unreal.MaterialExpressionDivide, wxy, p_macro, -920, -260)
+    uv_m2 = op(unreal.MaterialExpressionMultiply, uv_m1, const(0.37, -920, -160), -760, -180)
+    uv_d = op(unreal.MaterialExpressionDivide, wxy, p_tile, -920, 260)
+
+    def sample(tex, stype, uv, x, y):
+        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, x, y)
+        s.set_editor_property("texture", tex)
+        s.set_editor_property("sampler_type", stype)
+        mel.connect_material_expressions(uv, "", s, "UVs")
+        return s
+
+    s_m1 = sample(noise_tex, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR, uv_m1, -620, -560)
+    s_m2 = sample(noise_tex, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR, uv_m2, -420, -560)
+    m_avg = lerp3(s_m1, s_m2, const(0.45, -420, -460), -220, -540, "R", "R")
+
+    # Organic slope breakup: N.Z + (macro - 0.5) * 0.18
+    vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1240, 120)
+    nz = mask(vn, False, False, True, False, -1040, 100)
+    m_jit = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, m_avg, const(0.5, -220, -450), -60, -470), const(0.18, -60, -390), 80, -460)
+    slope_val = op(unreal.MaterialExpressionAdd, nz, m_jit, -480, 0)
+
+    # Soil mask (0 on rock/steep cliffs, 1 above rock_slope_max); grass mask (1 above grass_slope_min)
+    rock_to_soil = clamp01(op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, slope_val, p_rmax_s, -340, 20), const(0.10, -340, 100), -200, 40), -60, 40)
+    soil_to_grass = clamp01(op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, slope_val, p_gmin, -340, -100), const(0.12, -340, -40), -200, -80), -60, -80)
+
+    # Blend BaseColor: Rock -> Laterite Soil -> Grass, with gentle macro shade modulation
+    col_rs = lerp3(c_rock, c_soil, rock_to_soil, 110, -180)
+    col_rsg = lerp3(col_rs, c_grass, soil_to_grass, 260, -240)
+    col_mod = op(unreal.MaterialExpressionAdd, const(1.0, 260, -420), op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, m_avg, const(0.5, 110, -480), 210, -460), const(0.62, 210, -380), 340, -440), 470, -400)
+    out_col = op(unreal.MaterialExpressionMultiply, col_rsg, col_mod, 600, -280)
+    mel.connect_material_property(out_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # Roughness from TC_MASKS wear map (0.80..0.95)
+    sr = sample(rgh_tex, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv_d, -620, 220)
+    r_out = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -100, 280)
+    mel.connect_material_expressions(p_rmin, "", r_out, "A")
+    mel.connect_material_expressions(p_rmax, "", r_out, "B")
+    mel.connect_material_expressions(sr, "R", r_out, "Alpha")
+    mel.connect_material_property(r_out, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    # World-space blended normal: rock relief on steep slopes, ground relief on soil/grass
+    sn_g = sample(nrm_ground, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv_d, -620, 400)
+    sn_r = sample(nrm_rock, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv_d, -620, 580)
+    n_rg = lerp3(mask(sn_r, True, True, False, False, -380, 560), mask(sn_g, True, True, False, False, -380, 400), rock_to_soil, -180, 460)
+    p_vec = op(unreal.MaterialExpressionAppendVector, n_rg, const(0.0, -40, 540), 100, 480)
+    p_sc = op(unreal.MaterialExpressionMultiply, p_vec, p_nrm_s, 260, 500)
+    n_out = mel.create_material_expression(mat, unreal.MaterialExpressionNormalize, 560, 500)
+    mel.connect_material_expressions(op(unreal.MaterialExpressionAdd, vn, p_sc, 410, 500), "", n_out, "")
+    mel.connect_material_property(n_out, "", unreal.MaterialProperty.MP_NORMAL)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat

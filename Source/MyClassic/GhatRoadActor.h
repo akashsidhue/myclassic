@@ -7,6 +7,7 @@
 class USplineComponent;
 class USplineMeshComponent;
 class UStaticMesh;
+class ALandscape;
 
 /** Spline road generator for short ghat/hairpin stretches.
  * shortcut: for 10+ km open-world highways, prefer UE5 native Landscape Splines or PCG across World Partition tiles. */
@@ -22,6 +23,12 @@ public:
 
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "Road")
     void RebuildRoad() { OnConstruction(GetActorTransform()); }
+
+#if WITH_EDITOR
+    /** Editor-only helper to import a 16-bit grayscale PNG straight into a UE 5.4 World Partition Landscape. */
+    UFUNCTION(BlueprintCallable, Category = "Road|Editor")
+    static bool ImportHeightmapPng16(ALandscape* Landscape, const FString& PngPath);
+#endif
 
 protected:
     virtual void BeginPlay() override;

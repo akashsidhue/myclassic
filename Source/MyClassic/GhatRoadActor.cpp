@@ -4,6 +4,16 @@
 #include "Components/SplineMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
+#if WITH_EDITOR
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Landscape.h"
+#include "LandscapeEdit.h"
+#include "LandscapeInfo.h"
+#include "Misc/FileHelper.h"
+#include "Modules/ModuleManager.h"
+#endif
+
 AGhatRoadActor::AGhatRoadActor()
 {
     PrimaryActorTick.bCanEverTick = false;
@@ -80,3 +90,76 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         RoadSegments.Add(Seg);
     }
 }
+
+#if WITH_EDITOR
+bool AGhatRoadActor::ImportHeightmapPng16(ALandscape* Landscape, const FString& PngPath)
+{
+    if (!Landscape)
+    {
+        return false;
+    }
+
+    TArray<uint8> FileBytes;
+    if (!FFileHelper::LoadFileToArray(FileBytes, *PngPath))
+    {
+        UE_LOG(LogTemp, Error, TEXT("ImportHeightmapPng16: failed to read %s"), *PngPath);
+        return false;
+    }
+
+    IImageWrapperModule& ImageWrapperModule = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+    TSharedPtr<IImageWrapper> Wrapper = ImageWrapperModule.CreateImageWrapper(EImageFormat::PNG);
+    if (!Wrapper.IsValid() || !Wrapper->SetCompressed(FileBytes.GetData(), FileBytes.Num()))
+    {
+        UE_LOG(LogTemp, Error, TEXT("ImportHeightmapPng16: invalid PNG %s"), *PngPath);
+        return false;
+    }
+
+    const int32 W = Wrapper->GetWidth();
+    const int32 H = Wrapper->GetHeight();
+    TArray64<uint8> RawBytes;
+    if (!Wrapper->GetRaw(ERGBFormat::Gray, 16, RawBytes) || RawBytes.Num() != (int64)W * H * 2)
+    {
+        UE_LOG(LogTemp, Error, TEXT("ImportHeightmapPng16: expected 16-bit grayscale PNG, got %dx%d (%lld bytes)"), W, H, RawBytes.Num());
+        return false;
+    }
+
+    ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
+    if (!Info)
+    {
+        UE_LOG(LogTemp, Error, TEXT("ImportHeightmapPng16: missing ULandscapeInfo"));
+        return false;
+    }
+
+    int32 MinX = 0, MinY = 0, MaxX = 0, MaxY = 0;
+    if (!Info->GetLandscapeExtent(MinX, MinY, MaxX, MaxY))
+    {
+        UE_LOG(LogTemp, Error, TEXT("ImportHeightmapPng16: GetLandscapeExtent failed"));
+        return false;
+    }
+    const int32 ExtW = MaxX - MinX + 1;
+    const int32 ExtH = MaxY - MinY + 1;
+    if (ExtW != W || ExtH != H)
+    {
+        UE_LOG(LogTemp, Error, TEXT("ImportHeightmapPng16: extent mismatch landscape=%dx%d png=%dx%d"), ExtW, ExtH, W, H);
+        return false;
+    }
+
+    // Flatten Edit Layers so synchronous FHeightmapAccessor updates normals + collision across all WP proxies.
+    if (Landscape->GetLayerCount() > 0)
+    {
+        Landscape->DeleteLayers();
+    }
+    Landscape->bCanHaveLayersContent = false;
+    Landscape->UpdateCachedHasLayersContent(true);
+
+    const uint16* Heights = reinterpret_cast<const uint16*>(RawBytes.GetData());
+    {
+        FHeightmapAccessor<false> Accessor(Info);
+        Accessor.SetData(MinX, MinY, MaxX, MaxY, Heights);
+    }
+
+    Landscape->MarkPackageDirty();
+    UE_LOG(LogTemp, Log, TEXT("ImportHeightmapPng16: imported %dx%d into [%d,%d]..[%d,%d]"), W, H, MinX, MinY, MaxX, MaxY);
+    return true;
+}
+#endif

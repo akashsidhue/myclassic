@@ -1,0 +1,122 @@
+"""Import T_GhatsHeightmap_2017.png into L_WesternGhats's 2x2 km World Partition Landscape & reseat trees.
+
+Safe to rerun: reuses existing Landscape proxies, road actor, Chai Tapri, and GhatBikeSpawn without moving the road.
+"""
+
+import sys
+from pathlib import Path
+import unreal
+
+PROJECT_ROOT = Path(unreal.Paths.project_dir())
+SCRIPTS_DIR = str(PROJECT_ROOT / "scripts")
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_ghat_landscape_material
+
+
+def apply_ghats_landscape():
+    env_tex = "/Game/Environment/Textures"
+    wg_mat = "/Game/Environment/WesternGhats/Materials"
+
+    # 1. Upgrade M_GhatGrass in place to slope-blended grass / red laterite soil / basalt rock
+    noise_tex = ensure_surface_noise_texture(unreal)
+    nrm_ground = unreal.EditorAssetLibrary.load_asset(f"{env_tex}/T_Nrm_Ground") or import_normal_map(unreal, "Art/env/T_Nrm_Ground.png", env_tex, "T_Nrm_Ground")
+    nrm_rock = unreal.EditorAssetLibrary.load_asset(f"{env_tex}/T_Nrm_StoneWall") or import_normal_map(unreal, "Art/env/T_Nrm_StoneWall.png", env_tex, "T_Nrm_StoneWall")
+    rgh_gs = unreal.EditorAssetLibrary.load_asset(f"{env_tex}/T_Rgh_GroundStone") or import_roughness_map(unreal, "Art/env/T_Rgh_GroundStone.png", env_tex, "T_Rgh_GroundStone")
+    m_land = make_ghat_landscape_material(unreal, wg_mat, "M_GhatGrass", noise_tex, nrm_ground, nrm_rock, rgh_gs)
+    unreal.log(f"LAND_MAT OK {m_land.get_path_name()}")
+
+    # 2. Import exact 16-bit grayscale heightmap straight into the 2x2 km World Partition Landscape
+    hm_path = PROJECT_ROOT / "Art" / "western_ghats" / "T_GhatsHeightmap_2017.png"
+    assert hm_path.exists(), f"Missing {hm_path}; run scripts/generate_ghat_heightmap.py first."
+
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+    les.load_level("/Game/Maps/L_WesternGhats")
+    world = ues.get_editor_world()
+
+    landscapes = [a for a in eas.get_all_level_actors() if isinstance(a, unreal.Landscape)]
+    assert landscapes, "No main Landscape actor found in L_WesternGhats!"
+    land = landscapes[0]
+    ok = unreal.GhatRoadActor.import_heightmap_png16(land, str(hm_path))
+    unreal.log(f"LAND_IMP ok={ok} actor={land.get_actor_label()}")
+    assert ok, "GhatRoadActor.import_heightmap_png16 returned False!"
+
+    # Ensure every proxy uses the upgraded slope-blended material
+    proxies = [a for a in eas.get_all_level_actors() if isinstance(a, unreal.LandscapeProxy)]
+    for proxy in proxies:
+        proxy.set_editor_property("landscape_material", m_land)
+    unreal.log(f"LAND_PROXIES updated={len(proxies)}")
+
+    # 3. Reseat all 23 GhatTree_* actors onto solid terrain (trace ignores road & trees)
+    road = next((a for a in eas.get_all_level_actors() if a.get_actor_label() == "WesternGhatsRoad"), None)
+    trees = [a for a in eas.get_all_level_actors() if a.get_actor_label().startswith("GhatTree_")]
+    ignore = [road] + trees if road else trees
+    reseated = 0
+    for tree in trees:
+        loc = tree.get_actor_location()
+        hit = unreal.SystemLibrary.line_trace_single(
+            world,
+            unreal.Vector(loc.x, loc.y, 35000.0),
+            unreal.Vector(loc.x, loc.y, -20000.0),
+            unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,
+            False,
+            ignore,
+            unreal.DrawDebugTrace.NONE,
+            True,
+        )
+        if hit:
+            # Seat trunk 50 cm into terrain so roots never float on steep slopes
+            pos = hit.to_tuple()[4]
+            tree.set_actor_location(unreal.Vector(loc.x, loc.y, pos.z - 50.0), False, False)
+            reseated += 1
+    unreal.log(f"LAND_TREES reseated={reseated}/{len(trees)}")
+
+    # 4. Verify road deck clears terrain everywhere and Chai Tapri sits on solid ground
+    road_check_ok = True
+    if road:
+        sp = road.get_editor_property("road_spline")
+        for i in range(sp.get_number_of_spline_points()):
+            p = sp.get_location_at_spline_point(i, unreal.SplineCoordinateSpace.WORLD)
+            hit = unreal.SystemLibrary.line_trace_single(
+                world, unreal.Vector(p.x, p.y, 35000.0), unreal.Vector(p.x, p.y, -20000.0),
+                unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [road] + trees, unreal.DrawDebugTrace.NONE, True,
+            )
+            if hit:
+                tz = hit.to_tuple()[4].z
+                clearance = p.z - tz
+                unreal.log(f"LAND_CHK pt={i} road_z={p.z:.0f} land_z={tz:.0f} clearance={clearance:.0f}cm")
+                if clearance < 15.0:
+                    road_check_ok = False
+    tapri = next((a for a in eas.get_all_level_actors() if a.get_actor_label() == "ChaiTapri"), None)
+    if tapri:
+        # Fix legacy positional Rotator(0, -90, 0) bug that pitched ChaiTapri sideways
+        tapri.set_actor_rotation(unreal.Rotator(pitch=0.0, yaw=-90.0, roll=0.0), False)
+        tp = tapri.get_actor_location()
+        hit = unreal.SystemLibrary.line_trace_single(
+            world, unreal.Vector(tp.x, tp.y, 35000.0), unreal.Vector(tp.x, tp.y, -20000.0),
+            unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [road, tapri] + trees, unreal.DrawDebugTrace.NONE, True,
+        )
+        if hit:
+            lz = hit.to_tuple()[4].z
+            tapri.set_actor_location(unreal.Vector(tp.x, tp.y, lz), False, False)
+            unreal.log(f"LAND_CHK TAPRI tapri_z={lz:.0f} land_z={lz:.0f}cm (upright)")
+
+    # Log combined Landscape Z range after import
+    min_z, max_z = 1e12, -1e12
+    for l in proxies:
+        o, e = l.get_actor_bounds(False)
+        if e.x > 0:
+            min_z = min(min_z, o.z - e.z)
+            max_z = max(max_z, o.z + e.z)
+    unreal.log(f"LAND_BOUNDS z=[{min_z:.0f} .. {max_z:.0f}] cm")
+
+    les.save_current_level()
+    assert road_check_ok, "Terrain poked too close to the road deck!"
+    unreal.log("LAND_DONE: 2x2 km Western Ghats World Partition hills applied cleanly.")
+
+
+if __name__ == "__main__":
+    apply_ghats_landscape()

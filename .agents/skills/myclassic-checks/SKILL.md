@@ -61,3 +61,7 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
 17. **UE5 `MaterialExpressionComponentMask` & SM6 shader compile check**
     - Always set all four flags (`r`, `g`, `b`, `a`) explicitly on `MaterialExpressionComponentMask` in UE Python (UE5 defaults leave `R`/`G` enabled, turning single-channel masks into multi-channel vectors that fail SM6 compilation inside `AppendVector`).
     - When editing materials via Python, always grep the newest `Saved/Logs/MyClassic*.log` for `Failed to compile Material` after an offscreen render pass (headless `-nullrhi` rebuilds do not catch SM6 shader errors).
+18. **World Partition Landscape heightmap & `Rotator` kwargs (`L_WesternGhats`)**
+    - Always pass keyword arguments to `unreal.Rotator(pitch=..., yaw=..., roll=...)` in Python — positional args are `(roll, pitch, yaw)` and previously tipped `ChaiTapri` sideways.
+    - When generating heightmaps around a curved road, drive broad mountain/valley slopes from a smooth monotonic centerline `Y(x)/Z(x)` (not hard nearest-segment `argmin`), using polyline distance only inside the tight road corridor to avoid sharp Voronoi ridge seams.
+    - Keep `Landscape`/`Foliage`/`ImageWrapper` strictly inside `if (Target.bBuildEditor)` in `MyClassic.Build.cs` and use `Info->GetLandscapeExtent(...)` inside `FHeightmapAccessor<false>`.
