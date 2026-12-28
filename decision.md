@@ -205,3 +205,10 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Recessed headlamp bezel/reflector/DRL halo ring, dark indicator/tail housings with smaller inset lenses, hollow exhaust bores (`M_DarkBore`, `socket_exhaust` +3 cm outward to `Y=21.0`).
   - Deep matte leather `M_SeatBlack` (`(0.018, 0.018, 0.022)`, roughness `0.86`) and silky satin `M_GarageConcrete` (`scale=0.0045`, roughness `0.58..0.68`).
 - **Verified:** Close-up Blender renders (`preview_fix_front_cu.png`, `preview_fix_rear3q.png`, `preview_fix_left.png`), UE 5.4 logs (`len=210.8cm height=107.9cm clearance=18.6cm`, zero errors).
+
+## D-029: Routed cables/harnesses and embossed `MYCLASSIC 350` tank emblem
+- **Context:** User requested cables/wiring harnesses, embossed tank script decals, and a live post-import UE5 screenshot.
+- **Decision:**
+  - Added 5 routed cables/lines in `scripts/generate_classic350_fbx.py` (front brake hose, clutch Bowden cable, throttle cable, steering-head wiring harness loom, rear brake line) anchored directly to switch-cube world coordinates `(0.27, ±0.24, 1.12)` and routed past the steering head so zero tank clipping occurs.
+  - Added open-source embossed 3D chrome script (`MYCLASSIC` / `350`) over the gunmetal oval tank crest on both sides (`_add_embossed_badge()`, keeping `Mat_Tank` slot `0` and trademark-clean).
+- **Verified:** Blender close-up renders (`preview_cables_cu.png`, `preview_cables_left.png`), UE 5.4 import log (`len=210.8cm`, zero errors).

@@ -206,7 +206,12 @@ def import_all() -> None:
     # Assign per-mesh materials
     _assign_materials_by_slot(
         meshes["SM_Classic350_Tank"],
-        {"Mat_Tank": tank_mats["M_Tank_HalcyonBlack"], "Mat_Rubber": m_tire, "Mat_Chrome": m_chrome},
+        {
+            "Mat_Tank": tank_mats["M_Tank_HalcyonBlack"],
+            "Mat_Rubber": m_tire,
+            "Mat_AbsCarrier": m_abs,
+            "Mat_Chrome": m_chrome,
+        },
         tank_mats["M_Tank_HalcyonBlack"],
     )
     _assign_materials_by_slot(meshes["SM_Exh_StockPeashooter"], {"Mat_Exhaust": m_pipe, "Mat_DarkBore": m_dark_bore}, m_pipe)

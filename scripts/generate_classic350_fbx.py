@@ -567,12 +567,56 @@ def build_base_chassis():
     add_box((0.60, -0.062, 0.44), (0.070, 0.042, 0.090), m_frame, bevel=0.010, name="FrontCaliper")
     add_box((-0.60, -0.062, 0.43), (0.060, 0.036, 0.074), m_frame, bevel=0.008, name="RearCaliper")
 
+    # Realistic Bowden cables, hydraulic brake hoses & main steering-head wiring harness
+    # Switch cubes sit at world (0.27, ±0.24, 1.12); route forward past steering head (zero tank clipping!)
+    # 1. Front brake hydraulic hose: right master cylinder -> fork shroud -> front brake caliper
+    add_tube(
+        [(0.27, -0.23, 1.115), (0.37, -0.17, 1.00), (0.45, -0.14, 0.84), (0.54, -0.125, 0.64), (0.60, -0.090, 0.47)],
+        [0.0040] * 5, m_frame, segs=8, name="FrontBrakeHose",
+    )
+    # 2. Clutch Bowden cable: left switch cube -> front of steering neck -> inner downtube -> clutch cover
+    add_tube(
+        [(0.27, 0.23, 1.115), (0.38, 0.16, 0.98), (0.39, 0.105, 0.80), (0.30, 0.105, 0.58), (0.16, 0.125, 0.40)],
+        [0.0038] * 5, m_frame, segs=8, name="ClutchCable",
+    )
+    # 3. Throttle cable: right switch cube -> front of steering neck -> tucked below tank into intake
+    add_tube(
+        [(0.27, -0.21, 1.115), (0.37, -0.13, 0.98), (0.35, -0.085, 0.80), (0.18, -0.075, 0.69), (-0.04, -0.060, 0.63)],
+        [0.0034] * 5, m_frame, segs=8, name="ThrottleCable",
+    )
+    # 4. Main braided steering-head wiring loom behind nacelle
+    add_tube(
+        [(0.40, 0.0, 0.92), (0.36, 0.045, 0.85), (0.28, 0.052, 0.78), (0.10, 0.050, 0.72)],
+        [0.0085, 0.0080, 0.0075, 0.0070], m_frame, segs=10, name="WiringHarness",
+    )
+    # 5. Rear brake hydraulic line along top of right swingarm to rear caliper
+    add_tube(
+        [(0.02, -0.135, 0.29), (-0.18, -0.130, 0.34), (-0.42, -0.125, 0.375), (-0.58, -0.090, 0.42)],
+        [0.0038] * 4, m_frame, segs=8, name="RearBrakeHose",
+    )
+
     export_fbx("SM_Classic350_Base")
+
+
+def _add_embossed_badge(text_str, loc, rot_euler, size, extrude, mat):
+    """Create crisp extruded 3D tank script mesh (converted from font curve)."""
+    bpy.ops.object.text_add(location=loc, rotation=rot_euler)
+    txt = bpy.context.active_object
+    txt.data.body = text_str
+    txt.data.align_x = "CENTER"
+    txt.data.align_y = "CENTER"
+    txt.data.size = size
+    txt.data.extrude = extrude
+    txt.data.bevel_depth = extrude * 0.18
+    txt.data.bevel_resolution = 1
+    bpy.context.view_layer.objects.active = txt
+    bpy.ops.object.convert(target="MESH")
+    return _finish(txt, mat, smooth=True)
 
 
 def build_tank():
     clear_scene()
-    # Mat_Tank stays slot 0 so BikePawn paint overrides leave ribbed rubber pads & cap intact
+    # Mat_Tank stays slot 0 so BikePawn paint overrides leave ribbed rubber pads, collar & script intact
     tank_obj = add_sculpted_tank(get_mat("Mat_Tank", (0.034, 0.036, 0.040, 1.0), metallic=0.35, roughness=0.40))
     m_pad = get_mat("Mat_Rubber", (0.026, 0.026, 0.030, 1.0), metallic=0.0, roughness=0.88)
     m_badge = get_mat("Mat_AbsCarrier", (0.08, 0.082, 0.090, 1.0), metallic=0.65, roughness=0.42)
@@ -583,8 +627,11 @@ def build_tank():
         for r in range(5):
             rz = -0.050 + r * 0.0125
             add_box((-0.11, sy * 0.197, rz), (0.158, 0.007, 0.0055), m_pad, rot=(0.0, -0.10, sy * -0.15), bevel=0.002)
-        # Subtle dark gunmetal oval badge (never mirrors bright green grass!)
-        add_sphere((0.10, sy * 0.212, 0.018), (0.052, 0.005, 0.022), m_badge, rot=(0.0, -0.10, sy * -0.08), name=f"Crest_{sy}")
+        # Subtle dark gunmetal oval backplate + embossed open-source "MYCLASSIC / 350" script relief
+        add_sphere((0.10, sy * 0.212, 0.018), (0.068, 0.005, 0.026), m_badge, rot=(0.0, -0.08, sy * -0.06), name=f"Crest_{sy}")
+        rot_z = 0.06 if sy < 0 else math.pi - 0.06
+        _add_embossed_badge("MYCLASSIC", (0.10, sy * 0.217, 0.024), (math.pi * 0.5, 0.0, rot_z), 0.020, 0.0028, m_cap)
+        _add_embossed_badge("350", (0.10, sy * 0.217, 0.005), (math.pi * 0.5, 0.0, rot_z), 0.016, 0.0025, m_cap)
     # Recessed dark rubber filler neck collar + chrome fuel cap seated solidly into tank crown
     add_cyl((0.06, 0.0, 0.095), (0.06, 0.0, 0.118), 0.044, m_pad, segs=22, name="FuelCollar")
     add_cyl((0.06, 0.0, 0.114), (0.06, 0.0, 0.130), 0.036, m_cap, segs=22, name="FuelCap")
