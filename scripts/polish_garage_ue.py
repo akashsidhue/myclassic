@@ -1,6 +1,12 @@
-"""Phase 1 polish: concrete PBR floor, open-front workshop studio backdrop, HDRI, fog, and thump audio."""
+"""Phase 1 polish: world-space concrete & wall noise, open-front workshop studio, HDRI, fog, and thump audio."""
 
+import sys
 from pathlib import Path
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from surface_noise_ue import ensure_surface_noise_texture, make_world_noise_material
 
 
 def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str, is_fbx: bool = False):
@@ -58,50 +64,6 @@ def _make_mat(unreal, pkg: str, name: str, rgb, metallic: float, roughness: floa
     return mat
 
 
-def _make_textured_concrete(unreal, pkg: str, name: str):
-    """Subtle procedural dark workshop concrete using built-in WorldPosition + Noise."""
-    full = f"{pkg}/{name}"
-    if unreal.EditorAssetLibrary.does_asset_exist(full):
-        unreal.EditorAssetLibrary.delete_asset(full)
-
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        name, pkg, unreal.Material, unreal.MaterialFactoryNew()
-    )
-    mel = unreal.MaterialEditingLibrary
-
-    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -580, 0)
-    noise.set_editor_property("scale", 0.0045)
-    noise.set_editor_property("levels", 2)
-
-    lerp_col = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, -100)
-    c_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -180)
-    c_a.set_editor_property("constant", unreal.LinearColor(0.036, 0.038, 0.042, 1.0))
-    c_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -80)
-    c_b.set_editor_property("constant", unreal.LinearColor(0.048, 0.050, 0.056, 1.0))
-    mel.connect_material_expressions(c_a, "", lerp_col, "A")
-    mel.connect_material_expressions(c_b, "", lerp_col, "B")
-    mel.connect_material_expressions(noise, "", lerp_col, "Alpha")
-    mel.connect_material_property(lerp_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
-
-    met = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 40)
-    met.set_editor_property("r", 0.02)
-    mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
-
-    lerp_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, 140)
-    r_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 120)
-    r_a.set_editor_property("r", 0.58)
-    r_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 200)
-    r_b.set_editor_property("r", 0.68)
-    mel.connect_material_expressions(r_a, "", lerp_rgh, "A")
-    mel.connect_material_expressions(r_b, "", lerp_rgh, "B")
-    mel.connect_material_expressions(noise, "", lerp_rgh, "Alpha")
-    mel.connect_material_property(lerp_rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
-
-    mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
-    return mat
-
-
 def polish_garage() -> None:
     import unreal
 
@@ -146,14 +108,26 @@ def polish_garage() -> None:
         unreal.EditorAssetLibrary.make_directory(p)
 
     hdri = _import_simple(unreal, root / "Art" / "env" / "garage_1k.hdr", hdri_pkg, "T_Garage_HDRI")
-    concrete = _make_textured_concrete(unreal, mat_pkg, "M_GarageConcrete")
+    noise_tex = ensure_surface_noise_texture(unreal)
+    # World-space dual-scale concrete floor with subtle normal grain (replaces per-pixel Noise node)
+    concrete = make_world_noise_material(
+        unreal, mat_pkg, "M_GarageConcrete", noise_tex,
+        base_rgb=(0.042, 0.044, 0.048), metallic=0.02, roughness=0.64,
+        macro_scale_cm=900.0, fine_scale_cm=140.0,
+        color_var=0.26, roughness_var=0.16, normal_strength=0.24,
+    )
 
     if unreal.EditorAssetLibrary.does_asset_exist(f"{env_mesh_pkg}/SM_GarageStudio"):
         unreal.EditorAssetLibrary.delete_asset(f"{env_mesh_pkg}/SM_GarageStudio")
     studio_mesh = _import_simple(unreal, root / "Art" / "classic_350" / "SM_GarageStudio.fbx", env_mesh_pkg, "SM_GarageStudio", is_fbx=True)
     if studio_mesh:
         studio_mats = {
-            "Mat_Wall": _make_mat(unreal, mat_pkg, "M_StudioWall", (0.14, 0.145, 0.155), 0.02, 0.88),
+            "Mat_Wall": make_world_noise_material(
+                unreal, mat_pkg, "M_StudioWall", noise_tex,
+                base_rgb=(0.14, 0.145, 0.155), metallic=0.02, roughness=0.86,
+                macro_scale_cm=650.0, fine_scale_cm=150.0,
+                color_var=0.24, roughness_var=0.12, normal_strength=0.0, vertical_walls=True,
+            ),
             "Mat_Steel": _make_mat(unreal, mat_pkg, "M_StudioSteel", (0.045, 0.048, 0.056), 0.72, 0.42),
             "Mat_Wood": _make_mat(unreal, mat_pkg, "M_StudioWood", (0.28, 0.16, 0.08), 0.0, 0.76),
             "Mat_ToolRed": _make_mat(unreal, mat_pkg, "M_ToolRed", (0.58, 0.07, 0.06), 0.25, 0.34),

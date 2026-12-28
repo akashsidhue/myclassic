@@ -58,3 +58,6 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Pass explicit `cx`/`cz` centers into `add_disc_ring()` (or offset geometry at creation) so sprockets/rotors never spawn at `(0, y, 0)` under the engine.
     - Keep `smooth=False` strictly on flat rings (`add_disc_ring()`) — never on curved tubes/fenders — so sprockets/rotors stay razor-flat while fenders remain silky smooth.
     - Always check front close-up, rear 3/4, and left-profile renders after edits to verify handlebar risers, switch-cube mirror bosses, headlamp bezel/reflector depth, and smooth fender normals before importing into UE5.
+17. **UE5 `MaterialExpressionComponentMask` & SM6 shader compile check**
+    - Always set all four flags (`r`, `g`, `b`, `a`) explicitly on `MaterialExpressionComponentMask` in UE Python (UE5 defaults leave `R`/`G` enabled, turning single-channel masks into multi-channel vectors that fail SM6 compilation inside `AppendVector`).
+    - When editing materials via Python, always grep the newest `Saved/Logs/MyClassic*.log` for `Failed to compile Material` after an offscreen render pass (headless `-nullrhi` rebuilds do not catch SM6 shader errors).

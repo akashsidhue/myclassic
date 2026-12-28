@@ -1,7 +1,13 @@
 """Build /Game/Maps/L_WesternGhats from UE 5.4's OpenWorld (World Partition) template."""
 
 import math
+import sys
 from pathlib import Path
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from surface_noise_ue import ensure_surface_noise_texture, make_world_noise_material
 
 
 def _import_fbx(unreal, fbx_path: Path, dest_pkg: str, complex_collision: bool = False):
@@ -72,39 +78,6 @@ def _make_mat(unreal, pkg: str, name: str, rgb, metallic: float = 0.0, roughness
     return mat
 
 
-def _make_ghat_grass(unreal, pkg: str, name: str):
-    full = f"{pkg}/{name}"
-    if unreal.EditorAssetLibrary.does_asset_exist(full):
-        unreal.EditorAssetLibrary.delete_asset(full)
-
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        name, pkg, unreal.Material, unreal.MaterialFactoryNew()
-    )
-    mel = unreal.MaterialEditingLibrary
-
-    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -580, 0)
-    noise.set_editor_property("scale", 0.0025)
-    noise.set_editor_property("levels", 4)
-
-    lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, -80)
-    c_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -170)
-    c_a.set_editor_property("constant", unreal.LinearColor(0.055, 0.14, 0.045, 1.0))
-    c_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -70)
-    c_b.set_editor_property("constant", unreal.LinearColor(0.14, 0.24, 0.075, 1.0))
-    mel.connect_material_expressions(c_a, "", lerp, "A")
-    mel.connect_material_expressions(c_b, "", lerp, "B")
-    mel.connect_material_expressions(noise, "", lerp, "Alpha")
-    mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
-
-    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 100)
-    rgh.set_editor_property("r", 0.90)
-    mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
-
-    mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat)
-    return mat
-
-
 def _assign_slots(mesh, mapping: dict):
     for idx, sm in enumerate(mesh.get_editor_property("static_materials")):
         sname = str(sm.get_editor_property("material_slot_name"))
@@ -133,11 +106,34 @@ def setup_western_ghats() -> None:
     if not (800.0 < road_len < 1200.0):
         raise RuntimeError(f"Unexpected road segment length: {road_len:.1f}cm (expected ~1000cm)")
 
-    m_asphalt = _make_mat(unreal, mat_pkg, "M_Asphalt", (0.045, 0.047, 0.052), 0.02, 0.78, spline_mesh=True)
-    m_shoulder = _make_mat(unreal, mat_pkg, "M_LateriteShoulder", (0.28, 0.16, 0.09), 0.0, 0.94, spline_mesh=True)
+    noise_tex = ensure_surface_noise_texture(unreal)
+    # World-space dual-scale materials: zero stretching on spline roads, no per-pixel Noise nodes.
+    # All 5 road materials keep used_with_spline_meshes=True (myclassic-checks #6).
+    m_asphalt = make_world_noise_material(
+        unreal, mat_pkg, "M_Asphalt", noise_tex,
+        base_rgb=(0.046, 0.048, 0.054), metallic=0.02, roughness=0.78,
+        macro_scale_cm=1100.0, fine_scale_cm=110.0,
+        color_var=0.40, roughness_var=0.22, normal_strength=0.45, spline_mesh=True,
+    )
+    m_shoulder = make_world_noise_material(
+        unreal, mat_pkg, "M_LateriteShoulder", noise_tex,
+        base_rgb=(0.25, 0.145, 0.082), metallic=0.0, roughness=0.92,
+        macro_scale_cm=750.0, fine_scale_cm=95.0,
+        color_var=0.38, roughness_var=0.14, normal_strength=0.0, spline_mesh=True,
+    )
     m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.95, 0.70, 0.06), 0.0, 0.65, spline_mesh=True)
-    m_white = _make_mat(unreal, mat_pkg, "M_WhitePaint", (0.90, 0.90, 0.88), 0.0, 0.72, spline_mesh=True)
-    m_dark = _make_mat(unreal, mat_pkg, "M_CurbDark", (0.07, 0.07, 0.08), 0.0, 0.80, spline_mesh=True)
+    m_white = make_world_noise_material(
+        unreal, mat_pkg, "M_WhitePaint", noise_tex,
+        base_rgb=(0.82, 0.82, 0.80), metallic=0.0, roughness=0.74,
+        macro_scale_cm=600.0, fine_scale_cm=125.0,
+        color_var=0.18, roughness_var=0.12, normal_strength=0.0, vertical_walls=True, spline_mesh=True,
+    )
+    m_dark = make_world_noise_material(
+        unreal, mat_pkg, "M_CurbDark", noise_tex,
+        base_rgb=(0.072, 0.073, 0.078), metallic=0.0, roughness=0.82,
+        macro_scale_cm=650.0, fine_scale_cm=115.0,
+        color_var=0.36, roughness_var=0.16, normal_strength=0.0, vertical_walls=True, spline_mesh=True,
+    )
     m_wood = _make_mat(unreal, mat_pkg, "M_TapriWood", (0.26, 0.15, 0.07), 0.0, 0.82)
     m_tin = _make_mat(unreal, mat_pkg, "M_TinRoof", (0.24, 0.30, 0.34), 0.78, 0.48)
     m_red = _make_mat(unreal, mat_pkg, "M_BannerRed", (0.68, 0.10, 0.07), 0.05, 0.55)
@@ -146,7 +142,12 @@ def setup_western_ghats() -> None:
     m_trunk = _make_mat(unreal, mat_pkg, "M_Trunk", (0.18, 0.11, 0.06), 0.0, 0.92)
     m_leaves = _make_mat(unreal, mat_pkg, "M_Leaves", (0.07, 0.22, 0.06), 0.0, 0.78)
     m_leaves_d = _make_mat(unreal, mat_pkg, "M_LeavesDark", (0.04, 0.14, 0.04), 0.0, 0.82)
-    m_grass = _make_ghat_grass(unreal, mat_pkg, "M_GhatGrass")
+    m_grass = make_world_noise_material(
+        unreal, mat_pkg, "M_GhatGrass", noise_tex,
+        base_rgb=(0.068, 0.145, 0.038), metallic=0.0, roughness=0.88,
+        macro_scale_cm=1800.0, fine_scale_cm=220.0,
+        color_var=0.58, roughness_var=0.14, normal_strength=0.0,
+    )
 
     _assign_slots(road_mesh, {
         "Mat_Asphalt": m_asphalt, "Mat_Shoulder": m_shoulder, "Mat_CenterLine": m_yellow,

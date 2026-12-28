@@ -239,3 +239,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Relaxed upright Indian touring posture: dark brown leather jacket, indigo denim jeans, riding boots resting on footpegs, knees hugging ribbed tank pads with rounded joint caps, gloved hands gripping handlebars, retro full-face helmet with cream racing stripe & tinted visor.
   - Added `RiderMesh` component in `ABikePawn` (`BikePawn.h`/`.cpp`): **hidden in Garage Mode** (mods unobstructed) and **visible in Ride Mode** with subtle body-english lean (`CurrentLeanDeg * 0.14`).
 - **Verified:** `Build.bat` linked `7/7` (`6.27s`, 0 errors), UE 5.4 import log (`26` meshes, zero errors), `tests/validate_catalog.py` passed.
+
+## D-034: World-space dual-scale surface noise via single `T_SurfaceNoise` texture
+- **Context:** Surface materials (`M_Asphalt`, `M_LateriteShoulder`, `M_WhitePaint`, `M_CurbDark`, `M_GhatGrass`, `M_GarageConcrete`, `M_StudioWall`) looked flat/uniform or used costly per-pixel `MaterialExpressionNoise` nodes that caused shimmering/blotches.
+- **Decision:**
+  - Generated one seamless `512×512` linear RGBA tileable texture (`scripts/generate_surface_noise.py` → `Art/env/T_SurfaceNoise.png`, pure stdlib, seam `dx=0.0003 dy=0.0003`): `R` = periodic macro fBm `[4,8,16]`, `G` = fine mineral grain `[16,32,64,128]`, `B/A` = wrapped `dG/dx`, `dG/dy`.
+  - Built shared helper `scripts/surface_noise_ue.py` (`ensure_surface_noise_texture` + `make_world_noise_material`) that rebuilds material graphs **in place** (`delete_all_material_expressions`) with zero `MaterialExpressionNoise` nodes, preserves `used_with_spline_meshes=True`, uses world-space XY (and `(X+Y, Z)` for vertical walls), blends macro `R` across two incommensurate scales (`1.0x` and `0.37x`), and wires tangent normal **only** on `M_Asphalt` (`0.45`) and `M_GarageConcrete` (`0.24`).
+  - Exposed tuning parameters: `BaseColor`, `BaseRoughness`, `MacroScaleCm`, `FineScaleCm`, `ColorVarStrength`, `RoughnessVarStrength`, and `NormalStrength` (on road & concrete).
+  - Explicitly set all four `r/g/b/a` flags on every `MaterialExpressionComponentMask` (preventing SM6 compile failure on `vertical_walls=True` materials; logged as `myclassic-checks #17`).
+- **Why:** Fast on RTX 4060 Laptop 8 GB (single 512×512 texture), zero spline-mesh stretching, safe to rerun without breaking level/mesh references, and visuals-only (physics, grip, collision, and road geometry untouched).
+- **Verified:** `apply_surface_noise_ue.py` rebuilt all 7 materials cleanly (`M_CenterYellow` spline flag verified); DX12 SM6 offscreen capture produced matched `before`/`after` shots (`after_garage.png`, `after_ghats.png`) with zero shader warnings; `tests/validate_catalog.py` passed.
