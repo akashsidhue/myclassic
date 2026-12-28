@@ -703,3 +703,59 @@ def make_ghat_landscape_material(
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
+
+
+def make_foliage_material(
+    unreal,
+    pkg: str,
+    name: str,
+    base_rgb,
+    roughness: float = 0.78,
+    transmission_rgb=(0.58, 0.72, 0.14),
+    transmission_strength: float = 0.85,
+):
+    """Create/rebuild a Two Sided Foliage leaf material in place with exposed transmission parameters."""
+    full = f"{pkg}/{name}"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(full):
+        mat = unreal.EditorAssetLibrary.load_asset(full)
+        mel.delete_all_material_expressions(mat)
+    else:
+        unreal.EditorAssetLibrary.make_directory(pkg)
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, pkg, unreal.Material, unreal.MaterialFactoryNew()
+        )
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    mat.set_editor_property("two_sided", True)
+
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -320, -160)
+    col.set_editor_property("parameter_name", "BaseColor")
+    col.set_editor_property("default_value", unreal.LinearColor(base_rgb[0], base_rgb[1], base_rgb[2], 1.0))
+    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    met = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 0)
+    met.set_editor_property("r", 0.0)
+    mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -320, 100)
+    rgh.set_editor_property("parameter_name", "Roughness")
+    rgh.set_editor_property("default_value", float(roughness))
+    mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    # Warm yellow-green backlit transmission: TransmissionColor * TransmissionStrength -> MP_SUBSURFACE_COLOR
+    tcol = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -460, 240)
+    tcol.set_editor_property("parameter_name", "TransmissionColor")
+    tcol.set_editor_property("default_value", unreal.LinearColor(transmission_rgb[0], transmission_rgb[1], transmission_rgb[2], 1.0))
+
+    tstr = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -460, 380)
+    tstr.set_editor_property("parameter_name", "TransmissionStrength")
+    tstr.set_editor_property("default_value", float(transmission_strength))
+
+    tmul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, 280)
+    mel.connect_material_expressions(tcol, "", tmul, "A")
+    mel.connect_material_expressions(tstr, "", tmul, "B")
+    mel.connect_material_property(tmul, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat

@@ -294,3 +294,11 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Upgraded `M_GhatGrass` via `make_ghat_landscape_material()` in `scripts/surface_noise_ue.py` to slope-blend grass / red laterite soil / basalt rock, reusing `T_SurfaceNoise`, `T_Nrm_Ground`, `T_Nrm_StoneWall`, and `T_Rgh_GroundStone` (zero extra VRAM).
   - Added idempotent `scripts/apply_ghats_landscape_ue.py` (chained at end of `setup_western_ghats_ue.py`) that imports the heightmap, applies `M_GhatGrass` to all 65 proxies, reseats `23/23` `GhatTree_*` actors via vertical line trace, fixes legacy `ChaiTapri` positional `Rotator(0, -90, 0)` bug (`pitch=0, yaw=-90, roll=0`), and asserts road clearance (`>= 15 cm`).
 - **Verified:** `Build.bat` linked `13/13` in `9.63s`; all 14 road points `46–57 cm` above terrain; `ChaiTapri` upright at `858 cm`; `23/23` trees reseated; `PEAK_RAM_MB=3279 MB`; `avg_frame_ms=16.68 ms (60.0 FPS)`; 4 DX12 screenshots clean with zero Voronoi seams; `tests/validate_catalog.py` passed.
+
+## D-039: Two Sided Foliage light transmission on Western Ghats tree leaves
+- **Context:** Roadside `SM_GhatTree` canopies turned opaque dark green when backlit by the golden-hour sun (`MSM_DEFAULT_LIT`, `two_sided=False`).
+- **Decision:**
+  - Inspected `SM_GhatTree`: already split cleanly into 3 separate material slots (`Mat_Trunk`, `Mat_Leaves`, `Mat_LeavesDark`) — no Blender split/re-export needed.
+  - Added `make_foliage_material()` in `scripts/surface_noise_ue.py` (`MSM_TWO_SIDED_FOLIAGE`, `two_sided=True`, `TransmissionColor * TransmissionStrength → MP_SUBSURFACE_COLOR`).
+  - Upgraded **only** `M_Leaves` (`TransmissionColor=(0.62, 0.78, 0.14)`, `TransmissionStrength=0.90`) and `M_LeavesDark` (`(0.48, 0.64, 0.10)`, `0.68`) in place; synced `scripts/setup_western_ghats_ue.py`. Left `M_Trunk` (`MSM_DEFAULT_LIT`), road, bike, rider, tree placement, and collision untouched.
+- **Verified:** Matched backlit DX12 shots looking toward the sun (`before_foliage_sun.png` vs `after_foliage_sun.png`) show soft warm yellow-green leaf transmission; frame time stayed locked (`16.65 ms` before → `16.66 ms` after, `60.0 FPS`); zero material/shader warnings; `tests/validate_catalog.py` passed.

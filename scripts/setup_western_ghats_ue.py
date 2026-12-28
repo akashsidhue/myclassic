@@ -7,7 +7,7 @@ from pathlib import Path
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
-from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_world_noise_material
+from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_foliage_material, make_world_noise_material
 
 
 def _import_fbx(unreal, fbx_path: Path, dest_pkg: str, complex_collision: bool = False):
@@ -153,8 +153,8 @@ def setup_western_ghats() -> None:
     m_bulb = _make_mat(unreal, mat_pkg, "M_WarmBulb", (1.0, 0.84, 0.42), 0.0, 0.15, emissive=8.0)
     m_steel = _make_mat(unreal, mat_pkg, "M_KettleSteel", (0.76, 0.78, 0.82), 0.92, 0.24)
     m_trunk = _make_mat(unreal, mat_pkg, "M_Trunk", (0.18, 0.11, 0.06), 0.0, 0.92)
-    m_leaves = _make_mat(unreal, mat_pkg, "M_Leaves", (0.07, 0.22, 0.06), 0.0, 0.78)
-    m_leaves_d = _make_mat(unreal, mat_pkg, "M_LeavesDark", (0.04, 0.14, 0.04), 0.0, 0.82)
+    m_leaves = make_foliage_material(unreal, mat_pkg, "M_Leaves", (0.07, 0.22, 0.06), 0.78, (0.62, 0.78, 0.14), 0.90)
+    m_leaves_d = make_foliage_material(unreal, mat_pkg, "M_LeavesDark", (0.04, 0.14, 0.04), 0.82, (0.48, 0.64, 0.10), 0.68)
     m_grass = make_world_noise_material(
         unreal, mat_pkg, "M_GhatGrass", noise_tex,
         base_rgb=(0.068, 0.145, 0.038), metallic=0.0, roughness=0.88,
