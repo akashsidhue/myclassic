@@ -156,7 +156,7 @@ def main() -> None:
                 _fbm_field(SIZE, [(64, 0.35), (128, 0.40), (256, 0.25)], seed=102),
                 0.55,
             ),
-            24.0,
+            11.0,
         ),
         (
             ROOT / "Art" / "env" / "T_Nrm_Ground.png",

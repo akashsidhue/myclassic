@@ -71,8 +71,48 @@ def export_fbx(filename: str):
     print(f"Exported {out_path.name}")
 
 
+def add_subdiv_box(center, size, mat, segs_x=12, name="SubdivBox"):
+    """Box subdivided along X so USplineMeshComponent curves cleanly with zero miter kinks."""
+    import bmesh
+
+    cx, cy, cz = center
+    sx, sy, sz = size
+    bm = bmesh.new()
+    rings = []
+    for ix in range(segs_x + 1):
+        x = cx - sx * 0.5 + sx * (ix / segs_x)
+        # 4 corners in YZ around box perimeter
+        v0 = bm.verts.new((x, cy - sy * 0.5, cz - sz * 0.5))
+        v1 = bm.verts.new((x, cy + sy * 0.5, cz - sz * 0.5))
+        v2 = bm.verts.new((x, cy + sy * 0.5, cz + sz * 0.5))
+        v3 = bm.verts.new((x, cy - sy * 0.5, cz + sz * 0.5))
+        rings.append((v0, v1, v2, v3))
+    for i in range(segs_x):
+        a, b = rings[i], rings[i + 1]
+        for j in range(4):
+            nj = (j + 1) % 4
+            bm.faces.new((a[j], b[j], b[nj], a[nj]))
+    bm.faces.new((rings[0][3], rings[0][2], rings[0][1], rings[0][0]))
+    bm.faces.new(rings[-1])
+    # Assign planar top-down UVs so tyre_tracks map V in [0, 1] across Deck width.
+    uv_layer = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv_layer].uv = ((co.x - (cx - sx * 0.5)) / max(1e-4, sx), (co.y - (cy - sy * 0.5)) / max(1e-4, sy))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return obj
+
+
 def build_road_segment():
-    """10m x 8.0m Indian ghat road strip (+X forward) with lane markings and valley parapet blocks."""
+    """10m x 9.8m Indian ghat road strip (+X forward) subdivided for smooth spline curves."""
     clear_scene()
     m_asphalt = get_mat("Mat_Asphalt", (0.075, 0.078, 0.085, 1.0), 0.0, 0.82)
     m_shoulder = get_mat("Mat_Shoulder", (0.30, 0.22, 0.14, 1.0), 0.0, 0.92)
@@ -80,22 +120,21 @@ def build_road_segment():
     m_white = get_mat("Mat_WhitePaint", (0.90, 0.90, 0.88, 1.0), 0.0, 0.72)
     m_dark = get_mat("Mat_CurbDark", (0.08, 0.08, 0.09, 1.0), 0.0, 0.78)
 
-    # Roadbed deck (top face sits flush at Z = 0.0) + deep stone retaining skirt so road never looks paper-thin
-    add_box((5.0, 0.0, -0.35), (10.0, 7.6, 0.70), m_asphalt, name="Deck")
-    add_box((5.0, 0.0, -2.20), (10.0, 9.8, 3.20), m_dark, name="RetainingWall")
-    # Reddish Western Ghats laterite gravel shoulders
+    # Subdivided roadbed deck (top at Z=0.0) + exposed flush RetainingWall skirt below shoulder
+    add_subdiv_box((5.0, 0.0, -0.21), (10.0, 7.6, 0.42), m_asphalt, segs_x=12, name="Deck")
+    add_subdiv_box((5.0, 0.0, -2.11), (10.0, 9.8, 3.38), m_dark, segs_x=12, name="RetainingWall")
+    # Laterite gravel shoulders flush with deck (-0.42..0.00) and RetainingWall outer edge (±4.90)
     for sy in (-1.0, 1.0):
-        add_box((5.0, sy * 4.55, -0.37), (10.0, 1.5, 0.66), m_shoulder, name=f"Shoulder_{sy}")
-    # Dashed yellow center line
-    add_box((2.5, 0.0, 0.008), (3.2, 0.16, 0.016), m_yellow, name="Dash1")
-    add_box((7.5, 0.0, 0.008), (3.2, 0.16, 0.016), m_yellow, name="Dash2")
-    # Crisp edge lines
+        add_subdiv_box((5.0, sy * 4.35, -0.21), (10.0, 1.1, 0.42), m_shoulder, segs_x=12, name=f"Shoulder_{sy}")
+    # Thin painted road markings (3 mm thick, zero plank look)
+    add_subdiv_box((2.5, 0.0, 0.0015), (3.2, 0.16, 0.003), m_yellow, segs_x=4, name="Dash1")
+    add_subdiv_box((7.5, 0.0, 0.0015), (3.2, 0.16, 0.003), m_yellow, segs_x=4, name="Dash2")
     for sy in (-1.0, 1.0):
-        add_box((5.0, sy * 3.55, 0.008), (10.0, 0.14, 0.016), m_white, name=f"Edge_{sy}")
-    # Classic alternating black/white Indian ghat parapet stones on valley side (Y = -4.1 -> UE5 right side +Y)
+        add_subdiv_box((5.0, sy * 3.55, 0.0015), (10.0, 0.14, 0.003), m_white, segs_x=12, name=f"Edge_{sy}")
+    # Parapet stones sunk 6 cm INTO shoulder (eliminates 4 cm floating air gap)
     for i in range(5):
         px = 1.0 + i * 2.0
-        add_box((px, -4.05, 0.36), (1.05, 0.42, 0.72), m_white if i % 2 == 0 else m_dark, bevel=0.04, name=f"Parapet_{i}")
+        add_box((px, -4.08, 0.30), (1.05, 0.42, 0.72), m_white if i % 2 == 0 else m_dark, bevel=0.04, name=f"Parapet_{i}")
 
     export_fbx("SM_GhatRoadSeg")
 
@@ -135,26 +174,30 @@ def build_chai_tapri():
 
 
 def build_ghat_tree():
-    """Lush monsoon-emerald Western Ghats roadside tree."""
+    """Lush monsoon-emerald Western Ghats roadside tree with smooth organic canopy."""
     clear_scene()
     m_trunk = get_mat("Mat_Trunk", (0.20, 0.13, 0.08, 1.0), 0.0, 0.92)
-    m_leaf = get_mat("Mat_Leaves", (0.09, 0.24, 0.08, 1.0), 0.0, 0.78)
-    m_leaf2 = get_mat("Mat_LeavesDark", (0.05, 0.17, 0.06, 1.0), 0.0, 0.82)
+    m_leaf = get_mat("Mat_Leaves", (0.06, 0.15, 0.04, 1.0), 0.0, 0.80)
+    m_leaf2 = get_mat("Mat_LeavesDark", (0.035, 0.105, 0.03, 1.0), 0.0, 0.84)
 
-    bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.28, radius2=0.14, depth=3.6, location=(0.0, 0.0, 1.8))
+    bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=0.30, radius2=0.14, depth=4.0, location=(0.0, 0.0, 2.0))
     tr = bpy.context.active_object
     tr.data.materials.append(m_trunk)
-    for loc, r, mat in [
-        ((0.0, 0.0, 4.4), 2.1, m_leaf),
-        ((1.0, 0.7, 3.8), 1.5, m_leaf2),
-        ((-0.9, -0.8, 3.9), 1.45, m_leaf2),
-        ((0.3, -0.9, 4.8), 1.35, m_leaf),
-        ((-0.8, 0.9, 4.6), 1.3, m_leaf),
-    ]:
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=loc)
+    tr.data.polygons.foreach_set("use_smooth", [True] * len(tr.data.polygons))
+    for i, (loc, r, mat) in enumerate([
+        ((0.0, 0.0, 4.7), 2.15, m_leaf),
+        ((1.05, 0.72, 4.1), 1.55, m_leaf2),
+        ((-0.95, -0.82, 4.2), 1.48, m_leaf2),
+        ((0.32, -0.95, 5.15), 1.38, m_leaf),
+        ((-0.85, 0.92, 4.95), 1.32, m_leaf),
+    ]):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=loc)
         sp = bpy.context.active_object
-        sp.scale = (1.0, 1.0, 0.78)
+        sp.scale = (1.06, 1.0, 0.74)
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        for v in sp.data.vertices:
+            n = math.sin(v.co.x * 2.7 + i) * math.cos(v.co.y * 2.5 - i) * math.sin(v.co.z * 3.1)
+            v.co += v.normal * (0.14 * n)
         sp.data.materials.append(mat)
         sp.data.polygons.foreach_set("use_smooth", [True] * len(sp.data.polygons))
 

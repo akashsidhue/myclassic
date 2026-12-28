@@ -75,10 +75,12 @@ def add_tube(points, radii, mat, segs=18, name="Tube", cap=True):
         r0, r1 = rings[i], rings[i + 1]
         for s in range(segs):
             ns = (s + 1) % segs
-            bm.faces.new((r0[s], r0[ns], r1[ns], r1[s]))
+            # Outward winding for (side, up, tangent) right-handed frame.
+            bm.faces.new((r0[s], r1[s], r1[ns], r0[ns]))
     if cap:
-        bm.faces.new(rings[0][::-1])
-        bm.faces.new(rings[-1])
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.normal_update()
 
     mesh = bpy.data.meshes.new(name)
@@ -136,7 +138,9 @@ def add_fender(cx, cz, radius, width, start_deg, end_deg, mat, valance=0.052, na
     for i in range(steps):
         for j in range(prof_segs):
             bm.faces.new((rings[i][j], rings[i + 1][j], rings[i + 1][j + 1], rings[i][j + 1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.008)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.normal_update()
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -235,8 +239,9 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
         for j in range(v_steps):
             nj = (j + 1) % v_steps
             bm.faces.new((rings[i][j], rings[i + 1][j], rings[i + 1][nj], rings[i][nj]))
-    bm.faces.new(rings[0][::-1])
-    bm.faces.new(rings[-1])
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.normal_update()
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -294,8 +299,9 @@ def add_sculpted_tank(mat):
         for j in range(v_steps):
             nj = (j + 1) % v_steps
             bm.faces.new((rings[i][j], rings[i + 1][j], rings[i + 1][nj], rings[i][nj]))
-    bm.faces.new(rings[0][::-1])
-    bm.faces.new(rings[-1])
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.normal_update()
     mesh = bpy.data.meshes.new("TeardropTank")
     bm.to_mesh(mesh)
@@ -723,8 +729,8 @@ def build_seats():
     m_blk = get_mat("Mat_Seat", (0.018, 0.018, 0.022, 1.0), 0.0, 0.86)
     m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.78)
     m_pan = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), 0.4, 0.45)
-    add_contoured_saddle(-0.22, 0.16, 0.30, 0.005, 0.104, 0.056, m_blk, name="RiderSaddle", stitch_mat=m_st)
-    add_contoured_saddle(-0.56, -0.25, 0.24, -0.005, 0.076, 0.022, m_blk, name="PillionSaddle")
+    add_contoured_saddle(-0.24, 0.16, 0.30, 0.005, 0.104, 0.044, m_blk, name="RiderSaddle", stitch_mat=m_st)
+    add_contoured_saddle(-0.56, -0.22, 0.24, -0.005, 0.076, 0.022, m_blk, name="PillionSaddle")
     add_box((-0.02, 0.0, -0.012), (0.35, 0.24, 0.026), m_pan, bevel=0.005, name="Pan")
     # Solid under-seat mounting brackets connecting rider & pillion pans to subframe
     for sy in (-0.095, 0.095):
@@ -736,8 +742,8 @@ def build_seats():
     clear_scene()
     m_tan = get_mat("Mat_Seat", (0.28, 0.12, 0.045, 1.0), 0.0, 0.78)
     m_pan = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), 0.4, 0.45)
-    add_contoured_saddle(-0.22, 0.16, 0.33, 0.005, 0.108, 0.058, m_tan, name="TourRider")
-    add_contoured_saddle(-0.56, -0.25, 0.27, -0.005, 0.084, 0.024, m_tan, name="TourPillion")
+    add_contoured_saddle(-0.24, 0.16, 0.33, 0.005, 0.108, 0.046, m_tan, name="TourRider")
+    add_contoured_saddle(-0.56, -0.22, 0.27, -0.005, 0.084, 0.024, m_tan, name="TourPillion")
     add_box((-0.02, 0.0, -0.012), (0.35, 0.27, 0.026), m_pan, bevel=0.005, name="Pan")
     for sy in (-0.095, 0.095):
         add_cyl((-0.14, sy, -0.01), (-0.14, sy, -0.065), 0.012, m_pan, segs=10)
@@ -772,45 +778,66 @@ def build_wheels():
         export_fbx(fname)
 
 
+def _smooth_polyline(pts, iters=2):
+    out = [Vector(p) for p in pts]
+    for _ in range(iters):
+        nxt = [out[0]]
+        for i in range(len(out) - 1):
+            a, b = out[i], out[i + 1]
+            nxt.append(a.lerp(b, 0.25))
+            nxt.append(a.lerp(b, 0.75))
+        nxt.append(out[-1])
+        out = nxt
+    return [tuple(p) for p in out]
+
+
 def build_guards_and_accessories():
     clear_scene()
     m_chrome = get_mat("Mat_Chrome", (0.88, 0.89, 0.92, 1.0), 0.98, 0.10)
     for sy in (-1.0, 1.0):
-        add_tube(
+        pts = _smooth_polyline(
             [(0.02, sy * 0.08, 0.14), (0.04, sy * 0.36, 0.13), (0.02, sy * 0.42, -0.02), (0.0, sy * 0.32, -0.14), (-0.02, sy * 0.08, -0.11)],
-            [0.017] * 5, m_chrome,
+            iters=2,
         )
+        add_tube(pts, [0.017] * len(pts), m_chrome, segs=18)
     export_fbx("SM_Guard_ButterflyChrome")
 
     clear_scene()
     m_black = get_mat("Mat_BlackMetal", (0.045, 0.048, 0.055, 1.0), 0.60, 0.42)
     for sy in (-1.0, 1.0):
-        add_tube(
+        pts = _smooth_polyline(
             [(0.04, sy * 0.09, 0.20), (0.06, sy * 0.41, 0.20), (0.04, sy * 0.43, -0.04), (0.00, sy * 0.35, -0.16), (-0.02, sy * 0.09, -0.13)],
-            [0.020] * 5, m_black,
+            iters=2,
         )
+        add_tube(pts, [0.020] * len(pts), m_black, segs=18)
         add_cyl((0.06, sy * 0.43, 0.10), (0.06, sy * 0.47, 0.10), 0.024, m_black)
     export_fbx("SM_Guard_ZanaTouring")
 
     clear_scene()
     m_chrome = get_mat("Mat_Chrome", (0.88, 0.89, 0.92, 1.0), 0.98, 0.10)
-    m_glass = get_mat("Mat_Glass", (0.82, 0.90, 0.96, 0.32), 0.0, 0.06)
+    m_black = get_mat("Mat_BlackMetal", (0.036, 0.038, 0.044, 1.0), 0.65, 0.38)
+    m_glass = get_mat("Mat_Glass", (0.82, 0.90, 0.96, 0.18), 0.0, 0.04)
     bm = bmesh.new()
     rings = []
-    for iz in range(9):
-        tz = iz / 8.0
-        z = -0.04 + tz * 0.48
-        w = 0.21 * (1.0 - 0.12 * tz)
+    for iz in range(11):
+        tz = iz / 10.0
+        # Soft crown taper at top edge for classic rounded touring screen silhouette
+        crown = 1.0 - 0.16 * tz - (0.34 * ((tz - 0.72) / 0.28) ** 2 if tz > 0.72 else 0.0)
+        z = -0.03 + tz * 0.46
+        w = 0.215 * max(0.35, crown)
         xr = -0.10 * tz
         ring = []
-        for ix in range(11):
-            tx = (ix / 10.0) * 2.0 - 1.0
-            ring.append(bm.verts.new((xr - 0.07 * (tx * tx), tx * w, z)))
+        for ix in range(13):
+            tx = (ix / 12.0) * 2.0 - 1.0
+            z_arch = z + (0.032 * (1.0 - tx * tx) * tz)
+            ring.append(bm.verts.new((xr - 0.075 * (tx * tx), tx * w, z_arch)))
         rings.append(ring)
-    for iz in range(8):
-        for ix in range(10):
+    for iz in range(10):
+        for ix in range(12):
             bm.faces.new((rings[iz][ix], rings[iz + 1][ix], rings[iz + 1][ix + 1], rings[iz][ix + 1]))
-    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.007)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.006)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.normal_update()
     mesh = bpy.data.meshes.new("Windshield")
     bm.to_mesh(mesh)
@@ -818,8 +845,12 @@ def build_guards_and_accessories():
     obj = bpy.data.objects.new("Windshield", mesh)
     bpy.context.collection.objects.link(obj)
     _finish(obj, m_glass, smooth=True)
-    for sy in (-0.11, 0.11):
-        add_cyl((-0.02, sy, -0.05), (-0.04, sy, 0.14), 0.007, m_chrome)
+    # Sturdy fork-clamp mounting brackets tying screen cleanly onto headlamp nacelle/forks
+    for sy in (-0.115, 0.115):
+        add_tube([(-0.085, sy * 0.85, -0.08), (-0.035, sy, 0.02), (-0.042, sy, 0.15)], [0.009, 0.009, 0.008], m_chrome, segs=12)
+        add_cyl((-0.095, sy * 0.85, -0.08), (-0.072, sy * 0.85, -0.08), 0.018, m_black, segs=14)
+        add_cyl((-0.042, sy, 0.145), (-0.030, sy, 0.145), 0.017, m_black, segs=12)
+        add_cyl((-0.034, sy, 0.020), (-0.020, sy, 0.020), 0.017, m_black, segs=12)
     export_fbx("SM_WS_TouringTall")
 
     # Mirrors mounted INBOARD on switch-cube bosses (never through grips!) with bright mirror glass faces
@@ -886,11 +917,26 @@ def build_guards_and_accessories():
     clear_scene()
     m_alu = get_mat("Mat_Aluminum", (0.72, 0.74, 0.77, 1.0), 0.88, 0.28)
     m_black = get_mat("Mat_BlackMetal", (0.045, 0.048, 0.055, 1.0), 0.60, 0.42)
+    m_chrome = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), 0.98, 0.14)
     for sy in (-1.0, 1.0):
-        add_box((0.0, sy * 0.29, -0.02), (0.42, 0.22, 0.34), m_alu, bevel=0.018)
-        add_box((0.0, sy * 0.29, 0.155), (0.43, 0.23, 0.03), m_black, bevel=0.008)
-        add_cyl((0.12, sy * 0.12, 0.04), (0.12, sy * 0.20, 0.04), 0.010, m_black)
-        add_cyl((-0.12, sy * 0.12, 0.04), (-0.12, sy * 0.20, 0.04), 0.010, m_black)
+        yc = sy * 0.29
+        add_box((0.0, yc, -0.02), (0.42, 0.22, 0.34), m_alu, bevel=0.018)
+        add_box((0.0, yc, 0.155), (0.43, 0.23, 0.032), m_black, bevel=0.008)
+        # Black nylon corner bumper protectors on top lid
+        for cx in (-0.195, 0.195):
+            for cy in (-0.098, 0.098):
+                add_box((cx, yc + cy, 0.156), (0.050, 0.045, 0.040), m_black, bevel=0.006)
+        # Lid latches + grab rail + side tie-down loops
+        for lx in (-0.11, 0.11):
+            add_box((lx, yc + sy * 0.114, 0.125), (0.036, 0.016, 0.064), m_chrome, bevel=0.003)
+        for rx in (-0.12, 0.12):
+            add_cyl((rx, yc, 0.172), (rx, yc, 0.198), 0.006, m_black, segs=8)
+        add_cyl((-0.12, yc, 0.198), (0.12, yc, 0.198), 0.006, m_black, segs=8)
+        # Tubular steel rack frame tying pannier box cleanly into bike subframe
+        rack_pts = [(0.19, sy * 0.18, 0.09), (0.19, sy * 0.18, -0.14), (-0.19, sy * 0.18, -0.14), (-0.19, sy * 0.18, 0.09), (0.19, sy * 0.18, 0.09)]
+        add_tube(rack_pts, [0.009] * len(rack_pts), m_black, segs=10, cap=False)
+        add_cyl((0.14, sy * 0.11, 0.05), (0.14, sy * 0.185, 0.05), 0.010, m_black, segs=10)
+        add_cyl((-0.14, sy * 0.11, 0.05), (-0.14, sy * 0.185, 0.05), 0.010, m_black, segs=10)
     export_fbx("SM_Pan_LadakhAluminum")
 
     clear_scene()
@@ -936,27 +982,56 @@ def build_rider():
     """Relaxed upright Classic 350 rider in dark Indian touring gear + retro full-face helmet."""
     clear_scene()
     m_jacket = get_mat("Mat_Jacket", (0.095, 0.060, 0.040, 1.0), metallic=0.0, roughness=0.72)  # Dark brown leather jacket
-    m_jeans = get_mat("Mat_Jeans", (0.055, 0.075, 0.115, 1.0), metallic=0.0, roughness=0.90)    # Dark indigo denim
+    m_jeans = get_mat("Mat_Jeans", (0.032, 0.045, 0.075, 1.0), metallic=0.0, roughness=0.90)    # Dark indigo denim
     m_boots = get_mat("Mat_Boots", (0.032, 0.028, 0.026, 1.0), metallic=0.05, roughness=0.58)
     m_gloves = get_mat("Mat_Gloves", (0.028, 0.026, 0.028, 1.0), metallic=0.0, roughness=0.68)
     m_helmet = get_mat("Mat_Helmet", (0.042, 0.044, 0.048, 1.0), metallic=0.35, roughness=0.22)
     m_stripe = get_mat("Mat_HelmetStripe", (0.88, 0.78, 0.56, 1.0), metallic=0.0, roughness=0.35)
     m_visor = get_mat("Mat_Visor", (0.020, 0.024, 0.030, 1.0), metallic=0.85, roughness=0.08)
 
-    # Pelvis seated flush INSIDE Classic 350 saddle dip (top≈0.815m)
-    add_sphere((-0.28, 0.0, 0.845), (0.145, 0.155, 0.095), m_jeans, name="Pelvis")
+    # Pelvis seated cleanly above RiderSaddle dip without intersecting rear lip or tank tail.
+    add_sphere((-0.26, 0.0, 0.858), (0.138, 0.148, 0.088), m_jeans, name="Pelvis")
     # Relaxed upright touring torso leaning gently forward ~14° toward handlebars
     add_tube(
-        [(-0.27, 0.0, 0.875), (-0.23, 0.0, 1.05), (-0.18, 0.0, 1.24)],
-        [0.145, 0.160, 0.172], m_jacket, segs=20, name="Torso",
+        [(-0.275, 0.0, 0.89), (-0.23, 0.0, 1.06), (-0.185, 0.0, 1.245)],
+        [0.140, 0.156, 0.168], m_jacket, segs=22, name="Torso",
     )
-    add_sphere((-0.18, 0.0, 1.25), (0.125, 0.215, 0.095), m_jacket, name="Shoulders")
-    # Neck + retro full-face helmet + cream racing stripe + tinted glossy visor facing +X
-    add_cyl((-0.17, 0.0, 1.31), (-0.15, 0.0, 1.39), 0.056, m_gloves, segs=16, name="Neck")
-    add_sphere((-0.14, 0.0, 1.48), (0.132, 0.118, 0.134), m_helmet, segs=26, rings=18, name="Helmet")
-    add_sphere((-0.11, 0.0, 1.435), (0.118, 0.096, 0.068), m_helmet, segs=22, rings=12, name="ChinBar")
-    add_fender(-0.14, 1.48, 0.135, 0.036, 15.0, 195.0, m_stripe, valance=0.004, name="HelmetStripe")
-    add_box((-0.022, 0.0, 1.495), (0.048, 0.185, 0.072), m_visor, rot=(0.0, -0.06, 0.0), bevel=0.022, name="Visor")
+    add_sphere((-0.18, 0.0, 1.255), (0.122, 0.212, 0.090), m_jacket, name="Shoulders")
+    # Visible neck + lifted retro full-face helmet + raised stripe + curved flush visor arc
+    add_cyl((-0.17, 0.0, 1.30), (-0.15, 0.0, 1.425), 0.052, m_gloves, segs=18, name="Neck")
+    hc = (-0.14, 0.0, 1.515)
+    add_sphere(hc, (0.132, 0.118, 0.134), m_helmet, segs=28, rings=20, name="Helmet")
+    add_sphere((-0.11, 0.0, 1.470), (0.118, 0.096, 0.068), m_helmet, segs=22, rings=12, name="ChinBar")
+    add_fender(hc[0], hc[2], 0.139, 0.032, 18.0, 192.0, m_stripe, valance=0.0, name="HelmetStripe")
+
+    # Curved visor shell conforming to helmet front face (no protruding flat box corners).
+    bm_v = bmesh.new()
+    v_rows, v_cols = 5, 13
+    v_rings = []
+    for ir in range(v_rows):
+        tv = (ir / (v_rows - 1)) * 2.0 - 1.0
+        z = hc[2] + 0.014 + tv * 0.034
+        z_scale = math.sqrt(max(0.25, 1.0 - ((z - hc[2]) / 0.138) ** 2))
+        row = []
+        for ic in range(v_cols):
+            ang = math.radians(((ic / (v_cols - 1)) * 2.0 - 1.0) * 56.0)
+            vx = hc[0] + math.cos(ang) * 0.136 * z_scale
+            vy = math.sin(ang) * 0.122 * z_scale
+            row.append(bm_v.verts.new((vx, vy, z)))
+        v_rings.append(row)
+    for ir in range(v_rows - 1):
+        for ic in range(v_cols - 1):
+            bm_v.faces.new((v_rings[ir][ic], v_rings[ir][ic + 1], v_rings[ir + 1][ic + 1], v_rings[ir + 1][ic]))
+    bmesh.ops.recalc_face_normals(bm_v, faces=bm_v.faces[:])
+    bmesh.ops.solidify(bm_v, geom=bm_v.faces[:], thickness=0.005)
+    bmesh.ops.recalc_face_normals(bm_v, faces=bm_v.faces[:])
+    bm_v.normal_update()
+    mv = bpy.data.meshes.new("Visor")
+    bm_v.to_mesh(mv)
+    bm_v.free()
+    ov = bpy.data.objects.new("Visor", mv)
+    bpy.context.collection.objects.link(ov)
+    _finish(ov, m_visor, smooth=True)
 
     for sy in (-1.0, 1.0):
         # Thigh hugging tank knee pad, smooth knee cap, shin down to footpeg, boot flat on peg

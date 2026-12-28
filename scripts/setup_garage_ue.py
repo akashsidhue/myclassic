@@ -67,7 +67,7 @@ def setup_garage() -> None:
         sun = eas.spawn_actor_from_class(
             unreal.DirectionalLight,
             unreal.Vector(0.0, 0.0, 500.0),
-            unreal.Rotator(-35.0, -40.0, 0.0),
+            unreal.Rotator(roll=0.0, pitch=-35.0, yaw=-40.0),
         )
         sun.set_actor_label("Sun")
 

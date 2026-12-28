@@ -120,31 +120,32 @@ def setup_western_ghats() -> None:
         unreal, mat_pkg, "M_Asphalt", noise_tex,
         base_rgb=(0.046, 0.048, 0.054), metallic=0.02, roughness=0.78,
         macro_scale_cm=1100.0, fine_scale_cm=110.0,
-        color_var=0.40, roughness_var=0.22, normal_strength=0.85, spline_mesh=True,
+        color_var=0.40, roughness_var=0.22, normal_strength=0.45, spline_mesh=True,
         normal_tex=nrm_asphalt, normal_tile_cm=85.0,
         roughness_tex=rgh_asphalt, roughness_min=0.70, roughness_max=0.90, roughness_tile_cm=110.0,
         tyre_tracks=True,
     )
     m_shoulder = make_world_noise_material(
         unreal, mat_pkg, "M_LateriteShoulder", noise_tex,
-        base_rgb=(0.25, 0.145, 0.082), metallic=0.0, roughness=0.92,
+        base_rgb=(0.24, 0.14, 0.078), metallic=0.0, roughness=0.92,
         macro_scale_cm=750.0, fine_scale_cm=95.0,
-        color_var=0.38, roughness_var=0.14, normal_strength=0.75, spline_mesh=True,
+        color_var=0.38, roughness_var=0.14, normal_strength=0.55, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_ground, normal_tile_cm=90.0,
         roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=90.0,
     )
-    m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.95, 0.70, 0.06), 0.0, 0.65, spline_mesh=True)
+    m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.85, 0.62, 0.06), 0.0, 0.68, spline_mesh=True)
     m_white = make_world_noise_material(
         unreal, mat_pkg, "M_WhitePaint", noise_tex,
-        base_rgb=(0.82, 0.82, 0.80), metallic=0.0, roughness=0.74,
+        base_rgb=(0.66, 0.65, 0.62), metallic=0.0, roughness=0.80,
         macro_scale_cm=600.0, fine_scale_cm=125.0,
-        color_var=0.18, roughness_var=0.12, normal_strength=0.0, vertical_walls=True, spline_mesh=True,
+        color_var=0.22, roughness_var=0.14, normal_strength=0.28, vertical_walls=True, spline_mesh=True,
+        normal_tex=nrm_ground, normal_tile_cm=120.0,
     )
     m_dark = make_world_noise_material(
         unreal, mat_pkg, "M_CurbDark", noise_tex,
-        base_rgb=(0.072, 0.073, 0.078), metallic=0.0, roughness=0.82,
+        base_rgb=(0.13, 0.13, 0.135), metallic=0.0, roughness=0.84,
         macro_scale_cm=650.0, fine_scale_cm=115.0,
-        color_var=0.36, roughness_var=0.16, normal_strength=1.15, vertical_walls=True, spline_mesh=True,
+        color_var=0.34, roughness_var=0.16, normal_strength=0.55, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_stone, normal_tile_cm=140.0,
         roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=140.0,
     )
@@ -199,14 +200,16 @@ def setup_western_ghats() -> None:
         elif isinstance(actor, unreal.LandscapeProxy):
             actor.set_editor_property("landscape_material", m_grass)
         elif isinstance(actor, unreal.DirectionalLight):
-            actor.set_actor_rotation(unreal.Rotator(-16.0, -58.0, 0.0), False)
+            # Keyword args mandatory: positional Rotator(roll, pitch, yaw) previously pitched sun to -58°!
+            actor.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=-16.0, yaw=-58.0), False)
             actor.light_component.set_editor_property("light_color", unreal.Color(255, 224, 178, 255))
             actor.light_component.set_editor_property("intensity", 8.5)
         elif isinstance(actor, unreal.ExponentialHeightFog):
             fc = actor.component
-            fc.set_editor_property("fog_density", 0.018)
-            fc.set_editor_property("fog_height_falloff", 0.14)
-            fc.set_editor_property("enable_volumetric_fog", True)
+            fc.set_editor_property("fog_density", 0.0055)
+            fc.set_editor_property("fog_height_falloff", 0.22)
+            fc.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(0.55, 0.46, 0.34, 1.0))
+            fc.set_editor_property("enable_volumetric_fog", False)
 
     # 3. Spawn winding ascending Western Ghats road spline anchored onto terrain (retaining skirt seats deep)
     base_z = 80.0
@@ -261,7 +264,7 @@ def setup_western_ghats() -> None:
             tree = eas.spawn_actor_from_class(
                 unreal.StaticMeshActor,
                 unreal.Vector(tx, ty, tz),
-                unreal.Rotator(0.0, (idx * 73.0 + side * 41.0) % 360.0, 0.0),
+                unreal.Rotator(roll=0.0, pitch=0.0, yaw=(idx * 73.0 + side * 41.0) % 360.0),
             )
             tree.set_actor_label(f"GhatTree_{idx}_{'R' if side > 0 else 'L'}")
             sc = 0.9 + ((idx * 17) % 5) * 0.14
@@ -269,11 +272,11 @@ def setup_western_ghats() -> None:
             tree.static_mesh_component.set_world_scale3d(unreal.Vector(sc, sc, sc))
             tree.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
 
-    # 6. Spawn PlayerStart well above the asphalt deck (+110 cm) so SpawnActor never pushes pawn below the road
+    # 6. Spawn PlayerStart well above the asphalt deck (+110 cm) in the left riding lane (not on centerline)
     start = eas.spawn_actor_from_class(
         unreal.PlayerStart,
-        unreal.Vector(450.0, 0.0, base_z + 110.0),
-        unreal.Rotator(0.0, 0.0, 0.0),
+        unreal.Vector(450.0, -180.0, base_z + 110.0),
+        unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0),
     )
     start.set_actor_label("GhatBikeSpawn")
 

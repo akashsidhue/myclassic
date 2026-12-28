@@ -58,20 +58,19 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         return;
     }
 
-    const int32 NumPoints = RoadSpline->GetNumberOfSplinePoints();
-    const int32 NumSegments = RoadSpline->IsClosedLoop() ? NumPoints : NumPoints - 1;
-    if (NumSegments <= 0)
-    {
-        return;
-    }
-
+    const float SplineLen = RoadSpline->GetSplineLength();
+    const int32 NumSegments = FMath::Max(1, FMath::RoundToInt(SplineLen / 1000.0f));
+    const float SegLen = SplineLen / static_cast<float>(NumSegments);
     const FVector2D Scale(WidthScale, 1.0f);
+    // Resample every ~10m so SM_GhatRoadSeg never stretches into giant parapets/dashes or mitered kinks.
     for (int32 i = 0; i < NumSegments; ++i)
     {
-        const int32 Next = (i + 1) % NumPoints;
-        FVector StartPos, StartTangent, EndPos, EndTangent;
-        RoadSpline->GetLocationAndTangentAtSplinePoint(i, StartPos, StartTangent, ESplineCoordinateSpace::Local);
-        RoadSpline->GetLocationAndTangentAtSplinePoint(Next, EndPos, EndTangent, ESplineCoordinateSpace::Local);
+        const float D0 = i * SegLen;
+        const float D1 = (i + 1) * SegLen;
+        const FVector StartPos = RoadSpline->GetLocationAtDistanceAlongSpline(D0, ESplineCoordinateSpace::Local);
+        const FVector EndPos = RoadSpline->GetLocationAtDistanceAlongSpline(D1, ESplineCoordinateSpace::Local);
+        const FVector StartTangent = RoadSpline->GetTangentAtDistanceAlongSpline(D0, ESplineCoordinateSpace::Local).GetClampedToMaxSize(SegLen);
+        const FVector EndTangent = RoadSpline->GetTangentAtDistanceAlongSpline(D1, ESplineCoordinateSpace::Local).GetClampedToMaxSize(SegLen);
 
         USplineMeshComponent* Seg = NewObject<USplineMeshComponent>(this);
         Seg->SetMobility(EComponentMobility::Movable);

@@ -174,7 +174,7 @@ def import_all() -> None:
     m_tire = _make_pbr_material(unreal, mat_pkg, "M_Tire", (0.04, 0.04, 0.045), 0.0, 0.88)
     m_alloy = _make_pbr_material(unreal, mat_pkg, "M_BlackAlloy", (0.06, 0.065, 0.075), 0.78, 0.26)
     m_black = _make_pbr_material(unreal, mat_pkg, "M_BlackMetal", (0.06, 0.065, 0.075), 0.65, 0.40)
-    m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.74, 0.76, 0.79), 0.90, 0.28)
+    m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.62, 0.64, 0.66), 0.80, 0.38)
     m_seat_blk = make_object_normal_material(
         unreal, mat_pkg, "M_SeatBlack", nrm_leather, (0.018, 0.018, 0.022), 0.0, 0.55,
         normal_strength=0.80, normal_tile_cm=6.5,
@@ -186,14 +186,41 @@ def import_all() -> None:
         roughness_tex=rgh_leather, roughness_min=0.45, roughness_max=0.65, roughness_tile_cm=6.5,
     )
     m_amber = _make_pbr_material(unreal, mat_pkg, "M_Amber", (0.95, 0.45, 0.03), 0.05, 0.18, emissive=1.8)
-    m_glass = _make_pbr_material(unreal, mat_pkg, "M_Glass", (0.82, 0.90, 0.96), 0.0, 0.06, opacity=0.32)
+    # Clear Fresnel windshield glass (0.06 head-on -> 0.38 grazing rim) so rider stays crisp behind screen.
+    glass_full = f"{mat_pkg}/M_Glass"
+    if unreal.EditorAssetLibrary.does_asset_exist(glass_full):
+        unreal.EditorAssetLibrary.delete_asset(glass_full)
+    m_glass = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Glass", mat_pkg, unreal.Material, unreal.MaterialFactoryNew())
+    m_glass.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m_glass.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    mel_g = unreal.MaterialEditingLibrary
+    gc = mel_g.create_material_expression(m_glass, unreal.MaterialExpressionConstant3Vector, -300, -120)
+    gc.set_editor_property("constant", unreal.LinearColor(0.84, 0.91, 0.95, 1.0))
+    mel_g.connect_material_property(gc, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    gr = mel_g.create_material_expression(m_glass, unreal.MaterialExpressionConstant, -300, 20)
+    gr.set_editor_property("r", 0.04)
+    mel_g.connect_material_property(gr, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    fres = mel_g.create_material_expression(m_glass, unreal.MaterialExpressionFresnel, -420, 180)
+    fres.set_editor_property("exponent", 3.5)
+    fres.set_editor_property("base_reflect_fraction", 0.04)
+    fa = mel_g.create_material_expression(m_glass, unreal.MaterialExpressionConstant, -420, 300)
+    fa.set_editor_property("r", 0.06)
+    fb = mel_g.create_material_expression(m_glass, unreal.MaterialExpressionConstant, -420, 360)
+    fb.set_editor_property("r", 0.38)
+    op_lerp = mel_g.create_material_expression(m_glass, unreal.MaterialExpressionLinearInterpolate, -180, 240)
+    mel_g.connect_material_expressions(fa, "", op_lerp, "A")
+    mel_g.connect_material_expressions(fb, "", op_lerp, "B")
+    mel_g.connect_material_expressions(fres, "", op_lerp, "Alpha")
+    mel_g.connect_material_property(op_lerp, "", unreal.MaterialProperty.MP_OPACITY)
+    mel_g.recompile_material(m_glass)
+    unreal.EditorAssetLibrary.save_loaded_asset(m_glass)
     m_lens_warm = _make_pbr_material(unreal, mat_pkg, "M_LensWarm", (1.0, 0.90, 0.70), 0.0, 0.12, emissive=2.8)
     m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.0)
     m_mirror = _make_pbr_material(unreal, mat_pkg, "M_MirrorGlass", (0.82, 0.86, 0.90), 1.0, 0.04)
     m_dark_bore = _make_pbr_material(unreal, mat_pkg, "M_DarkBore", (0.005, 0.005, 0.006), 0.0, 0.95)
     # Rider gear PBR materials
     m_jacket = _make_pbr_material(unreal, mat_pkg, "M_Jacket", (0.095, 0.060, 0.040), 0.0, 0.72)
-    m_jeans = _make_pbr_material(unreal, mat_pkg, "M_Jeans", (0.055, 0.075, 0.115), 0.0, 0.90)
+    m_jeans = _make_pbr_material(unreal, mat_pkg, "M_Jeans", (0.032, 0.045, 0.075), 0.0, 0.90)
     m_boots = _make_pbr_material(unreal, mat_pkg, "M_Boots", (0.032, 0.028, 0.026), 0.05, 0.58)
     m_gloves = _make_pbr_material(unreal, mat_pkg, "M_Gloves", (0.028, 0.026, 0.028), 0.0, 0.68)
     m_helmet = _make_pbr_material(unreal, mat_pkg, "M_Helmet", (0.042, 0.044, 0.048), 0.35, 0.22)

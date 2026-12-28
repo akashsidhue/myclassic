@@ -162,15 +162,42 @@ def make_world_noise_material(
         mel.connect_material_expressions(src, "", m, "")
         return m
 
-    # World-space projection: XY for roads/floors/ground; X+Y combined with Z for vertical walls (no vertical streaks)
+    # World-space projection: XY for roads/floors/ground; exact dominant-axis triplanar for walls + shoulder tops.
     wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1450, -40)
     if vertical_walls:
-        # Combine X+Y (horizontal perimeter) with Z (height) so every wall orientation gets crisp 2D variation
-        wx = mask(wpos, True, False, False, False, -1240, 20)
-        wy = mask(wpos, False, True, False, False, -1240, 80)
-        wz = mask(wpos, False, False, True, False, -1240, 140)
-        horiz = op(unreal.MaterialExpressionAdd, wx, wy, -1080, 40)
-        wcoord = op(unreal.MaterialExpressionAppendVector, horiz, wz, -940, 40)
+        vn_w = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1450, 160)
+        anx = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -1280, 140)
+        mel.connect_material_expressions(mask(vn_w, True, False, False, False, -1360, 140), "", anx, "")
+        any_ = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -1280, 200)
+        mel.connect_material_expressions(mask(vn_w, False, True, False, False, -1360, 200), "", any_, "")
+        anz = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -1280, 260)
+        mel.connect_material_expressions(mask(vn_w, False, False, True, False, -1360, 260), "", anz, "")
+        wx = mask(wpos, True, False, False, False, -1280, -20)
+        wy = mask(wpos, False, True, False, False, -1280, 30)
+        wz = mask(wpos, False, False, True, False, -1280, 80)
+        # Dominant-axis triplanar using Clamp+Lerp (no fragile If pin names): YZ when |Nx|>|Ny|, XZ otherwise, XY on tops.
+        def smooth_step_mask(a, b, x, y):
+            diff = op(unreal.MaterialExpressionSubtract, a, b, x - 90, y)
+            scaled = op(unreal.MaterialExpressionMultiply, diff, const(20.0, x - 90, y + 60), x, y)
+            c = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, x + 90, y)
+            mel.connect_material_expressions(scaled, "", c, "")
+            return c
+
+        m_xy = smooth_step_mask(anx, any_, -1100, 120)
+        wall_u = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -980, 30)
+        mel.connect_material_expressions(wx, "", wall_u, "A")
+        mel.connect_material_expressions(wy, "", wall_u, "B")
+        mel.connect_material_expressions(m_xy, "", wall_u, "Alpha")
+        m_top = smooth_step_mask(anz, const(0.65, -1190, 260), -1060, 240)
+        tri_u = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -860, 30)
+        mel.connect_material_expressions(wall_u, "", tri_u, "A")
+        mel.connect_material_expressions(wx, "", tri_u, "B")
+        mel.connect_material_expressions(m_top, "", tri_u, "Alpha")
+        tri_v = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -860, 150)
+        mel.connect_material_expressions(wz, "", tri_v, "A")
+        mel.connect_material_expressions(wy, "", tri_v, "B")
+        mel.connect_material_expressions(m_top, "", tri_v, "Alpha")
+        wcoord = op(unreal.MaterialExpressionAppendVector, tri_u, tri_v, -740, 40)
     else:
         wcoord = mask(wpos, True, True, False, False, -1220, -40)
 
@@ -201,12 +228,28 @@ def make_world_noise_material(
     mel.connect_material_expressions(s_macro2, "R", m_avg, "B")
     mel.connect_material_expressions(const(0.45, -360, -40), "", m_avg, "Alpha")
 
-    # Color variation: BaseColor * (1 + (macro - 0.5) * 2 * ColorVarStrength)
+    # Color variation + subtle worn tyre-track albedo darkening along road ruts
     m_centered = op(unreal.MaterialExpressionSubtract, m_avg, const(0.5, -280, -260), -140, -220)
     m_scaled = op(unreal.MaterialExpressionMultiply, m_centered, const(2.0, -140, -310), -20, -240)
     m_var = op(unreal.MaterialExpressionMultiply, m_scaled, p_col_var, 110, -260)
     m_mult = op(unreal.MaterialExpressionAdd, m_var, const(1.0, 110, -360), 230, -260)
-    out_col = op(unreal.MaterialExpressionMultiply, p_base, m_mult, 360, -340)
+    rut_mask = None
+    if tyre_tracks:
+        # add_subdiv_box maps Deck V cleanly across [0, 1]; curves smoothly with USplineMeshComponent
+        tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -820, 740)
+        t_across = mask(tc, False, True, False, False, -680, 740)
+        d_center = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -280, 770)
+        mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, t_across, const(0.5, -410, 850), -340, 820), "", d_center, "")
+        d_lane = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -140, 770)
+        mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_center, const(0.25, -280, 850), -210, 820), "", d_lane, "")
+        d_rut = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, 0, 770)
+        mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_lane, const(0.095, -140, 850), -70, 820), "", d_rut, "")
+        rut_raw = op(unreal.MaterialExpressionSubtract, const(1.0, 0, 850), op(unreal.MaterialExpressionDivide, d_rut, const(0.072, 0, 910), 130, 820), 250, 790)
+        rut_mask = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 370, 790)
+        mel.connect_material_expressions(rut_raw, "", rut_mask, "")
+        rut_dark = op(unreal.MaterialExpressionSubtract, const(1.0, 370, 880), op(unreal.MaterialExpressionMultiply, rut_mask, const(0.18, 370, 940), 490, 900), 600, 880)
+        m_mult = op(unreal.MaterialExpressionMultiply, m_mult, rut_dark, 290, -260)
+    out_col = op(unreal.MaterialExpressionMultiply, p_base, m_mult, 410, -340)
     mel.connect_material_property(out_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     # Metallic
@@ -228,20 +271,7 @@ def make_world_noise_material(
         mel.connect_material_expressions(p_rmax, "", rgh_lerp, "B")
         mel.connect_material_expressions(sr, "R", rgh_lerp, "Alpha")
         rgh_final = rgh_lerp
-        if tyre_tracks:
-            # SM_GhatRoadSeg deck spans UE V in [0.25, 0.50] across road width; bends cleanly with spline curves
-            tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -820, 740)
-            tc_v = mask(tc, False, True, False, False, -680, 740)
-            t_across = op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, tc_v, const(0.25, -680, 810), -540, 760), const(0.25, -540, 830), -410, 770)
-            d_center = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -280, 770)
-            mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, t_across, const(0.5, -410, 850), -340, 820), "", d_center, "")
-            d_lane = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -140, 770)
-            mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_center, const(0.25, -280, 850), -210, 820), "", d_lane, "")
-            d_rut = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, 0, 770)
-            mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_lane, const(0.095, -140, 850), -70, 820), "", d_rut, "")
-            rut_raw = op(unreal.MaterialExpressionSubtract, const(1.0, 0, 850), op(unreal.MaterialExpressionDivide, d_rut, const(0.068, 0, 910), 130, 820), 250, 790)
-            rut_mask = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 370, 790)
-            mel.connect_material_expressions(rut_raw, "", rut_mask, "")
+        if tyre_tracks and rut_mask is not None:
             # Smooth worn tyre tracks (up to -0.14 roughness) without leaving physical specular bounds
             rgh_final = op(unreal.MaterialExpressionSubtract, rgh_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, const(0.14, 370, 880), 490, 810), 610, 300)
         rgh_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 740, 260)
@@ -270,16 +300,7 @@ def make_world_noise_material(
         p_nrm_s = scalar_param("NormalStrength", normal_strength, -620, 480)
         p_nrm_t = scalar_param("NormalTileCm", normal_tile_cm, -1040, 420)
         vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -220, 620)
-        if vertical_walls:
-            # Map +U along (X+Y) and +V along -Z (top of image = top of wall) to match DirectX Y-down convention
-            wx = mask(wpos, True, False, False, False, -1240, 340)
-            wy = mask(wpos, False, True, False, False, -1240, 400)
-            wz = mask(wpos, False, False, True, False, -1240, 460)
-            horiz = op(unreal.MaterialExpressionAdd, wx, wy, -1080, 360)
-            neg_z = op(unreal.MaterialExpressionMultiply, wz, const(-1.0, -1080, 490), -940, 470)
-            nrm_coord = op(unreal.MaterialExpressionAppendVector, horiz, neg_z, -800, 400)
-        else:
-            nrm_coord = wcoord
+        nrm_coord = wcoord
         uv_nrm = op(unreal.MaterialExpressionDivide, nrm_coord, p_nrm_t, -620, 400)
         sn = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -420, 410)
         sn.set_editor_property("texture", normal_tex)
@@ -643,9 +664,9 @@ def make_ghat_landscape_material(
     p_rmin = sp("RoughnessMin", roughness_min, -300, 260)
     p_rmax = sp("RoughnessMax", roughness_max, -300, 340)
 
-    c_grass = vp("GrassColor", (0.068, 0.145, 0.038), -620, -420)
-    c_soil = vp("LateriteColor", (0.28, 0.125, 0.062), -620, -280)
-    c_rock = vp("RockColor", (0.095, 0.090, 0.084), -620, -140)
+    c_grass = vp("GrassColor", (0.048, 0.082, 0.028), -620, -420)
+    c_soil = vp("LateriteColor", (0.24, 0.115, 0.056), -620, -280)
+    c_rock = vp("RockColor", (0.082, 0.075, 0.066), -620, -140)
 
     # World-space XY coordinates + dual-scale anti-tiling macro breakup
     wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1450, -60)
