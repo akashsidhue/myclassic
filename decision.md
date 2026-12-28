@@ -231,3 +231,11 @@ Every technical and design decision is recorded here with the **reason** it was 
 ## D-032: Replaced SV650 with authentic Royal Enfield Bullet 350 recording (CC BY 4.0)
 - **Context:** User rightly rejected the pitched-down Suzuki SV650 V-twin audio (wrong engine cadence for a Royal Enfield single-cylinder).
 - **Decision:** Replaced `Art/classic_350/SFX_Classic350_Idle.wav` with **Freesound #158738 (`BulletJuneEdited192012.wav` by `Calcuttan`, CC BY 4.0)** — a **real 1986 Royal Enfield Bullet 350 idle** at **100% original pitch** (`ss=8.0s, t=6.5s`), gentle `48 Hz` HPF / `3200 Hz` LPF (zero `tanh` overdrive), `-2.5 dBFS` peak, `0.55 s` equal-power crossfade loop. Credited in `CREDITS.md`.
+
+## D-033: Seated touring rider (`SM_Rider_Classic`) visible in Ride Mode
+- **Context:** User requested adding a rider on the Classic 350.
+- **Decision:**
+  - Built `build_rider()` in `scripts/generate_classic350_fbx.py` exporting `SM_Rider_Classic.fbx` with `keep_world_origin=True` (prevents Blender origin drift after joining!).
+  - Relaxed upright Indian touring posture: dark brown leather jacket, indigo denim jeans, riding boots resting on footpegs, knees hugging ribbed tank pads with rounded joint caps, gloved hands gripping handlebars, retro full-face helmet with cream racing stripe & tinted visor.
+  - Added `RiderMesh` component in `ABikePawn` (`BikePawn.h`/`.cpp`): **hidden in Garage Mode** (mods unobstructed) and **visible in Ride Mode** with subtle body-english lean (`CurrentLeanDeg * 0.14`).
+- **Verified:** `Build.bat` linked `7/7` (`6.27s`, 0 errors), UE 5.4 import log (`26` meshes, zero errors), `tests/validate_catalog.py` passed.

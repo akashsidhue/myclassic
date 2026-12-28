@@ -393,7 +393,7 @@ def add_wheel(outer_r, rim_r, tire_w, spoke_style, mat_tire, mat_rim):
             )
 
 
-def export_fbx(filename: str):
+def export_fbx(filename: str, keep_world_origin: bool = False):
     objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
@@ -401,7 +401,7 @@ def export_fbx(filename: str):
     bpy.context.view_layer.objects.active = objs[0]
     if len(objs) > 1:
         bpy.ops.object.join()
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    bpy.ops.object.transform_apply(location=keep_world_origin, rotation=False, scale=True)
     out_path = OUT_DIR / f"{filename}.fbx"
     bpy.ops.export_scene.fbx(
         filepath=str(out_path),
@@ -932,6 +932,56 @@ def build_garage_studio():
     export_fbx("SM_GarageStudio")
 
 
+def build_rider():
+    """Relaxed upright Classic 350 rider in dark Indian touring gear + retro full-face helmet."""
+    clear_scene()
+    m_jacket = get_mat("Mat_Jacket", (0.095, 0.060, 0.040, 1.0), metallic=0.0, roughness=0.72)  # Dark brown leather jacket
+    m_jeans = get_mat("Mat_Jeans", (0.055, 0.075, 0.115, 1.0), metallic=0.0, roughness=0.90)    # Dark indigo denim
+    m_boots = get_mat("Mat_Boots", (0.032, 0.028, 0.026, 1.0), metallic=0.05, roughness=0.58)
+    m_gloves = get_mat("Mat_Gloves", (0.028, 0.026, 0.028, 1.0), metallic=0.0, roughness=0.68)
+    m_helmet = get_mat("Mat_Helmet", (0.042, 0.044, 0.048, 1.0), metallic=0.35, roughness=0.22)
+    m_stripe = get_mat("Mat_HelmetStripe", (0.88, 0.78, 0.56, 1.0), metallic=0.0, roughness=0.35)
+    m_visor = get_mat("Mat_Visor", (0.020, 0.024, 0.030, 1.0), metallic=0.85, roughness=0.08)
+
+    # Pelvis seated flush INSIDE Classic 350 saddle dip (top≈0.815m)
+    add_sphere((-0.28, 0.0, 0.845), (0.145, 0.155, 0.095), m_jeans, name="Pelvis")
+    # Relaxed upright touring torso leaning gently forward ~14° toward handlebars
+    add_tube(
+        [(-0.27, 0.0, 0.875), (-0.23, 0.0, 1.05), (-0.18, 0.0, 1.24)],
+        [0.145, 0.160, 0.172], m_jacket, segs=20, name="Torso",
+    )
+    add_sphere((-0.18, 0.0, 1.25), (0.125, 0.215, 0.095), m_jacket, name="Shoulders")
+    # Neck + retro full-face helmet + cream racing stripe + tinted glossy visor facing +X
+    add_cyl((-0.17, 0.0, 1.31), (-0.15, 0.0, 1.39), 0.056, m_gloves, segs=16, name="Neck")
+    add_sphere((-0.14, 0.0, 1.48), (0.132, 0.118, 0.134), m_helmet, segs=26, rings=18, name="Helmet")
+    add_sphere((-0.11, 0.0, 1.435), (0.118, 0.096, 0.068), m_helmet, segs=22, rings=12, name="ChinBar")
+    add_fender(-0.14, 1.48, 0.135, 0.036, 15.0, 195.0, m_stripe, valance=0.004, name="HelmetStripe")
+    add_box((-0.022, 0.0, 1.495), (0.048, 0.185, 0.072), m_visor, rot=(0.0, -0.06, 0.0), bevel=0.022, name="Visor")
+
+    for sy in (-1.0, 1.0):
+        # Thigh hugging tank knee pad, smooth knee cap, shin down to footpeg, boot flat on peg
+        add_tube(
+            [(-0.27, sy * 0.115, 0.835), (-0.08, sy * 0.195, 0.755), (0.045, sy * 0.215, 0.680)],
+            [0.088, 0.078, 0.068], m_jeans, segs=16, name=f"Thigh_{sy}",
+        )
+        add_sphere((0.045, sy * 0.215, 0.680), (0.070, 0.070, 0.070), m_jeans, segs=16, rings=12, name=f"Knee_{sy}")
+        add_tube(
+            [(0.045, sy * 0.215, 0.680), (0.025, sy * 0.222, 0.500), (0.015, sy * 0.222, 0.345)],
+            [0.068, 0.056, 0.048], m_jeans, segs=16, name=f"Shin_{sy}",
+        )
+        add_box((0.045, sy * 0.225, 0.312), (0.215, 0.092, 0.072), m_boots, bevel=0.022, name=f"Boot_{sy}")
+        add_cyl((0.015, sy * 0.222, 0.335), (0.015, sy * 0.222, 0.415), 0.052, m_boots, segs=14, name=f"BootCuff_{sy}")
+        # Arms slightly bent with smooth elbow pads reaching straight onto handlebar grips
+        add_tube(
+            [(-0.18, sy * 0.205, 1.25), (-0.02, sy * 0.285, 1.105), (0.195, sy * 0.315, 1.115)],
+            [0.062, 0.052, 0.042], m_jacket, segs=14, name=f"Arm_{sy}",
+        )
+        add_sphere((-0.02, sy * 0.285, 1.105), (0.054, 0.054, 0.054), m_jacket, segs=14, rings=10, name=f"Elbow_{sy}")
+        add_sphere((0.215, sy * 0.318, 1.112), (0.048, 0.042, 0.036), m_gloves, segs=14, name=f"Glove_{sy}")
+
+    export_fbx("SM_Rider_Classic", keep_world_origin=True)
+
+
 def render_assembled_preview():
     """Render orthographic side + 3/4 + silhouette overlay directly on top of the real reference photo."""
     import numpy as np
@@ -948,6 +998,8 @@ def render_assembled_preview():
         ("SM_FW_Spoke19", (0.695, 0.0, 0.340)),
         ("SM_RW_Spoke18", (-0.695, 0.0, 0.330)),
     ]
+    if os.environ.get("MYCLASSIC_SHOW_RIDER", "0") == "1":
+        parts.append(("SM_Rider_Classic", (0.0, 0.0, 0.0)))
     for stem, loc in parts:
         bpy.ops.import_scene.fbx(filepath=str(OUT_DIR / f"{stem}.fbx"))
         for o in bpy.context.selected_objects:
@@ -1034,6 +1086,7 @@ def main():
     build_wheels()
     build_guards_and_accessories()
     build_garage_studio()
+    build_rider()
     if os.environ.get("MYCLASSIC_RENDER_PREVIEW", "0") == "1":
         render_assembled_preview()
     print(f"Done generating photo-matched Classic 350 meshes into {OUT_DIR}")

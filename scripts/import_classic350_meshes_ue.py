@@ -163,6 +163,14 @@ def import_all() -> None:
     m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.0)
     m_mirror = _make_pbr_material(unreal, mat_pkg, "M_MirrorGlass", (0.82, 0.86, 0.90), 1.0, 0.04)
     m_dark_bore = _make_pbr_material(unreal, mat_pkg, "M_DarkBore", (0.005, 0.005, 0.006), 0.0, 0.95)
+    # Rider gear PBR materials
+    m_jacket = _make_pbr_material(unreal, mat_pkg, "M_Jacket", (0.095, 0.060, 0.040), 0.0, 0.72)
+    m_jeans = _make_pbr_material(unreal, mat_pkg, "M_Jeans", (0.055, 0.075, 0.115), 0.0, 0.90)
+    m_boots = _make_pbr_material(unreal, mat_pkg, "M_Boots", (0.032, 0.028, 0.026), 0.05, 0.58)
+    m_gloves = _make_pbr_material(unreal, mat_pkg, "M_Gloves", (0.028, 0.026, 0.028), 0.0, 0.68)
+    m_helmet = _make_pbr_material(unreal, mat_pkg, "M_Helmet", (0.042, 0.044, 0.048), 0.35, 0.22)
+    m_stripe = _make_pbr_material(unreal, mat_pkg, "M_HelmetStripe", (0.88, 0.78, 0.56), 0.0, 0.35)
+    m_visor = _make_pbr_material(unreal, mat_pkg, "M_Visor", (0.020, 0.024, 0.030), 0.85, 0.08)
 
     tank_mats = {
         "M_Tank_HalcyonBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", (0.025, 0.03, 0.038), 0.42, 0.14),
@@ -237,6 +245,19 @@ def import_all() -> None:
     _assign_materials_by_slot(meshes["SM_HL_LedGrillBlack"], {"Mat_BlackMetal": m_black, "Mat_DarkBore": m_dark_bore, "Mat_Lens": m_lens_led}, m_black)
     _assign_materials_by_slot(meshes["SM_Pan_LadakhAluminum"], {"Mat_Aluminum": m_alu, "Mat_BlackMetal": m_black}, m_alu)
     _assign_materials_by_slot(meshes["SM_Bash_Aluminum"], {}, m_alu)
+    _assign_materials_by_slot(
+        meshes["SM_Rider_Classic"],
+        {
+            "Mat_Jacket": m_jacket,
+            "Mat_Jeans": m_jeans,
+            "Mat_Boots": m_boots,
+            "Mat_Gloves": m_gloves,
+            "Mat_Helmet": m_helmet,
+            "Mat_HelmetStripe": m_stripe,
+            "Mat_Visor": m_visor,
+        },
+        m_jacket,
+    )
 
     for m in meshes.values():
         unreal.EditorAssetLibrary.save_loaded_asset(m)
@@ -259,6 +280,7 @@ def import_all() -> None:
     bp = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/BP_Classic350")
     cdo = unreal.get_default_object(bp.generated_class())
     cdo.get_editor_property("base_bike_mesh").set_static_mesh(base)
+    cdo.get_editor_property("rider_mesh").set_static_mesh(meshes["SM_Rider_Classic"])
     cdo.set_editor_property("ground_clearance_cm", 0.0)  # Wheels sit flush at Z=0
     cdo.get_editor_property("spring_arm").set_editor_property("target_arm_length", 310.0)
     cdo.get_editor_property("spring_arm").set_editor_property("socket_offset", unreal.Vector(0.0, 0.0, 72.0))

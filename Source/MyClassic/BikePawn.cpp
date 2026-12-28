@@ -21,6 +21,11 @@ ABikePawn::ABikePawn()
     RootComponent = BaseBikeMesh;
     BaseBikeMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 
+    RiderMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RiderMesh"));
+    RiderMesh->SetupAttachment(RootComponent);
+    RiderMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RiderMesh->SetVisibility(false);
+
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(RootComponent);
     SpringArm->TargetArmLength = 340.0f;
@@ -373,6 +378,11 @@ void ABikePawn::TravelToLevel(FName LevelName, bool bStartInRide)
 
 void ABikePawn::ApplyInputMode()
 {
+    if (RiderMesh)
+    {
+        // Hide rider in Garage Mode so mods remain fully visible; show seated rider while riding.
+        RiderMesh->SetVisibility(!bGarageMode);
+    }
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         PC->bShowMouseCursor = bGarageMode;
@@ -736,6 +746,11 @@ void ABikePawn::Tick(float DeltaTime)
     if (UStaticMeshComponent* Mir = EquippedPartMeshes.FindRef(EBikePartSlot::Mirrors))
     {
         Mir->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
+    }
+    if (RiderMesh && RiderMesh->IsVisible())
+    {
+        // Subtle body-english lean into corners relative to chassis roll.
+        RiderMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, bLowside ? 0.0f : CurrentLeanDeg * 0.14f));
     }
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())

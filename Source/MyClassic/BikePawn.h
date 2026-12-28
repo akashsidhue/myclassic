@@ -98,6 +98,9 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UStaticMeshComponent> BaseBikeMesh;
 
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMeshComponent> RiderMesh;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
     TObjectPtr<USpringArmComponent> SpringArm;
 
