@@ -227,3 +227,7 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Context:** Procedural WAV sounded synthetic on real JBL speakers (`myclassic-checks #11`); roadmap #2 calls for a real open-licensed exhaust loop.
 - **Decision:** Replaced `Art/classic_350/SFX_Classic350_Idle.wav` with a mastered loop cut from Wikimedia Commons `Lextek_CP8C_Exhaust_Sound-_Suzuki_SV650_(15-17).ogg` (**CC BY 3.0**, `Lextek Products`, credited in `CREDITS.md`): `ss=1.20s, t=2.80s` steady idle, pitched `0.64x` (~`70 Hz` warm single-cylinder thump feel), `55 Hz` HPF / `1400 Hz` LPF (zero `tanh` overdrive), normalized `-2.5 dBFS` (`pk=0.750, rms=0.166`), and `0.45 s` equal-power crossfade (`seam_delta=0.0009`).
 - **Why:** Genuine recorded combustion resonance, zero clipping/fizz on JBL Flip 5 speakers, properly attributed CC BY 3.0 license, and keeps existing `ExhaustPitch` mod multipliers working seamlessly in `ABikePawn`.
+
+## D-032: Replaced SV650 with authentic Royal Enfield Bullet 350 recording (CC BY 4.0)
+- **Context:** User rightly rejected the pitched-down Suzuki SV650 V-twin audio (wrong engine cadence for a Royal Enfield single-cylinder).
+- **Decision:** Replaced `Art/classic_350/SFX_Classic350_Idle.wav` with **Freesound #158738 (`BulletJuneEdited192012.wav` by `Calcuttan`, CC BY 4.0)** — a **real 1986 Royal Enfield Bullet 350 idle** at **100% original pitch** (`ss=8.0s, t=6.5s`), gentle `48 Hz` HPF / `3200 Hz` LPF (zero `tanh` overdrive), `-2.5 dBFS` peak, `0.55 s` equal-power crossfade loop. Credited in `CREDITS.md`.
