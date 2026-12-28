@@ -246,7 +246,7 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
     _finish(obj, mat, smooth=True)
     if stitch_mat:
         pts_l, pts_r = [], []
-        for i in range(1, u_steps):
+        for i in range(2, u_steps - 1):
             t = i / u_steps
             x = x_start + t * (x_end - x_start)
             w = width * (0.44 + 0.56 * math.sin(min(1.0, (1.0 - t) * 1.10) * math.pi * 0.68 + 0.28))
@@ -255,9 +255,9 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
                 top += lip_h * ((1.0 - t / 0.30) ** 1.4)
             elif t > 0.76:
                 top += lip_h * 0.22 * ((t - 0.76) / 0.24)
-            z = top - 0.022
-            pts_l.append((x, w * 0.42, z))
-            pts_r.append((x, -w * 0.42, z))
+            z = top - 0.030
+            pts_l.append((x, w * 0.39, z))
+            pts_r.append((x, -w * 0.39, z))
         add_tube(pts_l, [0.0032] * len(pts_l), stitch_mat, segs=6, name=f"{name}_PipingL")
         add_tube(pts_r, [0.0032] * len(pts_r), stitch_mat, segs=6, name=f"{name}_PipingR")
     return obj

@@ -83,6 +83,15 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetRearBrakeForce() const { return RearBrakeForce; }
 
+    UFUNCTION(BlueprintPure, Category = "Bike|Braking")
+    bool IsAbsEnabled() const { return bAbsEnabled; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Braking")
+    bool IsAbsActive() const { return bAbsActive; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetFuelLiters() const { return FuelLiters; }
+
 protected:
     virtual void BeginPlay() override;
 
@@ -127,6 +136,7 @@ private:
     void ShiftUp();
     void ShiftDown();
     void ToggleAutoShift();
+    void ToggleAbs();
     void ZoomCamera(float DeltaLength);
     void ZoomIn();
     void ZoomOut();
@@ -166,4 +176,11 @@ private:
     int32 CurrentGear = 1;
     float GripUsage = 0.0f;
     float LongAccelMps2 = 0.0f;
+    bool bAbsEnabled = true;
+    bool bAbsActive = false;
+    // Factory Classic 350 tank holds 13.0 L; 195 kg kerb spec is measured at 90% fuel (11.7 L).
+    float FuelLiters = 11.7f;
+    float FrontWheelAngleDeg = 0.0f;
+    float RearWheelAngleDeg = 0.0f;
+    float VisualSteerYawDeg = 0.0f;
 };

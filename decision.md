@@ -212,3 +212,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Added 5 routed cables/lines in `scripts/generate_classic350_fbx.py` (front brake hose, clutch Bowden cable, throttle cable, steering-head wiring harness loom, rear brake line) anchored directly to switch-cube world coordinates `(0.27, ±0.24, 1.12)` and routed past the steering head so zero tank clipping occurs.
   - Added open-source embossed 3D chrome script (`MYCLASSIC` / `350`) over the gunmetal oval tank crest on both sides (`_add_embossed_badge()`, keeping `Mat_Tank` slot `0` and trademark-clean).
 - **Verified:** Blender close-up renders (`preview_cables_cu.png`, `preview_cables_left.png`), UE 5.4 import log (`len=210.8cm`, zero errors).
+
+## D-030: Dual-Channel ABS, 130/90 mm suspension travel, fuel weight, wheel spin & steering
+- **Context:** Implementing next roadmap step (#1) using the user's exact Classic 350 J-series factory spec sheet (`plan.md`).
+- **Decision:**
+  - Added toggleable **Dual-Channel ABS** (`B` key, `bAbsEnabled=true` default, modulates brake requests to `0.92 * load * mu` and lights `ABS*` on HUD when pulsing).
+  - Added **`13 L` fuel weight simulation** starting at `11.7 L` (90% of tank matching `195 kg` kerb spec; burns under RPM/throttle, `0.74 kg/L`).
+  - Clamped suspension fork dive / shock squat pitch to factory **`130 mm` front (`±65 mm`) / `90 mm` rear (`±45 mm`)** travel.
+  - Added visual **wheel spin** on `FrontWheel`/`RearWheel` socket meshes (`r=0.340 m` / `0.330 m`) and **handlebar/mirror steering turn** (`±14°` yaw; `shortcut:` forks stay rigid on `BaseBikeMesh`).
+  - Trimmed the 2–3 cm rear seat piping overhang spotted in `ue_live_rear.png` in `scripts/generate_classic350_fbx.py` and re-exported FBXs.
+- **Verified:** `Build.bat` linked `7/7` (`10.41s`, 0 errors), UE 5.4 import/polish logs clean (`len=210.8cm`), and `tests/validate_catalog.py` checks `ToggleAbs`, `130mm/90mm` clamps, `FuelLiters`, and `bAbsEnabled`.

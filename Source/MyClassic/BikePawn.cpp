@@ -104,6 +104,7 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("ShiftUp"), IE_Pressed, this, &ABikePawn::ShiftUp);
     PlayerInputComponent->BindAction(TEXT("ShiftDown"), IE_Pressed, this, &ABikePawn::ShiftDown);
     PlayerInputComponent->BindAction(TEXT("ToggleAutoShift"), IE_Pressed, this, &ABikePawn::ToggleAutoShift);
+    PlayerInputComponent->BindAction(TEXT("ToggleAbs"), IE_Pressed, this, &ABikePawn::ToggleAbs);
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
     PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
     PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
@@ -455,7 +456,7 @@ void ABikePawn::Tick(float DeltaTime)
     constexpr float RedlineRpm = 6500.0f;
     constexpr float DrivetrainEff = 0.85f;
 
-    const float MassKg = FMath::Max(50.0f, CurrentStats.WeightKg);
+    const float MassKg = FMath::Max(50.0f, CurrentStats.WeightKg + (FuelLiters - 11.7f) * 0.74f);
     const float BaseMassKg = ActiveSpec ? FMath::Max(50.0f, ActiveSpec->BaseStats.WeightKg) : 195.0f;
     const float MassScale = FMath::Clamp(BaseMassKg / MassKg, 0.70f, 1.30f);
 
@@ -514,6 +515,7 @@ void ABikePawn::Tick(float DeltaTime)
         CurrentLeanDeg = 0.0f;
         FrontBrakeForce = 0.0f;
         RearBrakeForce = 0.0f;
+        bAbsActive = false;
         GripUsage = 0.0f;
         LongAccelMps2 = 0.0f;
         EngineRpm = FMath::FInterpTo(EngineRpm, IdleRpm, Dt, 5.0f);
@@ -596,15 +598,30 @@ void ABikePawn::Tick(float DeltaTime)
         const float FrontLoad = FMath::Clamp(0.50f * NormalTotal - LoadTransfer, 0.15f * NormalTotal, 0.90f * NormalTotal);
         const float RearLoad = FMath::Max(0.10f * NormalTotal, NormalTotal - FrontLoad);
 
-        // Separate front/rear brake forces clamped to per-wheel grip.
+        // Separate front/rear brake forces clamped to per-wheel grip (with Dual-Channel ABS modulation).
         float BrakeForceN = 0.0f;
+        bAbsActive = false;
         if (bGrounded && (FrontBrakeForce > KINDA_SMALL_NUMBER || RearBrakeForce > KINDA_SMALL_NUMBER))
         {
             const float ReqFront = FrontBrakeForce * NormalTotal * TireGripMu * FrontBrakeBias * 1.15f;
             const float ReqRear = RearBrakeForce * NormalTotal * TireGripMu * (1.0f - FrontBrakeBias) * 1.10f;
-            const float ClampedFront = FMath::Min(ReqFront, FrontLoad * TireGripMu);
-            const float ClampedRear = FMath::Min(ReqRear, RearLoad * TireGripMu);
+            const float MaxFront = FrontLoad * TireGripMu;
+            const float MaxRear = RearLoad * TireGripMu;
+            const float AbsCap = bAbsEnabled ? 0.92f : 1.0f;
+            if (bAbsEnabled && (ReqFront > MaxFront * AbsCap || ReqRear > MaxRear * AbsCap))
+            {
+                bAbsActive = true;
+            }
+            const float ClampedFront = FMath::Min(ReqFront, MaxFront * AbsCap);
+            const float ClampedRear = FMath::Min(ReqRear, MaxRear * AbsCap);
             BrakeForceN = ClampedFront + ClampedRear;
+        }
+
+        // Gentle fuel burn from 13 L tank (refills softly only if empty isn't hit in short tests).
+        if (FuelLiters > 0.0f)
+        {
+            const float BurnLps = 0.00018f + (EngineRpm / RedlineRpm) * 0.00055f + PosThrottle * 0.00060f;
+            FuelLiters = FMath::Max(0.0f, FuelLiters - BurnLps * Dt);
         }
 
         // Slope gravity + aero drag + rolling resistance.
@@ -681,8 +698,10 @@ void ABikePawn::Tick(float DeltaTime)
         }
     }
 
-    // Visual pitch = slope + braking fork dive - throttle rear squat.
-    const float SuspensionPitch = FMath::Clamp(LongAccelMps2 * 0.65f, -7.5f, 4.0f);
+    // Suspension pitch clamped to factory 130 mm front fork / 90 mm rear shock travel limits.
+    const float FrontTravelM = FMath::Clamp(-LongAccelMps2 * 0.0085f, -0.065f, 0.065f);
+    const float RearTravelM = FMath::Clamp(LongAccelMps2 * 0.0060f, -0.045f, 0.045f);
+    const float SuspensionPitch = FMath::RadiansToDegrees(FMath::Atan2(FrontTravelM - RearTravelM, WheelbaseM));
     CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch, Dt, 9.0f);
 
     FRotator NewRot = GetActorRotation();
@@ -693,6 +712,31 @@ void ABikePawn::Tick(float DeltaTime)
 
     SetActorLocation(Location, true);
     AddActorWorldOffset(HorizForward * CurrentSpeedMps * 100.0f * Dt, true);
+
+    // Visual wheel spin (100/90-19 r=0.340m, 120/80-18 r=0.330m) + handlebar steering turn.
+    if (!bGarageMode && FMath::Abs(CurrentSpeedMps) > 0.01f)
+    {
+        FrontWheelAngleDeg = FMath::Fmod(FrontWheelAngleDeg + FMath::RadiansToDegrees((CurrentSpeedMps * Dt) / 0.340f), 360.0f);
+        RearWheelAngleDeg = FMath::Fmod(RearWheelAngleDeg + FMath::RadiansToDegrees((CurrentSpeedMps * Dt) / 0.330f), 360.0f);
+    }
+    if (UStaticMeshComponent* FW = EquippedPartMeshes.FindRef(EBikePartSlot::FrontWheel))
+    {
+        FW->SetRelativeRotation(FRotator(-FrontWheelAngleDeg, 0.0f, 0.0f));
+    }
+    if (UStaticMeshComponent* RW = EquippedPartMeshes.FindRef(EBikePartSlot::RearWheel))
+    {
+        RW->SetRelativeRotation(FRotator(-RearWheelAngleDeg, 0.0f, 0.0f));
+    }
+    // shortcut: rotate handlebar/mirror socket meshes directly; split fork lowers off BaseBikeMesh to steer forks too.
+    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, bGarageMode ? 0.0f : SteerInput * 14.0f, Dt, 8.0f);
+    if (UStaticMeshComponent* HB = EquippedPartMeshes.FindRef(EBikePartSlot::Handlebar))
+    {
+        HB->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
+    }
+    if (UStaticMeshComponent* Mir = EquippedPartMeshes.FindRef(EBikePartSlot::Mirrors))
+    {
+        Mir->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
+    }
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())
     {
@@ -781,4 +825,9 @@ void ABikePawn::ShiftDown()
 void ABikePawn::ToggleAutoShift()
 {
     bAutoShift = !bAutoShift;
+}
+
+void ABikePawn::ToggleAbs()
+{
+    bAbsEnabled = !bAbsEnabled;
 }

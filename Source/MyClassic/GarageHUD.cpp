@@ -85,13 +85,16 @@ void AGarageHUD::DrawHUD()
         const float GripPct = Bike->GetGripUsage();
         const FLinearColor GripColor = GripPct > 0.90f ? FLinearColor(0.95f, 0.22f, 0.18f)
             : (GripPct > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.32f, 0.72f, 0.96f));
+        const FString AbsTag = Bike->IsAbsEnabled() ? (Bike->IsAbsActive() ? TEXT(" ABS*") : TEXT(" ABS")) : TEXT(" NO-ABS");
         DrawText(
-            FString::Printf(TEXT("RPM: %.0f   |   GRIP: %.0f%%   |   B:%s%s"),
+            FString::Printf(TEXT("RPM: %.0f  |  GRIP: %.0f%%  |  B:%s%s%s  |  %.1fL"),
                 Bike->GetEngineRpm(),
                 GripPct * 100.0f,
                 Bike->GetFrontBrakeForce() > 0.05f ? TEXT("F") : TEXT("-"),
-                Bike->GetRearBrakeForce() > 0.05f ? TEXT("R") : TEXT("-")),
-            GripColor, PX + 14.0f, PY + 56.0f, Font, 0.92f);
+                Bike->GetRearBrakeForce() > 0.05f ? TEXT("R") : TEXT("-"),
+                *AbsTag,
+                Bike->GetFuelLiters()),
+            GripColor, PX + 14.0f, PY + 56.0f, Font, 0.90f);
         DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f, PY + 76.0f, PW - 28.0f, 6.0f);
         DrawRect(GripColor, PX + 14.0f, PY + 76.0f, (PW - 28.0f) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f);
 
@@ -99,7 +102,7 @@ void AGarageHUD::DrawHUD()
             FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx"),
                 Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch),
             FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f, PY + 90.0f, Font, 0.90f);
-        DrawText(TEXT("E/Q Shift  |  T Auto  |  Space Front  |  S Rear"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 112.0f, Font, 0.86f);
+        DrawText(TEXT("E/Q Shift | T Auto | B ABS | Space F | S R"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 112.0f, Font, 0.84f);
 
         DrawButton(PX + 14.0f, PY + 140.0f, 146.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)

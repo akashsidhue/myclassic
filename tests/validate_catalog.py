@@ -120,6 +120,13 @@ def check_bike_sim_physics() -> None:
     assert safe_grip < 0.80, f"25deg lean should stay safe: {safe_grip:.2f}"
     assert lowside_grip > 1.18, f"Hard brake at 40deg lean must exceed lowside limit: {lowside_grip:.2f}"
 
+    # Factory Classic 350 ABS / fuel / suspension travel checks
+    input_ini = (ROOT / "Config" / "DefaultInput.ini").read_text(encoding="utf-8")
+    pawn_cpp = (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert 'ActionName="ToggleAbs"' in input_ini, "Missing ToggleAbs binding in DefaultInput.ini"
+    assert "0.065f" in pawn_cpp and "0.045f" in pawn_cpp, "Missing 130mm/90mm suspension travel clamps"
+    assert "FuelLiters" in pawn_cpp and "bAbsEnabled" in pawn_cpp, "Missing ABS/fuel simulation in BikePawn.cpp"
+
 
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
