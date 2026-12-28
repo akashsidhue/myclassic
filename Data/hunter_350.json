@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "bike": {
+    "bike_id": "hunter_350",
+    "display_name": "Hunter 350",
+    "manufacturer": "Royal Enfield",
+    "engine": "349cc J-Series Air-Oil Cooled Single",
+    "base_stats": {
+      "weight_kg": 181.0,
+      "torque_nm": 27.0,
+      "peak_power_bhp": 20.2,
+      "exhaust_pitch": 1.05
+    },
+    "default_parts": [
+      "hunter_exh_stock_stubby",
+      "hunter_hb_stock_flat",
+      "hunter_seat_stock_bench",
+      "hunter_fw_alloy_17",
+      "hunter_rw_alloy_17",
+      "hunter_mir_stock_round",
+      "hunter_hl_stock_halogen",
+      "hunter_paint_dapper_grey"
+    ]
+  },
+  "parts": [
+    {
+      "part_id": "hunter_exh_stock_stubby",
+      "display_name": "Stock Stubby Muffler",
+      "slot": "Exhaust",
+      "attach_socket": "socket_exhaust",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_exh_ss_moto",
+      "display_name": "SS Moto Free-Flow Slip-On",
+      "slot": "Exhaust",
+      "attach_socket": "socket_exhaust",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": -1.8, "torque_nm": 1.0, "peak_power_bhp": 1.2, "exhaust_pitch": -0.14 }
+    },
+    {
+      "part_id": "hunter_hb_stock_flat",
+      "display_name": "Stock Flat Roadster Bar",
+      "slot": "Handlebar",
+      "attach_socket": "socket_handlebar",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_hb_clipon_low",
+      "display_name": "Low Cafe Clip-On",
+      "slot": "Handlebar",
+      "attach_socket": "socket_handlebar",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": -0.4, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_seat_stock_bench",
+      "display_name": "Stock Single Bench",
+      "slot": "Seat",
+      "attach_socket": "socket_seat",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_seat_signature_ribbed",
+      "display_name": "Signature Ribbed Bench",
+      "slot": "Seat",
+      "attach_socket": "socket_seat",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.6, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_fw_alloy_17",
+      "display_name": "17\" Cast Alloy (110/70-17)",
+      "slot": "FrontWheel",
+      "attach_socket": "socket_front_wheel",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_rw_alloy_17",
+      "display_name": "17\" Cast Alloy (140/70-17)",
+      "slot": "RearWheel",
+      "attach_socket": "socket_rear_wheel",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_guard_compact_black",
+      "display_name": "Compact Engine Guard",
+      "slot": "CrashGuard",
+      "attach_socket": "socket_crash_guard",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 2.6, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_ws_flyscreen_tinted",
+      "display_name": "Tinted Flyscreen",
+      "slot": "Windshield",
+      "attach_socket": "socket_windshield",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.7, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_mir_stock_round",
+      "display_name": "Stock Round Black",
+      "slot": "Mirrors",
+      "attach_socket": "socket_mirrors",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_mir_barend_touring",
+      "display_name": "Bar-End Touring",
+      "slot": "Mirrors",
+      "attach_socket": "socket_mirrors",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": -0.2, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_hl_stock_halogen",
+      "display_name": "Stock Halogen Round",
+      "slot": "Headlamp",
+      "attach_socket": "socket_headlamp",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_bash_black_alu",
+      "display_name": "Black Aluminum Sump Guard",
+      "slot": "BashPlate",
+      "attach_socket": "socket_bash_plate",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 1.6, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_paint_dapper_grey",
+      "display_name": "Dapper Grey",
+      "slot": "FuelTankPaint",
+      "attach_socket": "socket_tank",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    },
+    {
+      "part_id": "hunter_paint_rebel_blue",
+      "display_name": "Rebel Blue",
+      "slot": "FuelTankPaint",
+      "attach_socket": "socket_tank",
+      "compatible_bikes": ["hunter_350"],
+      "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 }
+    }
+  ]
+}

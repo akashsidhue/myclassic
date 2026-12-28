@@ -121,16 +121,18 @@
 - [ ] Playtest & polish in PIE: road width/collision/elevation feel, camera chase height, and exhaust audio upgrade (real CC0 recording)
 
 ### Phase 3 — Indian Riding Atmosphere & Life
-- [ ] Time-of-day lighting (dawn / golden hour / night headlamp beam) & **monsoon rain / wet road reflections**
-- [ ] Roadside **chai tapri** / fuel station pit stop landmark
-- [ ] Basic Indian road life & hazards (auto-rickshaws, trucks, buses, cows, speedbreakers, potholes) + working **horn**
+- [x] Time-of-day lighting (`N`: Golden Hour / Dusk / Night / Dawn / Noon + headlamp beam `H`) & **monsoon rain / wet road reflections** (`R` + diagonal rain streaks overlay)
+- [x] Roadside **chai tapri** pit stop landmark (`P` to refuel to `13.0 L` & rest)
+- [x] Working **horn** (`F`, speaker-safe dual-tone `.wav`) + **speedbreakers** (`s=95, 235, 365 m` aligned to road spline)
+- [ ] Basic Indian road traffic (auto-rickshaws, trucks, buses)
 
 ### Phase 4 — Physics Upgrade, More Regions & Community Mods
 - [x] Replace `shortcut:` ground-trace kinematics in `BikePawn.cpp` with custom realistic 2-wheel simulator physics (5-speed gearbox `E`/`Q` + Auto `T`, J-series torque curve, dual-wheel raycasts, aero drag, weight transfer, separate Front/Rear brakes, friction circle + lowside reset)
-- [ ] Add manual clutch, surface-specific grip (wet monsoon asphalt / gravel shoulder), and visual wheel/fork animation
-- [ ] Expand open-world regions (Konkan coast, Rajasthan desert highway, Ladakh passes, Western Ghats)
-- [ ] Add more real-world bikes (Hunter 350, Meteor 350, Himalayan 450, Interceptor 650) via `Data/*.json`
-- [ ] Initialize Git + GitHub open-source repo with contributor guide (`CONTRIBUTING.md`) for adding bikes/mods/regions
+- [x] Add **manual clutch** (`LeftShift`), surface-specific grip (dry/wet asphalt, gravel shoulder, grass), and visual wheel/handlebar/rider animation
+- [ ] Split front fork lowers off `BaseBikeMesh` to steer visually with handlebars
+- [ ] Expand open-world regions (Konkan coast, Rajasthan desert highway, Ladakh passes)
+- [x] Add second real-world bike spec (`Data/hunter_350.json`, validated by `tests/validate_catalog.py`); 3D meshes & remaining models (Meteor 350, Himalayan 450, Interceptor 650) next
+- [ ] Push to dedicated GitHub repo + contributor guide (`CONTRIBUTING.md`) for adding bikes/mods/regions
 
 ## 7. Finalized Choices
 

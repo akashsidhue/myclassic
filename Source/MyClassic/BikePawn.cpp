@@ -149,6 +149,10 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("CycleTimeOfDay"), IE_Pressed, this, &ABikePawn::CycleTimeOfDay);
     PlayerInputComponent->BindAction(TEXT("ToggleMonsoon"), IE_Pressed, this, &ABikePawn::ToggleMonsoon);
     PlayerInputComponent->BindAction(TEXT("ToggleHeadlamp"), IE_Pressed, this, &ABikePawn::ToggleHeadlamp);
+    PlayerInputComponent->BindAction(TEXT("Horn"), IE_Pressed, this, &ABikePawn::SoundHorn);
+    PlayerInputComponent->BindAction(TEXT("InteractTapri"), IE_Pressed, this, &ABikePawn::InteractTapri);
+    PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Pressed, this, &ABikePawn::StartClutch);
+    PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Released, this, &ABikePawn::StopClutch);
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
     PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
     PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
@@ -705,9 +709,9 @@ void ABikePawn::Tick(float DeltaTime)
         FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, bFrontBraking ? 1.0f : 0.0f, Dt, bFrontBraking ? 3.8f : 7.0f);
         RearBrakeForce = FMath::FInterpConstantTo(RearBrakeForce, bRearBrakeInput ? 1.0f : 0.0f, Dt, bRearBrakeInput ? 4.5f : 7.0f);
 
-        // Engine RPM from rear wheel speed in active gear.
+        // Engine RPM from rear wheel speed in active gear (or free-rev when clutch is pulled).
         const float TotalRatio = GearRatios[FMath::Clamp(CurrentGear, 0, 5)] * PrimaryFinalRatio;
-        if (CurrentGear > 0 && TotalRatio > 0.0f)
+        if (!bClutchHeld && CurrentGear > 0 && TotalRatio > 0.0f)
         {
             const float WheelRpm = (FMath::Max(0.0f, CurrentSpeedMps) / (TWO_PI * RearWheelRadiusM)) * 60.0f;
             const float TargetRpm = FMath::Clamp(WheelRpm * TotalRatio, IdleRpm, RedlineRpm);
@@ -720,7 +724,7 @@ void ABikePawn::Tick(float DeltaTime)
         }
 
         // Optional auto-shift (toggle with T).
-        if (bAutoShift && CurrentGear > 0)
+        if (bAutoShift && !bClutchHeld && CurrentGear > 0)
         {
             if (EngineRpm > 5400.0f && CurrentGear < 5 && PosThrottle > 0.2f)
             {
@@ -732,9 +736,9 @@ void ABikePawn::Tick(float DeltaTime)
             }
         }
 
-        // Drive & engine braking force at rear tire (cuts power cleanly when tank is empty!).
+        // Drive & engine braking force at rear tire (disengaged on clutch hold or empty tank).
         float DriveForceN = 0.0f;
-        if (bGrounded && CurrentGear > 0 && TotalRatio > 0.0f)
+        if (bGrounded && !bClutchHeld && CurrentGear > 0 && TotalRatio > 0.0f)
         {
             if (FuelLiters > 0.0f && PosThrottle > 0.05f && EngineRpm < RedlineRpm - 60.0f)
             {
@@ -925,6 +929,39 @@ void ABikePawn::Tick(float DeltaTime)
     {
         const float RpmRatio = FMath::Clamp((EngineRpm - IdleRpm) / (RedlineRpm - IdleRpm), 0.0f, 1.0f);
         ExhaustAudio->SetPitchMultiplier((0.76f + RpmRatio * 1.18f) * CurrentStats.ExhaustPitch);
+    }
+
+    // Chai Tapri roadside pit-stop proximity check (cached once per level load).
+    if (TapriToastTimer > 0.0f)
+    {
+        TapriToastTimer = FMath::Max(0.0f, TapriToastTimer - Dt);
+    }
+    bNearChaiTapri = false;
+    if (!bGarageMode && GetWorld())
+    {
+        if (!bTapriSearched)
+        {
+            bTapriSearched = true;
+            TArray<AActor*> Found;
+            UGameplayStatics::GetAllActorsOfClass(GetWorld(), AActor::StaticClass(), Found);
+            for (AActor* A : Found)
+            {
+                if (A && A->GetName().Contains(TEXT("ChaiTapri")))
+                {
+                    CachedChaiTapri = A;
+                    break;
+                }
+            }
+        }
+        if (AActor* Tapri = CachedChaiTapri.Get())
+        {
+            bNearChaiTapri = (FVector::Dist2D(GetActorLocation(), Tapri->GetActorLocation()) <= 1400.0f && GetSpeedKmh() < 12.0f);
+        }
+        else if (GetWorld()->GetMapName().Contains(TEXT("WesternGhats")))
+        {
+            // Fallback to known ChaiTapri pull-out world coords (172 m, 6.2 m) if actor label isn't preserved in cooked builds.
+            bNearChaiTapri = (FVector::Dist2D(GetActorLocation(), FVector(17200.0f, 620.0f, 858.0f)) <= 1400.0f && GetSpeedKmh() < 12.0f);
+        }
     }
     UpdateVehicleLights();
 }
@@ -1205,6 +1242,33 @@ void ABikePawn::ToggleHeadlamp()
         HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
     }
     UpdateVehicleLights();
+}
+
+void ABikePawn::SoundHorn()
+{
+    if (!bGarageMode && HornSound)
+    {
+        UGameplayStatics::PlaySound2D(this, HornSound, 0.70f);
+    }
+}
+
+void ABikePawn::InteractTapri()
+{
+    if (!bGarageMode && bNearChaiTapri)
+    {
+        FuelLiters = 13.0f;
+        TapriToastTimer = 2.0f;
+    }
+}
+
+void ABikePawn::StartClutch()
+{
+    bClutchHeld = true;
+}
+
+void ABikePawn::StopClutch()
+{
+    bClutchHeld = false;
 }
 
 void ABikePawn::ApplyAtmosphere()

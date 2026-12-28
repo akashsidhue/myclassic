@@ -197,34 +197,28 @@ def check_round5_regressions() -> None:
     assert "def remove_stale_hlods(" in land_py, "Missing stale HLOD removal helper"
 
 
-def main() -> None:
-    uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
-    assert uproject["FileVersion"] == 3
-    assert any(m["Name"] == "MyClassic" for m in uproject["Modules"])
-
-    slots = parse_cpp_slots(ROOT / "Source" / "MyClassic" / "BikeModTypes.h")
-    catalog = json.loads((ROOT / "Data" / "classic_350.json").read_text(encoding="utf-8"))
-
+def _validate_single_catalog(catalog_path: Path, slots: set[str]):
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     bike = catalog["bike"]
     parts = catalog["parts"]
     parts_by_id = {}
 
     for part in parts:
         pid = part["part_id"]
-        assert pid not in parts_by_id, f"Duplicate part_id: {pid}"
-        assert part["slot"] in slots, f"Unknown slot '{part['slot']}' on {pid}"
-        assert part["attach_socket"], f"Missing attach_socket on {pid}"
+        assert pid not in parts_by_id, f"Duplicate part_id: {pid} in {catalog_path.name}"
+        assert part["slot"] in slots, f"Unknown slot '{part['slot']}' on {pid} in {catalog_path.name}"
+        assert part["attach_socket"], f"Missing attach_socket on {pid} in {catalog_path.name}"
         parts_by_id[pid] = part
 
     seen_default_slots = set()
     total = dict(bike["base_stats"])
     for pid in bike["default_parts"]:
-        assert pid in parts_by_id, f"Default part missing: {pid}"
+        assert pid in parts_by_id, f"Default part missing: {pid} in {catalog_path.name}"
         part = parts_by_id[pid]
-        assert part["slot"] not in seen_default_slots, f"Duplicate default slot: {part['slot']}"
+        assert part["slot"] not in seen_default_slots, f"Duplicate default slot: {part['slot']} in {catalog_path.name}"
         seen_default_slots.add(part["slot"])
         compat = part["compatible_bikes"]
-        assert not compat or bike["bike_id"] in compat, f"Default part {pid} incompatible"
+        assert not compat or bike["bike_id"] in compat, f"Default part {pid} incompatible in {catalog_path.name}"
         for k, v in part["stat_delta"].items():
             total[k] += v
 
@@ -232,6 +226,32 @@ def main() -> None:
     assert total["torque_nm"] >= 1.0
     assert total["peak_power_bhp"] >= 1.0
     assert 0.5 <= total["exhaust_pitch"] <= 2.0
+    return len(parts), total
+
+
+def main() -> None:
+    uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
+    assert uproject["FileVersion"] == 3
+    assert any(m["Name"] == "MyClassic" for m in uproject["Modules"])
+
+    slots = parse_cpp_slots(ROOT / "Source" / "MyClassic" / "BikeModTypes.h")
+    catalogs = sorted((ROOT / "Data").glob("*.json"))
+    assert len(catalogs) >= 2, f"Expected multi-bike catalogs, found {[c.name for c in catalogs]}"
+    total_parts = 0
+    classic_total = None
+    for cat_path in catalogs:
+        n_parts, total = _validate_single_catalog(cat_path, slots)
+        total_parts += n_parts
+        if cat_path.name == "classic_350.json":
+            classic_total = total
+    assert classic_total is not None
+
+    input_ini = (ROOT / "Config" / "DefaultInput.ini").read_text(encoding="utf-8")
+    for act in ("Horn", "InteractTapri", "Clutch"):
+        assert f'ActionName="{act}"' in input_ini, f"Missing {act} binding in DefaultInput.ini"
+    road_cpp = (ROOT / "Source" / "MyClassic" / "GhatRoadActor.cpp").read_text(encoding="utf-8")
+    assert "FVector(1.10f, 7.40f, 0.18f)" in road_cpp, "Speedbreaker BasicShapes/Cube scale bug!"
+    assert (ROOT / "scripts" / "generate_horn_wav.py").exists(), "Missing generate_horn_wav.py"
 
     check_importer_script(slots)
     cpp_count = check_cpp_pairs()
@@ -245,9 +265,9 @@ def main() -> None:
     check_round5_regressions()
 
     print(
-        f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "
+        f"OK: myclassic | {len(catalogs)} bikes ({total_parts} parts) across {len(slots)} slots, {cpp_count} C++ pairs, "
         f"importer + rename + slope + braking math checked | "
-        f"default build: {total['weight_kg']}kg, {total['torque_nm']}Nm, {total['peak_power_bhp']}bhp"
+        f"default classic_350: {classic_total['weight_kg']}kg, {classic_total['torque_nm']}Nm, {classic_total['peak_power_bhp']}bhp"
     )
 
 

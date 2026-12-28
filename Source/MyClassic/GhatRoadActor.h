@@ -54,5 +54,8 @@ private:
     TArray<TObjectPtr<USplineMeshComponent>> RoadSegments;
 
     UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> SpeedBreakers;
+
+    UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetAsphaltMID;
 };

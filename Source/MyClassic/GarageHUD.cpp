@@ -61,19 +61,37 @@ void AGarageHUD::DrawHUD()
 
     if (!Bike->IsGarageMode())
     {
+        // Zero-VRAM diagonal monsoon rain streaks tilted slightly by bike speed & lean.
+        if (Bike->IsMonsoonEnabled() && GetWorld())
+        {
+            const float Time = GetWorld()->GetTimeSeconds();
+            const float WindX = -14.0f - Bike->GetSpeedKmh() * 0.16f + Bike->GetLeanAngleDeg() * 0.35f;
+            const FLinearColor DropCol(0.76f, 0.85f, 0.98f, 0.24f);
+            for (int32 i = 0; i < 110; ++i)
+            {
+                const float SeedX = FMath::Frac(FMath::Sin(i * 12.9898f) * 43758.5453f);
+                const float SeedY = FMath::Frac(FMath::Sin(i * 78.233f) * 24634.6345f);
+                const float Speed = 1.15f + 0.55f * FMath::Frac(i * 0.37f);
+                const float X = FMath::Fmod(SeedX * Canvas->SizeX + Time * WindX * 14.0f * Speed + Canvas->SizeX * 4.0f, Canvas->SizeX);
+                const float Y = FMath::Fmod(SeedY * Canvas->SizeY + Time * 920.0f * Speed, Canvas->SizeY);
+                DrawLine(X, Y, X + WindX * 0.65f, Y + 24.0f + 10.0f * (Speed - 1.0f), DropCol, 1.15f);
+            }
+        }
+
         const float PX = 28.0f;
         // Offset below UE5 top-left Shift+F1 pill so HUD stays unobstructed.
         const float PY = 68.0f;
-        const float PW = 356.0f;
+        const float PW = 368.0f;
         DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.94f), PX, PY, PW, 214.0f);
         DrawRect(Gold, PX, PY, PW, 3.0f);
 
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
+        const FString ClutchTag = Bike->IsClutchHeld() ? TEXT(" CL") : TEXT("");
         DrawText(
-            FString::Printf(TEXT("%.0f km/h  |  G%s%s  |  R%.0f° P%.0f°"),
-                Bike->GetSpeedKmh(), *GearStr, *AutoTag, Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()),
-            Gold, PX + 14.0f, PY + 12.0f, Font, 1.10f);
+            FString::Printf(TEXT("%.0f km/h  |  G%s%s%s  |  R%.0f° P%.0f°"),
+                Bike->GetSpeedKmh(), *GearStr, *AutoTag, *ClutchTag, Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()),
+            Gold, PX + 14.0f, PY + 12.0f, Font, 1.08f);
 
         // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
         const float RpmFrac = FMath::Clamp(0.05f + 0.95f * ((Bike->GetEngineRpm() - 1050.0f) / 5450.0f), 0.05f, 1.0f);
@@ -118,13 +136,26 @@ void AGarageHUD::DrawHUD()
                 Bike->IsHeadlampEnabled() ? TEXT("ON") : TEXT("OFF"),
                 Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
             FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f, PY + 110.0f, Font, 0.86f);
-        DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | T Auto"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 128.0f, Font, 0.74f);
-        DrawText(TEXT("B ABS | M Blur | N Time | R Rain | H Light"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 144.0f, Font, 0.74f);
+        DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 128.0f, Font, 0.72f);
+        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Lt | F Horn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 144.0f, Font, 0.72f);
 
         DrawButton(PX + 14.0f, PY + 170.0f, 156.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
         {
-            DrawButton(PX + 182.0f, PY + 170.0f, 160.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            DrawButton(PX + 182.0f, PY + 170.0f, 172.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+        }
+
+        if (Bike->ShouldShowRefuelToast() || Bike->IsNearChaiTapri())
+        {
+            const FString Prompt = Bike->ShouldShowRefuelToast()
+                ? TEXT("REFUELED 13.0L  —  CHAI BREAK!")
+                : TEXT("CHAI TAPRI  |  Press P to Refuel & Rest");
+            float TW2 = 0.0f, TH2 = 0.0f;
+            Canvas->StrLen(Font, Prompt, TW2, TH2);
+            const float BX = (Canvas->SizeX - TW2) * 0.5f;
+            const float BY = Canvas->SizeY - 76.0f;
+            DrawRect(FLinearColor(0.12f, 0.09f, 0.04f, 0.90f), BX - 18.0f, BY - 8.0f, TW2 + 36.0f, TH2 + 16.0f);
+            DrawText(Prompt, Gold, BX, BY, Font, 1.0f);
         }
 
         if (Bike->IsLowsideActive())

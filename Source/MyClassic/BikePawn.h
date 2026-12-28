@@ -118,6 +118,15 @@ public:
     bool IsHeadlampEnabled() const { return bHeadlampEnabled; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsClutchHeld() const { return bClutchHeld; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|World")
+    bool IsNearChaiTapri() const { return bNearChaiTapri; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|World")
+    bool ShouldShowRefuelToast() const { return TapriToastTimer > 0.0f; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     ERoadSurface GetCurrentSurface() const { return CurrentSurface; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Atmosphere")
@@ -159,6 +168,9 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<USoundBase> DefaultExhaustSound;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<USoundBase> HornSound;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Ride")
     float GroundClearanceCm = 0.0f;
 
@@ -187,6 +199,10 @@ private:
     void CycleTimeOfDay();
     void ToggleMonsoon();
     void ToggleHeadlamp();
+    void SoundHorn();
+    void InteractTapri();
+    void StartClutch();
+    void StopClutch();
     void UpdateMotionBlur();
     void UpdateVehicleLights();
     void UpdateMirrorAttachment();
@@ -243,6 +259,11 @@ private:
     bool bMonsoonEnabled = false;
     bool bHeadlampEnabled = false;
     bool bHeadlampBeforeMonsoon = false;
+    bool bClutchHeld = false;
+    bool bNearChaiTapri = false;
+    float TapriToastTimer = 0.0f;
+    TWeakObjectPtr<AActor> CachedChaiTapri;
+    bool bTapriSearched = false;
     ERoadSurface CurrentSurface = ERoadSurface::Asphalt;
     float ActiveGripMu = 0.90f;
     float ActiveRollCoeff = 0.015f;

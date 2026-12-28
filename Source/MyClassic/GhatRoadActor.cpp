@@ -53,6 +53,14 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         }
     }
     RoadSegments.Reset();
+    for (UStaticMeshComponent* Bump : SpeedBreakers)
+    {
+        if (Bump)
+        {
+            Bump->DestroyComponent();
+        }
+    }
+    SpeedBreakers.Reset();
 
     if (!RoadMesh || !RoadSpline)
     {
@@ -88,6 +96,39 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         Seg->RegisterComponent();
 
         RoadSegments.Add(Seg);
+    }
+
+    // Three yellow Indian highway speedbreakers aligned perpendicular to the road spline (s=95, 235, 365 m).
+    if (UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+    {
+        UMaterialInterface* YellowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_CenterYellow.M_CenterYellow"));
+        const float BumpDists[] = {9500.0f, 23500.0f, 36500.0f};
+        for (float D : BumpDists)
+        {
+            if (D >= SplineLen - 2000.0f)
+            {
+                continue;
+            }
+            const FVector Pos = RoadSpline->GetLocationAtDistanceAlongSpline(D, ESplineCoordinateSpace::Local);
+            const FRotator Rot = RoadSpline->GetRotationAtDistanceAlongSpline(D, ESplineCoordinateSpace::Local);
+            UStaticMeshComponent* Bump = NewObject<UStaticMeshComponent>(this);
+            Bump->SetMobility(EComponentMobility::Movable);
+            Bump->SetupAttachment(RoadSpline);
+            Bump->SetStaticMesh(CubeMesh);
+            Bump->SetRelativeLocation(Pos + FVector(0.0f, 0.0f, -1.5f));
+            Bump->SetRelativeRotation(Rot);
+            // BasicShapes/Cube is 100x100x100 cm -> 1.1 m long x 7.4 m wide x 0.18 m thick (~7.5 cm exposed above deck)
+            Bump->SetRelativeScale3D(FVector(1.10f, 7.40f, 0.18f));
+            Bump->SetCollisionProfileName(TEXT("BlockAll"));
+            Bump->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+            Bump->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+            if (YellowMat)
+            {
+                Bump->SetMaterial(0, YellowMat);
+            }
+            Bump->RegisterComponent();
+            SpeedBreakers.Add(Bump);
+        }
     }
     WetAsphaltMID = nullptr;
 }
