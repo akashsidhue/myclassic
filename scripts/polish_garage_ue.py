@@ -70,14 +70,14 @@ def _make_textured_concrete(unreal, pkg: str, name: str):
     mel = unreal.MaterialEditingLibrary
 
     noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -580, 0)
-    noise.set_editor_property("scale", 0.28)
-    noise.set_editor_property("levels", 3)
+    noise.set_editor_property("scale", 0.0045)
+    noise.set_editor_property("levels", 2)
 
     lerp_col = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, -100)
     c_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -180)
-    c_a.set_editor_property("constant", unreal.LinearColor(0.032, 0.034, 0.038, 1.0))
+    c_a.set_editor_property("constant", unreal.LinearColor(0.036, 0.038, 0.042, 1.0))
     c_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -540, -80)
-    c_b.set_editor_property("constant", unreal.LinearColor(0.056, 0.058, 0.064, 1.0))
+    c_b.set_editor_property("constant", unreal.LinearColor(0.048, 0.050, 0.056, 1.0))
     mel.connect_material_expressions(c_a, "", lerp_col, "A")
     mel.connect_material_expressions(c_b, "", lerp_col, "B")
     mel.connect_material_expressions(noise, "", lerp_col, "Alpha")
@@ -89,9 +89,9 @@ def _make_textured_concrete(unreal, pkg: str, name: str):
 
     lerp_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, 140)
     r_a = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 120)
-    r_a.set_editor_property("r", 0.62)
+    r_a.set_editor_property("r", 0.58)
     r_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -540, 200)
-    r_b.set_editor_property("r", 0.82)
+    r_b.set_editor_property("r", 0.68)
     mel.connect_material_expressions(r_a, "", lerp_rgh, "A")
     mel.connect_material_expressions(r_b, "", lerp_rgh, "B")
     mel.connect_material_expressions(noise, "", lerp_rgh, "Alpha")
@@ -110,10 +110,11 @@ def polish_garage() -> None:
     # 1. Keep seat & tank sockets flush onto SM_Classic350_Base frame (synced with import_classic350_meshes_ue.py)
     base_mesh = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/Meshes/SM_Classic350_Base")
     for sname, loc in [
+        ("socket_exhaust", (-18.0, 21.0, 24.0)),
         ("socket_seat", (-28.0, 0.0, 72.0)),
         ("socket_tank", (16.0, 0.0, 84.0)),
         ("socket_handlebar", (28.0, 0.0, 99.0)),
-        ("socket_mirrors", (29.0, 0.0, 108.0)),
+        ("socket_mirrors", (29.0, 0.0, 106.0)),
         ("socket_headlamp", (50.0, 0.0, 93.0)),
         ("socket_front_wheel", (69.5, 0.0, 34.0)),
         ("socket_rear_wheel", (-69.5, 0.0, 33.0)),

@@ -56,4 +56,5 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Keep unverified third-party models strictly gitignored (`Art/classic_350/source/`, `Content/Bikes/classic_350/ScannedLocal/`) and **never** commit a `BP_Classic350.uasset` pointing to gitignored local assets.
 16. **Procedural bike geometry verification (`generate_classic350_fbx.py`)**
     - Pass explicit `cx`/`cz` centers into `add_disc_ring()` (or offset geometry at creation) so sprockets/rotors never spawn at `(0, y, 0)` under the engine.
-    - Run `MYCLASSIC_RENDER_PREVIEW=1` and inspect the orthographic `preview_overlay.png` + `preview_rebuilt_3q.png` after major structural edits to catch floating parts, clipping lenses, and proportion drift before importing to UE5.
+    - Keep `smooth=False` strictly on flat rings (`add_disc_ring()`) — never on curved tubes/fenders — so sprockets/rotors stay razor-flat while fenders remain silky smooth.
+    - Always check front close-up, rear 3/4, and left-profile renders after edits to verify handlebar risers, switch-cube mirror bosses, headlamp bezel/reflector depth, and smooth fender normals before importing into UE5.

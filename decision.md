@@ -193,3 +193,15 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Compact casquette bridge (`-0.07 m`) eliminating headlamp glass clipping + angled mirror stalks + synced sockets across `import_classic350_meshes_ue.py` and `polish_garage_ue.py`.
   - Left-side mechanical detail (`RearSprocket` fixed with explicit `cx=-0.695, cz=0.335`, chain guard, lower chain run, tucked side stand) and gunmetal tank badge (no green-tinted mirror reflection).
 - **Verified:** UE 5.4 import log `Base bounds len=211.1cm height=107.9cm clearance=20.3cm`, 25 meshes, 27 parts, 12 sockets, zero errors.
+
+## D-028: Fixed all 15 close-up structural & material defects
+- **Context:** Close-up UE5 screenshots (`media_1798439578514`, `media_1798439615513`, `media_1798439654052`) exposed 15 structural/material issues.
+- **Decision:** Fixed all 15 in one pass across `generate_classic350_fbx.py`, `import_classic350_meshes_ue.py`, and `polish_garage_ue.py`:
+  - Upper/lower triple-tree yokes, handlebar risers/bridge, switch cubes, brake/clutch levers, and master cylinder.
+  - Mirrors moved inboard onto switch-cube hex bosses with metallic `M_MirrorGlass` faces.
+  - `add_disc_ring()` flat-shaded (`smooth=False`) for crisp flat brake rotors & toothed-look rear sprocket (+6 hub bolts); `add_fender()`/`add_tube()` kept smooth.
+  - Curved wrapping chain guard + upper/lower chain runs, gear shifter & rear brake pedals, angled side stand + foot + center stand hoop.
+  - Under-seat mounting brackets, sloped subframe triangle, tucked front fender stay, proud ribbed tank knee pads, recessed fuel filler collar, fork gaiter seal rings, tapered J-series cooling fins + spark-plug lead.
+  - Recessed headlamp bezel/reflector/DRL halo ring, dark indicator/tail housings with smaller inset lenses, hollow exhaust bores (`M_DarkBore`, `socket_exhaust` +3 cm outward to `Y=21.0`).
+  - Deep matte leather `M_SeatBlack` (`(0.018, 0.018, 0.022)`, roughness `0.86`) and silky satin `M_GarageConcrete` (`scale=0.0045`, roughness `0.58..0.68`).
+- **Verified:** Close-up Blender renders (`preview_fix_front_cu.png`, `preview_fix_rear3q.png`, `preview_fix_left.png`), UE 5.4 logs (`len=210.8cm height=107.9cm clearance=18.6cm`, zero errors).

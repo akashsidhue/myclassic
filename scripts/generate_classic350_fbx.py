@@ -329,7 +329,8 @@ def add_disc_ring(r_outer, r_inner, thickness, y_off, mat, segs=44, name="DiscRi
     bm.free()
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
-    return _finish(obj, mat, smooth=True)
+    # Sharp flat faces prevent pillow-shaded "donut" appearance on thin sprockets & brake rotors.
+    return _finish(obj, mat, smooth=False)
 
 
 def add_wheel(outer_r, rim_r, tire_w, spoke_style, mat_tire, mat_rim):
@@ -432,6 +433,9 @@ def build_base_chassis():
     # Compact sculpted casquette behind headlamp lens (zero clipping through glass!)
     add_sphere((0.43, 0.0, 0.935), (0.105, 0.122, 0.112), m_fender, rot=(0.0, 0.34, 0.0), name="NacelleCore")
     add_box((0.42, 0.0, 0.935), (0.125, 0.225, 0.175), m_fender, rot=(0.0, 0.34, 0.0), bevel=0.050, name="NacelleBridge")
+    # Upper & lower triple-tree yoke plates clamping forks cleanly into steering head
+    add_box((0.365, 0.0, 0.990), (0.095, 0.255, 0.022), m_frame, rot=(0.0, 0.34, 0.0), bevel=0.008, name="UpperYoke")
+    add_box((0.435, 0.0, 0.805), (0.090, 0.255, 0.024), m_frame, rot=(0.0, 0.34, 0.0), bevel=0.008, name="LowerYoke")
     add_cyl((0.40, 0.0, 1.00), (0.38, 0.0, 1.055), 0.050, m_frame, segs=24, name="SpeedoPod")
     add_cyl((0.382, 0.0, 1.052), (0.378, 0.0, 1.060), 0.042, m_chrome, segs=24, name="SpeedoBezel")
 
@@ -447,21 +451,26 @@ def build_base_chassis():
             ],
             [0.021] * 5, m_frame, name=f"Cradle_{sy}",
         )
-        # Rear subframe angled cleanly from airbox top down onto shock mount & tail
+        # Smooth sloped rear subframe triangle (kills sharp boxy shelf under seats!)
         add_tube(
-            [(-0.22, sy * 0.102, 0.72), (-0.54, sy * 0.112, 0.69), (-0.78, sy * 0.110, 0.66)],
-            [0.020] * 3, m_frame, name=f"Subframe_{sy}",
+            [(-0.22, sy * 0.102, 0.72), (-0.42, sy * 0.108, 0.705), (-0.58, sy * 0.112, 0.68), (-0.78, sy * 0.110, 0.64)],
+            [0.019] * 4, m_frame, name=f"Subframe_{sy}",
         )
-        add_cyl((-0.24, sy * 0.105, 0.46), (-0.56, sy * 0.115, 0.68), 0.015, m_frame, name=f"SubframeBrace_{sy}")
+        add_cyl((-0.24, sy * 0.105, 0.44), (-0.56, sy * 0.112, 0.68), 0.016, m_frame, name=f"SubframeBrace_{sy}")
         # Swingarm + forward-angled dual coil-over shocks
         add_cyl((-0.20, sy * 0.112, 0.345), (-0.695, sy * 0.115, 0.335), 0.024, m_frame, name=f"Swingarm_{sy}")
         add_coil_shock((-0.535, sy * 0.145, 0.68), (-0.665, sy * 0.145, 0.365), m_frame, m_frame, turns=10, name=f"Shock_{sy}")
-        # Thick 41mm telescopic forks + tall classic upper shrouds blending straight into nacelle!
+        # Thick 41mm telescopic forks + upper shrouds + ribbed rubber dust-seal gaiter collar transition!
         add_cyl((0.40, sy * 0.108, 0.98), (0.665, sy * 0.108, 0.340), 0.026, m_frame, name=f"ForkLower_{sy}")
-        add_cyl((0.39, sy * 0.108, 1.00), (0.535, sy * 0.108, 0.630), 0.046, m_fender, name=f"ForkShroud_{sy}")
+        add_cyl((0.39, sy * 0.108, 1.00), (0.525, sy * 0.108, 0.665), 0.045, m_fender, name=f"ForkShroud_{sy}")
+        for g in range(3):
+            gt = g * 0.026
+            gx = 0.525 + gt * 0.38
+            gz = 0.665 - gt * 0.92
+            add_cyl((gx - 0.004, sy * 0.108, gz + 0.009), (gx + 0.004, sy * 0.108, gz - 0.009), 0.038 - g * 0.003, m_frame, segs=18)
         add_box((0.595, sy * 0.136, 0.495), (0.024, 0.010, 0.072), m_amber, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
-        # Single clean horizontal front fender stay
-        add_cyl((0.695, sy * 0.112, 0.340), (0.355, sy * 0.088, 0.315), 0.008, m_frame)
+        # Tucked fender stay seated INSIDE rear mudguard skirt (never pokes past fork!)
+        add_cyl((0.665, sy * 0.094, 0.340), (0.358, sy * 0.072, 0.292), 0.007, m_frame)
         # Footpeg + sculpted teardrop side toolbox + rear fender guard hoop
         add_cyl((0.02, sy * 0.14, 0.280), (0.02, sy * 0.26, 0.280), 0.015, m_frame, name=f"Footpeg_{sy}")
         add_tri_side_cover(sy, m_fender)
@@ -469,16 +478,33 @@ def build_base_chassis():
             [(-0.56, sy * 0.135, 0.70), (-0.78, sy * 0.145, 0.72), (-0.94, sy * 0.138, 0.57), (-0.72, sy * 0.138, 0.44), (-0.54, sy * 0.132, 0.39)],
             [0.008] * 5, m_frame, segs=10,
         )
-        # Round amber indicators tucked closer to nacelle & tail
-        add_cyl((0.46, sy * 0.115, 0.865), (0.46, sy * 0.185, 0.865), 0.006, m_frame, segs=8)
-        add_cyl((0.44, sy * 0.185, 0.865), (0.48, sy * 0.185, 0.865), 0.021, m_amber, segs=14)
-        add_cyl((-0.98, sy * 0.10, 0.625), (-0.98, sy * 0.175, 0.625), 0.006, m_frame, segs=8)
-        add_cyl((-1.00, sy * 0.175, 0.625), (-0.96, sy * 0.175, 0.625), 0.019, m_amber, segs=14)
+        # Dark indicator housings with smaller inset amber lenses (no glowing marshmallow cylinders!)
+        add_cyl((0.46, sy * 0.115, 0.865), (0.46, sy * 0.180, 0.865), 0.006, m_frame, segs=8)
+        add_cyl((0.435, sy * 0.180, 0.865), (0.472, sy * 0.180, 0.865), 0.023, m_fender, segs=16)
+        add_cyl((0.470, sy * 0.180, 0.865), (0.482, sy * 0.180, 0.865), 0.017, m_amber, segs=16)
+        add_cyl((-0.98, sy * 0.10, 0.625), (-0.98, sy * 0.170, 0.625), 0.006, m_frame, segs=8)
+        add_cyl((-0.960, sy * 0.170, 0.625), (-0.996, sy * 0.170, 0.625), 0.021, m_fender, segs=16)
+        add_cyl((-0.994, sy * 0.170, 0.625), (-1.006, sy * 0.170, 0.625), 0.016, m_amber, segs=16)
 
-    # Left-side mechanical detail: rear sprocket centered EXACTLY on rear axle (-0.695, 0.335)!
-    add_disc_ring(0.112, 0.045, 0.012, 0.108, m_frame, segs=28, name="RearSprocket", cx=-0.695, cz=0.335)
-    add_box((-0.44, 0.132, 0.375), (0.48, 0.032, 0.055), m_fender, rot=(0.0, -0.05, 0.0), bevel=0.012, name="ChainGuard")
-    add_cyl((-0.18, 0.112, 0.255), (-0.695, 0.112, 0.228), 0.010, m_engine, segs=8, name="LowerChain")
+    # Left-side mechanical detail: crisp flat steel sprocket + curved wrapping chain guard!
+    add_disc_ring(0.105, 0.042, 0.007, 0.108, m_chrome, segs=32, name="RearSprocket", cx=-0.695, cz=0.335)
+    for b in range(6):
+        ba = 2.0 * math.pi * b / 6.0
+        add_cyl(
+            (-0.695 + math.cos(ba) * 0.062, 0.100, 0.335 + math.sin(ba) * 0.062),
+            (-0.695 + math.cos(ba) * 0.062, 0.116, 0.335 + math.sin(ba) * 0.062),
+            0.006, m_frame, segs=6,
+        )
+    # Curved chain guard sweeping cleanly from front sprocket cover over top of rear sprocket
+    add_tube(
+        [(-0.18, 0.118, 0.348), (-0.42, 0.122, 0.388), (-0.64, 0.124, 0.425), (-0.75, 0.122, 0.405), (-0.79, 0.118, 0.355)],
+        [0.022, 0.024, 0.026, 0.022, 0.018], m_fender, segs=10, name="ChainGuardCurved",
+    )
+    add_cyl((-0.18, 0.112, 0.255), (-0.695, 0.112, 0.232), 0.009, m_engine, segs=8, name="LowerChain")
+    add_cyl((-0.18, 0.112, 0.365), (-0.695, 0.112, 0.436), 0.008, m_engine, segs=8, name="UpperChain")
+    # Gear shifter lever (left) & rear brake pedal (right)
+    add_tube([(-0.02, 0.145, 0.295), (0.09, 0.20, 0.275), (0.14, 0.23, 0.275)], [0.007, 0.007, 0.011], m_frame, segs=8, name="GearShifter")
+    add_tube([(0.02, -0.145, 0.290), (0.13, -0.20, 0.270), (0.19, -0.21, 0.278)], [0.007, 0.007, 0.012], m_frame, segs=8, name="RearBrakePedal")
 
     # Tall vertical oval black air-filter housing + frame infill bridging engine straight into toolbox!
     add_sphere((-0.17, 0.0, 0.60), (0.110, 0.142, 0.155), m_fender, name="AirboxOval")
@@ -490,39 +516,52 @@ def build_base_chassis():
     add_sphere((0.06, 0.0, 0.345), (0.205, 0.145, 0.135), m_engine, name="CrankcaseCore")
     add_cyl((0.10, -0.158, 0.350), (0.10, 0.158, 0.350), 0.120, m_engine, segs=28, name="ClutchCover")
     add_cyl((-0.06, -0.140, 0.355), (-0.06, 0.140, 0.355), 0.090, m_engine, segs=24, name="GearboxCover")
-    # Rounded oval cylinder barrel (NOT a sharp square stack!)
-    add_cyl((0.095, 0.0, 0.44), (0.095, 0.0, 0.72), 0.086, m_engine, segs=24, name="CylinderBarrel")
+    # Tapered classic J-series cooling fins (wider near head, narrower near base!) + spark plug wire
+    add_cyl((0.095, 0.0, 0.44), (0.095, 0.0, 0.72), 0.084, m_engine, segs=24, name="CylinderBarrel")
     for k in range(13):
+        t_f = k / 12.0
         fz = 0.455 + k * 0.020
-        add_box((0.095, 0.0, fz), (0.235, 0.228, 0.0068), m_engine, bevel=0.026, name=f"Fin_{k}")
+        fw = 0.195 + 0.055 * t_f
+        add_box((0.095, 0.0, fz), (fw, fw * 0.96, 0.0068), m_engine, bevel=0.026, name=f"Fin_{k}")
+    # Spark plug cap + braided lead arcing up under the fuel tank
+    add_tube(
+        [(0.11, 0.105, 0.675), (0.13, 0.125, 0.695), (0.14, 0.090, 0.760), (0.18, 0.035, 0.805)],
+        [0.010, 0.007, 0.0045, 0.0045], m_frame, segs=8, name="SparkLead",
+    )
     # Sculpted tall rounded J-series rocker/valve head cover touching bottom of tank skirt!
     add_sphere((0.095, 0.0, 0.725), (0.125, 0.112, 0.058), m_engine, name="ValveCover")
     for bx, bz in [(0.16, 0.385), (0.14, 0.275), (0.02, 0.265), (-0.01, 0.395)]:
         add_cyl((bx, -0.162, bz), (bx, 0.162, bz), 0.009, m_chrome, segs=8)
 
-    # Sweeping matte-black exhaust header hugging tight down to socket_exhaust (-0.18, -0.18, 0.24)
+    # Sweeping matte-black exhaust header hugging tight down to socket_exhaust (-0.18, -0.21, 0.24)
     add_tube(
         [
             (0.20, -0.02, 0.645),
             (0.32, -0.09, 0.585),
-            (0.33, -0.15, 0.420),
-            (0.25, -0.175, 0.252),
-            (0.08, -0.18, 0.228),
-            (-0.18, -0.18, 0.238),
+            (0.33, -0.16, 0.420),
+            (0.25, -0.195, 0.252),
+            (0.08, -0.208, 0.228),
+            (-0.18, -0.210, 0.240),
         ],
         [0.024] * 6, m_pipe, segs=20, name="ExhaustHeader",
     )
-    add_cyl((-0.16, -0.18, 0.238), (-0.20, -0.18, 0.238), 0.031, m_pipe, segs=18, name="ExhaustCollar")
-    # Tucked neat side stand resting parallel below swingarm (never juts down awkwardly!)
-    add_cyl((-0.14, 0.135, 0.215), (-0.38, 0.155, 0.212), 0.009, m_frame, segs=8, name="SideStand")
+    add_cyl((-0.16, -0.21, 0.24), (-0.20, -0.21, 0.24), 0.031, m_pipe, segs=18, name="ExhaustCollar")
+    # Angled side stand pivoted cleanly off frame + tucked dual-leg center stand under belly
+    add_cyl((-0.14, 0.125, 0.212), (-0.36, 0.175, 0.248), 0.0095, m_frame, segs=8, name="SideStand")
+    add_box((-0.36, 0.180, 0.248), (0.028, 0.024, 0.008), m_frame, name="SideStandFoot")
+    add_tube(
+        [(-0.08, -0.095, 0.210), (-0.24, -0.105, 0.195), (-0.24, 0.105, 0.195), (-0.08, 0.095, 0.210)],
+        [0.009] * 4, m_frame, segs=8, name="CenterStand",
+    )
 
     # Factory fender arcs traced straight onto preview_overlay.png!
     add_fender(0.695, 0.340, 0.354, 0.128, 36.0, 190.0, m_fender, valance=0.040, name="FrontFender")
     add_fender(-0.695, 0.330, 0.432, 0.160, 26.0, 178.0, m_fender, valance=0.064, name="RearFender")
-    # Rear mudguard skirt + number plate + classic round tail lamp pod
+    # Rear mudguard skirt + number plate bracket arms + dark tail housing w/ smaller inset red lens
+    add_cyl((-1.03, 0.0, 0.545), (-1.085, 0.0, 0.505), 0.012, m_frame, segs=10, name="PlateBracket")
     add_box((-1.09, 0.0, 0.50), (0.014, 0.182, 0.13), m_fender, rot=(0.0, 0.30, 0.0), bevel=0.004, name="RearPlateFlap")
-    add_cyl((-1.01, 0.0, 0.615), (-1.105, 0.0, 0.615), 0.046, m_fender, segs=24, name="TailHousing")
-    add_cyl((-1.08, 0.0, 0.615), (-1.13, 0.0, 0.615), 0.040, m_red, segs=24, name="TailLamp")
+    add_cyl((-1.00, 0.0, 0.615), (-1.105, 0.0, 0.615), 0.048, m_fender, segs=24, name="TailHousing")
+    add_cyl((-1.102, 0.0, 0.615), (-1.124, 0.0, 0.615), 0.036, m_red, segs=24, name="TailLens")
 
     # Front & rear brake calipers
     add_box((0.60, -0.062, 0.44), (0.070, 0.042, 0.090), m_frame, bevel=0.010, name="FrontCaliper")
@@ -539,14 +578,16 @@ def build_tank():
     m_badge = get_mat("Mat_AbsCarrier", (0.08, 0.082, 0.090, 1.0), metallic=0.65, roughness=0.42)
     m_cap = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), metallic=0.98, roughness=0.14)
     for sy in (-1.0, 1.0):
-        # Sweeping sculpted rubber knee pads recessed cleanly on tank flank
-        add_box((-0.11, sy * 0.168, -0.025), (0.180, 0.014, 0.072), m_pad, rot=(0.0, -0.14, sy * -0.16), bevel=0.008, name=f"KneePad_{sy}")
+        # Flush proud ribbed rubber knee pads seated ON the tank flank (no jagged wall clipping!)
+        add_box((-0.11, sy * 0.188, -0.025), (0.178, 0.014, 0.072), m_pad, rot=(0.0, -0.10, sy * -0.15), bevel=0.007, name=f"KneePad_{sy}")
         for r in range(5):
             rz = -0.050 + r * 0.0125
-            add_box((-0.11, sy * 0.177, rz), (0.160, 0.007, 0.0055), m_pad, rot=(0.0, -0.14, sy * -0.16), bevel=0.002)
+            add_box((-0.11, sy * 0.197, rz), (0.158, 0.007, 0.0055), m_pad, rot=(0.0, -0.10, sy * -0.15), bevel=0.002)
         # Subtle dark gunmetal oval badge (never mirrors bright green grass!)
-        add_sphere((0.10, sy * 0.205, 0.018), (0.052, 0.005, 0.022), m_badge, rot=(0.0, -0.10, sy * -0.08), name=f"Crest_{sy}")
-    add_cyl((0.06, 0.0, 0.110), (0.06, 0.0, 0.128), 0.038, m_cap, segs=22, name="FuelCap")
+        add_sphere((0.10, sy * 0.212, 0.018), (0.052, 0.005, 0.022), m_badge, rot=(0.0, -0.10, sy * -0.08), name=f"Crest_{sy}")
+    # Recessed dark rubber filler neck collar + chrome fuel cap seated solidly into tank crown
+    add_cyl((0.06, 0.0, 0.095), (0.06, 0.0, 0.118), 0.044, m_pad, segs=22, name="FuelCollar")
+    add_cyl((0.06, 0.0, 0.114), (0.06, 0.0, 0.130), 0.036, m_cap, segs=22, name="FuelCap")
     bpy.context.view_layer.objects.active = tank_obj
     export_fbx("SM_Classic350_Tank")
 
@@ -580,7 +621,11 @@ def build_exhausts():
     ]:
         clear_scene()
         m = get_mat("Mat_Exhaust", *mat_args)
-        add_tube(pts, rads, m, segs=26, name=name)
+        m_bore = get_mat("Mat_DarkBore", (0.005, 0.005, 0.006, 1.0), 0.0, 0.95)
+        # Open-end muffler shell + recessed dark inner bore (no solid closed cone!)
+        add_tube(pts, rads, m, segs=26, name=name, cap=False)
+        tip = Vector(pts[-1])
+        add_cyl(tip + Vector((0.015, 0.0, 0.0)), tip + Vector((-0.002, 0.0, 0.0)), rads[-1] * 0.72, m_bore, segs=22, name=f"{name}_Bore")
         export_fbx(name)
 
 
@@ -604,10 +649,23 @@ def build_handlebars():
     ]:
         clear_scene()
         m = get_mat("Mat_Bar", *mat_args)
-        m_grip = get_mat("Mat_Grip", (0.032, 0.032, 0.036, 1.0), 0.0, 0.85)
+        m_grip = get_mat("Mat_Grip", (0.026, 0.026, 0.030, 1.0), 0.0, 0.88)
+        m_frame = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), 0.40, 0.44)
+        m_chr = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), 0.98, 0.14)
         add_tube(pts, [0.013] * len(pts), m, name=name)
         add_cyl(pts[0], pts[1], 0.019, m_grip, name="GripR")
         add_cyl(pts[-1], pts[-2], 0.019, m_grip, name="GripL")
+        # Billet risers + stem clamping bar straight onto triple-tree yoke (no floating handlebar!)
+        for sy in (-0.052, 0.052):
+            add_cyl((0.02, sy, 0.04), (0.095, sy, -0.035), 0.014, m_frame, segs=12, name=f"Riser_{sy}")
+            add_box((0.02, sy, 0.042), (0.034, 0.028, 0.036), m_frame, bevel=0.006)
+        add_box((0.085, 0.0, -0.025), (0.060, 0.155, 0.020), m_frame, bevel=0.006, name="RiserBridge")
+        # Left/right switch cubes + brake/clutch levers + master-cylinder reservoir
+        for side_pt, next_pt, sy in [(pts[0], pts[1], -1.0), (pts[-1], pts[-2], 1.0)]:
+            p_sw = Vector(next_pt)
+            add_box(p_sw, (0.038, 0.044, 0.044), m_frame, bevel=0.006, name=f"SwitchCube_{sy}")
+            add_cyl(p_sw + Vector((0.045, 0.0, -0.004)), Vector(side_pt) + Vector((0.055, -sy * 0.02, -0.004)), 0.0055, m_chr, segs=8, name=f"Lever_{sy}")
+        add_box(Vector(pts[1]) + Vector((0.015, -0.025, 0.026)), (0.034, 0.044, 0.026), m_frame, bevel=0.004, name="MasterCyl")
         export_fbx(name)
 
 
@@ -615,31 +673,40 @@ def build_seats():
     m_stitch_rgb = (0.78, 0.78, 0.80, 1.0)
     # Stock split seat — thicker flush rider saddle + sleek pillion tucked onto rear fender arch
     clear_scene()
-    m_blk = get_mat("Mat_Seat", (0.042, 0.042, 0.048, 1.0), 0.0, 0.68)
-    m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.75)
-    m_pan = get_mat("Mat_Frame", (0.035, 0.038, 0.042, 1.0), 0.4, 0.45)
-    add_contoured_saddle(-0.22, 0.16, 0.30, 0.015, 0.104, 0.058, m_blk, name="RiderSaddle", stitch_mat=m_st)
-    add_contoured_saddle(-0.56, -0.25, 0.24, 0.005, 0.076, 0.022, m_blk, name="PillionSaddle")
-    add_box((-0.02, 0.0, -0.008), (0.35, 0.24, 0.024), m_pan, bevel=0.005, name="Pan")
+    m_blk = get_mat("Mat_Seat", (0.018, 0.018, 0.022, 1.0), 0.0, 0.86)
+    m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.78)
+    m_pan = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), 0.4, 0.45)
+    add_contoured_saddle(-0.22, 0.16, 0.30, 0.005, 0.104, 0.056, m_blk, name="RiderSaddle", stitch_mat=m_st)
+    add_contoured_saddle(-0.56, -0.25, 0.24, -0.005, 0.076, 0.022, m_blk, name="PillionSaddle")
+    add_box((-0.02, 0.0, -0.012), (0.35, 0.24, 0.026), m_pan, bevel=0.005, name="Pan")
+    # Solid under-seat mounting brackets connecting rider & pillion pans to subframe
+    for sy in (-0.095, 0.095):
+        add_cyl((-0.14, sy, -0.01), (-0.14, sy, -0.065), 0.012, m_pan, segs=10)
+        add_cyl((-0.44, sy, -0.01), (-0.44, sy, -0.065), 0.012, m_pan, segs=10)
     export_fbx("SM_Seat_StockSplit")
 
     # Brown tan touring seat
     clear_scene()
-    m_tan = get_mat("Mat_Seat", (0.34, 0.16, 0.06, 1.0), 0.0, 0.64)
-    m_pan = get_mat("Mat_Frame", (0.035, 0.038, 0.042, 1.0), 0.4, 0.45)
-    add_contoured_saddle(-0.22, 0.16, 0.33, 0.015, 0.108, 0.060, m_tan, name="TourRider")
-    add_contoured_saddle(-0.56, -0.25, 0.27, 0.005, 0.084, 0.024, m_tan, name="TourPillion")
-    add_box((-0.02, 0.0, -0.008), (0.35, 0.27, 0.024), m_pan, bevel=0.005, name="Pan")
+    m_tan = get_mat("Mat_Seat", (0.28, 0.12, 0.045, 1.0), 0.0, 0.78)
+    m_pan = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), 0.4, 0.45)
+    add_contoured_saddle(-0.22, 0.16, 0.33, 0.005, 0.108, 0.058, m_tan, name="TourRider")
+    add_contoured_saddle(-0.56, -0.25, 0.27, -0.005, 0.084, 0.024, m_tan, name="TourPillion")
+    add_box((-0.02, 0.0, -0.012), (0.35, 0.27, 0.026), m_pan, bevel=0.005, name="Pan")
+    for sy in (-0.095, 0.095):
+        add_cyl((-0.14, sy, -0.01), (-0.14, sy, -0.065), 0.012, m_pan, segs=10)
+        add_cyl((-0.44, sy, -0.01), (-0.44, sy, -0.065), 0.012, m_pan, segs=10)
     export_fbx("SM_Seat_TouringTan")
 
     # Iconic solo Stealth-Black sprung saddle matching reference photo
     clear_scene()
-    m_blk = get_mat("Mat_Seat", (0.042, 0.042, 0.048, 1.0), 0.0, 0.68)
-    m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.75)
+    m_blk = get_mat("Mat_Seat", (0.018, 0.018, 0.022, 1.0), 0.0, 0.86)
+    m_st = get_mat("Mat_Stitch", m_stitch_rgb, 0.0, 0.78)
     m_chr = get_mat("Mat_Spring", (0.08, 0.082, 0.09, 1.0), 0.70, 0.35)
-    add_contoured_saddle(-0.24, 0.16, 0.31, 0.015, 0.106, 0.062, m_blk, name="SoloSaddle", stitch_mat=m_st)
-    for sy in (-0.078, 0.078):
-        add_cyl((-0.12, sy, -0.045), (-0.12, sy, 0.02), 0.020, m_chr, segs=12)
+    m_pan = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), 0.4, 0.45)
+    add_contoured_saddle(-0.24, 0.16, 0.31, 0.005, 0.106, 0.060, m_blk, name="SoloSaddle", stitch_mat=m_st)
+    add_box((-0.04, 0.0, -0.010), (0.34, 0.23, 0.020), m_pan, bevel=0.005, name="Pan")
+    for sy in (-0.085, 0.085):
+        add_cyl((-0.14, sy, -0.065), (-0.14, sy, 0.015), 0.020, m_chr, segs=12)
     export_fbx("SM_Seat_SingleBobber")
 
 
@@ -708,36 +775,65 @@ def build_guards_and_accessories():
         add_cyl((-0.02, sy, -0.05), (-0.04, sy, 0.14), 0.007, m_chrome)
     export_fbx("SM_WS_TouringTall")
 
-    # Angled natural mirror stalks matching real bike (not rigid straight vertical antennas!)
+    # Mirrors mounted INBOARD on switch-cube bosses (never through grips!) with bright mirror glass faces
     clear_scene()
-    m_black = get_mat("Mat_BlackMetal", (0.04, 0.042, 0.048, 1.0), 0.72, 0.32)
+    m_black = get_mat("Mat_BlackMetal", (0.036, 0.038, 0.044, 1.0), 0.70, 0.32)
+    m_glass = get_mat("Mat_MirrorGlass", (0.82, 0.86, 0.90, 1.0), 1.0, 0.04)
     for sy in (-1.0, 1.0):
-        add_tube([(-0.02, sy * 0.25, 0.015), (-0.04, sy * 0.34, 0.12), (-0.05, sy * 0.39, 0.20)], [0.0065] * 3, m_black)
-        add_cyl((-0.055, sy * 0.39, 0.21), (-0.035, sy * 0.39, 0.21), 0.048, m_black)
+        # Hex boss seated cleanly onto switch cube inboard of rubber grip
+        add_cyl((-0.02, sy * 0.215, 0.042), (-0.02, sy * 0.215, 0.072), 0.011, m_black, segs=6)
+        add_tube([(-0.02, sy * 0.215, 0.068), (-0.04, sy * 0.31, 0.145), (-0.05, sy * 0.365, 0.215)], [0.006] * 3, m_black)
+        add_cyl((-0.046, sy * 0.365, 0.220), (-0.060, sy * 0.365, 0.220), 0.048, m_black, segs=24)
+        add_cyl((-0.059, sy * 0.365, 0.220), (-0.063, sy * 0.365, 0.220), 0.041, m_glass, segs=24)
     export_fbx("SM_Mir_StockChrome")
 
     clear_scene()
-    m_black = get_mat("Mat_BlackMetal", (0.045, 0.048, 0.055, 1.0), 0.60, 0.42)
+    m_black = get_mat("Mat_BlackMetal", (0.040, 0.042, 0.048, 1.0), 0.60, 0.42)
+    m_glass = get_mat("Mat_MirrorGlass", (0.82, 0.86, 0.90, 1.0), 1.0, 0.04)
     for sy in (-1.0, 1.0):
-        add_tube([(-0.09, sy * 0.39, -0.10), (-0.09, sy * 0.45, -0.05)], [0.007, 0.007], m_black)
-        add_cyl((-0.095, sy * 0.45, -0.04), (-0.075, sy * 0.45, -0.04), 0.048, m_black)
+        add_tube([(-0.09, sy * 0.39, -0.09), (-0.09, sy * 0.45, -0.04)], [0.007, 0.007], m_black)
+        add_cyl((-0.088, sy * 0.45, -0.035), (-0.102, sy * 0.45, -0.035), 0.046, m_black, segs=22)
+        add_cyl((-0.101, sy * 0.45, -0.035), (-0.105, sy * 0.45, -0.035), 0.039, m_glass, segs=22)
     export_fbx("SM_Mir_BarEndBlack")
 
+    # Recessed Classic 350 headlamp with chrome/black bezel ring + dark reflector bowl + bulb & DRL ring
     clear_scene()
     m_black = get_mat("Mat_BlackMetal", (0.032, 0.034, 0.038, 1.0), 0.42, 0.32)
+    m_chrome = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), 0.98, 0.14)
+    m_dark = get_mat("Mat_DarkBore", (0.015, 0.016, 0.020, 1.0), 0.85, 0.20)
     m_warm = get_mat("Mat_Lens", (1.0, 0.92, 0.74, 1.0), 0.0, 0.12)
-    add_cyl((-0.08, 0.0, 0.0), (0.048, 0.0, 0.0), 0.108, m_black, segs=30)
-    add_cyl((0.044, 0.0, 0.0), (0.060, 0.0, 0.0), 0.090, m_warm, segs=30)
-    add_fender(0.025, 0.0, 0.111, 0.055, 50.0, 130.0, m_black, valance=0.012)
+    add_cyl((-0.08, 0.0, 0.0), (0.044, 0.0, 0.0), 0.106, m_black, segs=32)
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.098, minor_radius=0.013, major_segments=36, minor_segments=12,
+        location=(0.046, 0.0, 0.0), rotation=(0.0, math.pi * 0.5, 0.0),
+    )
+    _finish(bpy.context.active_object, m_chrome, smooth=True)
+    # Dark interior reflector dish + smaller bright central emitter (not a flat white paper disc!)
+    add_cyl((0.032, 0.0, 0.0), (0.045, 0.0, 0.0), 0.086, m_dark, segs=30)
+    add_sphere((0.044, 0.0, 0.0), (0.018, 0.036, 0.036), m_warm, segs=20, rings=12)
+    # Thin glowing DRL halo ring around reflector rim
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.072, minor_radius=0.0055, major_segments=32, minor_segments=8,
+        location=(0.047, 0.0, 0.0), rotation=(0.0, math.pi * 0.5, 0.0),
+    )
+    _finish(bpy.context.active_object, m_warm, smooth=True)
+    add_fender(0.022, 0.0, 0.112, 0.042, 42.0, 138.0, m_black, valance=0.012)
     export_fbx("SM_HL_StockHalogen")
 
     clear_scene()
     m_black = get_mat("Mat_BlackMetal", (0.045, 0.048, 0.055, 1.0), 0.60, 0.42)
+    m_dark = get_mat("Mat_DarkBore", (0.015, 0.016, 0.020, 1.0), 0.85, 0.20)
     m_led = get_mat("Mat_Lens", (0.92, 0.97, 1.0, 1.0), 0.0, 0.08)
-    add_cyl((-0.08, 0.0, 0.0), (0.055, 0.0, 0.0), 0.108, m_black, segs=28)
-    add_cyl((0.048, 0.0, 0.0), (0.064, 0.0, 0.0), 0.088, m_led, segs=28)
-    add_box((0.070, 0.0, 0.0), (0.008, 0.19, 0.012), m_black, rot=(0.785, 0.0, 0.0))
-    add_box((0.070, 0.0, 0.0), (0.008, 0.19, 0.012), m_black, rot=(-0.785, 0.0, 0.0))
+    add_cyl((-0.08, 0.0, 0.0), (0.048, 0.0, 0.0), 0.106, m_black, segs=32)
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.098, minor_radius=0.012, major_segments=36, minor_segments=12,
+        location=(0.050, 0.0, 0.0), rotation=(0.0, math.pi * 0.5, 0.0),
+    )
+    _finish(bpy.context.active_object, m_black, smooth=True)
+    add_cyl((0.036, 0.0, 0.0), (0.050, 0.0, 0.0), 0.086, m_dark, segs=30)
+    add_sphere((0.050, 0.0, 0.0), (0.016, 0.032, 0.032), m_led, segs=20, rings=12)
+    add_box((0.068, 0.0, 0.0), (0.008, 0.19, 0.012), m_black, rot=(0.785, 0.0, 0.0))
+    add_box((0.068, 0.0, 0.0), (0.008, 0.19, 0.012), m_black, rot=(-0.785, 0.0, 0.0))
     export_fbx("SM_HL_LedGrillBlack")
 
     clear_scene()
@@ -797,13 +893,13 @@ def render_assembled_preview():
     parts = [
         ("SM_Classic350_Base", (0.0, 0.0, 0.0)),
         ("SM_Classic350_Tank", (0.16, 0.0, 0.84)),
-        ("SM_Seat_SingleBobber", (-0.28, 0.0, 0.72)),
-        ("SM_Exh_StockPeashooter", (-0.18, -0.18, 0.238)),
+        ("SM_Seat_StockSplit", (-0.28, 0.0, 0.72)),
+        ("SM_Exh_StockPeashooter", (-0.18, -0.21, 0.240)),
         ("SM_HB_StockTouring", (0.28, 0.0, 0.99)),
-        ("SM_Mir_StockChrome", (0.29, 0.0, 1.08)),
+        ("SM_Mir_StockChrome", (0.29, 0.0, 1.06)),
         ("SM_HL_StockHalogen", (0.50, 0.0, 0.93)),
-        ("SM_FW_AlloyBlack19", (0.695, 0.0, 0.340)),
-        ("SM_RW_AlloyBlack18", (-0.695, 0.0, 0.330)),
+        ("SM_FW_Spoke19", (0.695, 0.0, 0.340)),
+        ("SM_RW_Spoke18", (-0.695, 0.0, 0.330)),
     ]
     for stem, loc in parts:
         bpy.ops.import_scene.fbx(filepath=str(OUT_DIR / f"{stem}.fbx"))
@@ -836,8 +932,9 @@ def render_assembled_preview():
     cam_data.type = "PERSP"
     cam_data.lens = 45.0
     for name, loc, tgt in [
-        ("preview_rebuilt_left", (0.0, 3.8, 0.66), (0.0, 0.0, 0.62)),
-        ("preview_rebuilt_3q", (2.6, -3.1, 1.05), (0.0, 0.0, 0.60)),
+        ("preview_fix_left", (0.0, 3.8, 0.66), (0.0, 0.0, 0.62)),
+        ("preview_fix_rear3q", (-2.1, -1.7, 1.05), (-0.15, 0.0, 0.56)),
+        ("preview_fix_front_cu", (1.25, 1.15, 1.28), (0.25, 0.0, 0.88)),
     ]:
         cam.location = loc
         cam.rotation_euler = (Vector(tgt) - cam.location).to_track_quat("-Z", "Y").to_euler()

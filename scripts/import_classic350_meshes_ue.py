@@ -35,14 +35,14 @@ PART_ASSET_MAP = {
 
 # Socket locations in UE5 cm (+X forward, +Y right, +Z up; Blender +Y left flips to UE5 -Y)
 SOCKETS_CM = {
-    "socket_exhaust": (-18.0, 18.0, 24.0),
+    "socket_exhaust": (-18.0, 21.0, 24.0),
     "socket_handlebar": (28.0, 0.0, 99.0),
     "socket_seat": (-28.0, 0.0, 72.0),
     "socket_front_wheel": (69.5, 0.0, 34.0),
     "socket_rear_wheel": (-69.5, 0.0, 33.0),
     "socket_crash_guard": (29.0, 0.0, 44.0),
     "socket_windshield": (47.0, 0.0, 102.0),
-    "socket_mirrors": (29.0, 0.0, 108.0),
+    "socket_mirrors": (29.0, 0.0, 106.0),
     "socket_headlamp": (50.0, 0.0, 93.0),
     "socket_panniers": (-66.0, 0.0, 58.0),
     "socket_bash_plate": (18.0, 0.0, 19.0),
@@ -155,12 +155,14 @@ def import_all() -> None:
     m_alloy = _make_pbr_material(unreal, mat_pkg, "M_BlackAlloy", (0.06, 0.065, 0.075), 0.78, 0.26)
     m_black = _make_pbr_material(unreal, mat_pkg, "M_BlackMetal", (0.06, 0.065, 0.075), 0.65, 0.40)
     m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.74, 0.76, 0.79), 0.90, 0.28)
-    m_seat_blk = _make_pbr_material(unreal, mat_pkg, "M_SeatBlack", (0.05, 0.05, 0.055), 0.0, 0.74)
-    m_seat_tan = _make_pbr_material(unreal, mat_pkg, "M_SeatTan", (0.36, 0.16, 0.055), 0.0, 0.66)
-    m_amber = _make_pbr_material(unreal, mat_pkg, "M_Amber", (0.95, 0.45, 0.03), 0.05, 0.18, emissive=2.0)
+    m_seat_blk = _make_pbr_material(unreal, mat_pkg, "M_SeatBlack", (0.018, 0.018, 0.022), 0.0, 0.86)
+    m_seat_tan = _make_pbr_material(unreal, mat_pkg, "M_SeatTan", (0.28, 0.12, 0.045), 0.0, 0.78)
+    m_amber = _make_pbr_material(unreal, mat_pkg, "M_Amber", (0.95, 0.45, 0.03), 0.05, 0.18, emissive=1.8)
     m_glass = _make_pbr_material(unreal, mat_pkg, "M_Glass", (0.82, 0.90, 0.96), 0.0, 0.06, opacity=0.32)
-    m_lens_warm = _make_pbr_material(unreal, mat_pkg, "M_LensWarm", (1.0, 0.90, 0.68), 0.0, 0.12, emissive=3.0)
-    m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.5)
+    m_lens_warm = _make_pbr_material(unreal, mat_pkg, "M_LensWarm", (1.0, 0.90, 0.70), 0.0, 0.12, emissive=2.8)
+    m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.0)
+    m_mirror = _make_pbr_material(unreal, mat_pkg, "M_MirrorGlass", (0.82, 0.86, 0.90), 1.0, 0.04)
+    m_dark_bore = _make_pbr_material(unreal, mat_pkg, "M_DarkBore", (0.005, 0.005, 0.006), 0.0, 0.95)
 
     tank_mats = {
         "M_Tank_HalcyonBlack": _make_pbr_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", (0.025, 0.03, 0.038), 0.42, 0.14),
@@ -207,16 +209,16 @@ def import_all() -> None:
         {"Mat_Tank": tank_mats["M_Tank_HalcyonBlack"], "Mat_Rubber": m_tire, "Mat_Chrome": m_chrome},
         tank_mats["M_Tank_HalcyonBlack"],
     )
-    _assign_materials_by_slot(meshes["SM_Exh_StockPeashooter"], {}, m_pipe)
-    _assign_materials_by_slot(meshes["SM_Exh_RedRooster"], {}, m_alu)
-    _assign_materials_by_slot(meshes["SM_Exh_AEW"], {}, m_chrome)
-    _assign_materials_by_slot(meshes["SM_Exh_ShortBottle"], {}, m_black)
-    _assign_materials_by_slot(meshes["SM_HB_StockTouring"], {"Mat_Bar": m_black, "Mat_Grip": m_tire}, m_black)
-    _assign_materials_by_slot(meshes["SM_HB_ApeHanger"], {"Mat_Bar": m_chrome, "Mat_Grip": m_tire}, m_chrome)
-    _assign_materials_by_slot(meshes["SM_HB_CafeClubman"], {"Mat_Bar": m_black, "Mat_Grip": m_tire}, m_black)
+    _assign_materials_by_slot(meshes["SM_Exh_StockPeashooter"], {"Mat_Exhaust": m_pipe, "Mat_DarkBore": m_dark_bore}, m_pipe)
+    _assign_materials_by_slot(meshes["SM_Exh_RedRooster"], {"Mat_Exhaust": m_alu, "Mat_DarkBore": m_dark_bore}, m_alu)
+    _assign_materials_by_slot(meshes["SM_Exh_AEW"], {"Mat_Exhaust": m_chrome, "Mat_DarkBore": m_dark_bore}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_Exh_ShortBottle"], {"Mat_Exhaust": m_black, "Mat_DarkBore": m_dark_bore}, m_black)
+    _assign_materials_by_slot(meshes["SM_HB_StockTouring"], {"Mat_Bar": m_black, "Mat_Grip": m_tire, "Mat_Frame": m_frame, "Mat_Chrome": m_chrome}, m_black)
+    _assign_materials_by_slot(meshes["SM_HB_ApeHanger"], {"Mat_Bar": m_chrome, "Mat_Grip": m_tire, "Mat_Frame": m_frame, "Mat_Chrome": m_chrome}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_HB_CafeClubman"], {"Mat_Bar": m_black, "Mat_Grip": m_tire, "Mat_Frame": m_frame, "Mat_Chrome": m_chrome}, m_black)
     _assign_materials_by_slot(meshes["SM_Seat_StockSplit"], {"Mat_Seat": m_seat_blk, "Mat_Stitch": m_stitch, "Mat_Frame": m_frame}, m_seat_blk)
     _assign_materials_by_slot(meshes["SM_Seat_TouringTan"], {"Mat_Seat": m_seat_tan, "Mat_Frame": m_frame}, m_seat_tan)
-    _assign_materials_by_slot(meshes["SM_Seat_SingleBobber"], {"Mat_Seat": m_seat_blk, "Mat_Stitch": m_stitch, "Mat_Spring": m_black}, m_seat_blk)
+    _assign_materials_by_slot(meshes["SM_Seat_SingleBobber"], {"Mat_Seat": m_seat_blk, "Mat_Stitch": m_stitch, "Mat_Spring": m_black, "Mat_Frame": m_frame}, m_seat_blk)
     _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_chrome)
     _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_chrome)
     _assign_materials_by_slot(meshes["SM_FW_AlloyBlack19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_alloy)
@@ -224,10 +226,10 @@ def import_all() -> None:
     _assign_materials_by_slot(meshes["SM_Guard_ButterflyChrome"], {}, m_chrome)
     _assign_materials_by_slot(meshes["SM_Guard_ZanaTouring"], {}, m_black)
     _assign_materials_by_slot(meshes["SM_WS_TouringTall"], {"Mat_Glass": m_glass, "Mat_Chrome": m_chrome}, m_glass)
-    _assign_materials_by_slot(meshes["SM_Mir_StockChrome"], {}, m_black)
-    _assign_materials_by_slot(meshes["SM_Mir_BarEndBlack"], {}, m_black)
-    _assign_materials_by_slot(meshes["SM_HL_StockHalogen"], {"Mat_BlackMetal": m_fender, "Mat_Lens": m_lens_warm}, m_fender)
-    _assign_materials_by_slot(meshes["SM_HL_LedGrillBlack"], {"Mat_BlackMetal": m_black, "Mat_Lens": m_lens_led}, m_black)
+    _assign_materials_by_slot(meshes["SM_Mir_StockChrome"], {"Mat_BlackMetal": m_black, "Mat_MirrorGlass": m_mirror}, m_black)
+    _assign_materials_by_slot(meshes["SM_Mir_BarEndBlack"], {"Mat_BlackMetal": m_black, "Mat_MirrorGlass": m_mirror}, m_black)
+    _assign_materials_by_slot(meshes["SM_HL_StockHalogen"], {"Mat_BlackMetal": m_fender, "Mat_Chrome": m_chrome, "Mat_DarkBore": m_dark_bore, "Mat_Lens": m_lens_warm}, m_fender)
+    _assign_materials_by_slot(meshes["SM_HL_LedGrillBlack"], {"Mat_BlackMetal": m_black, "Mat_DarkBore": m_dark_bore, "Mat_Lens": m_lens_led}, m_black)
     _assign_materials_by_slot(meshes["SM_Pan_LadakhAluminum"], {"Mat_Aluminum": m_alu, "Mat_BlackMetal": m_black}, m_alu)
     _assign_materials_by_slot(meshes["SM_Bash_Aluminum"], {}, m_alu)
 
