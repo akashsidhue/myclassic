@@ -96,9 +96,9 @@ def setup_western_ghats() -> None:
     for p in (mesh_pkg, mat_pkg):
         unreal.EditorAssetLibrary.make_directory(p)
 
-    # 1. Import road, chai tapri, and tree meshes
+    # 1. Import road, chai tapri (complex collision!), and tree meshes
     road_mesh = _import_fbx(unreal, fbx_dir / "SM_GhatRoadSeg.fbx", mesh_pkg, complex_collision=True)
-    tapri_mesh = _import_fbx(unreal, fbx_dir / "SM_ChaiTapri.fbx", mesh_pkg, complex_collision=False)
+    tapri_mesh = _import_fbx(unreal, fbx_dir / "SM_ChaiTapri.fbx", mesh_pkg, complex_collision=True)
     tree_mesh = _import_fbx(unreal, fbx_dir / "SM_GhatTree.fbx", mesh_pkg, complex_collision=False)
 
     road_bb = road_mesh.get_bounding_box()
@@ -127,7 +127,7 @@ def setup_western_ghats() -> None:
     )
     m_shoulder = make_world_noise_material(
         unreal, mat_pkg, "M_LateriteShoulder", noise_tex,
-        base_rgb=(0.24, 0.14, 0.078), metallic=0.0, roughness=0.92,
+        base_rgb=(0.14, 0.095, 0.058), metallic=0.0, roughness=0.92,
         macro_scale_cm=750.0, fine_scale_cm=95.0,
         color_var=0.38, roughness_var=0.14, normal_strength=0.55, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_ground, normal_tile_cm=90.0,
@@ -145,7 +145,7 @@ def setup_western_ghats() -> None:
         unreal, mat_pkg, "M_CurbDark", noise_tex,
         base_rgb=(0.13, 0.13, 0.135), metallic=0.0, roughness=0.84,
         macro_scale_cm=650.0, fine_scale_cm=115.0,
-        color_var=0.34, roughness_var=0.16, normal_strength=0.55, vertical_walls=True, spline_mesh=True,
+        color_var=0.34, roughness_var=0.16, normal_strength=0.35, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_stone, normal_tile_cm=140.0,
         roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=140.0,
     )
@@ -155,8 +155,14 @@ def setup_western_ghats() -> None:
     m_bulb = _make_mat(unreal, mat_pkg, "M_WarmBulb", (1.0, 0.84, 0.42), 0.0, 0.15, emissive=8.0)
     m_steel = _make_mat(unreal, mat_pkg, "M_KettleSteel", (0.76, 0.78, 0.82), 0.92, 0.24)
     m_trunk = _make_mat(unreal, mat_pkg, "M_Trunk", (0.18, 0.11, 0.06), 0.0, 0.92)
-    m_leaves = make_foliage_material(unreal, mat_pkg, "M_Leaves", (0.07, 0.22, 0.06), 0.78, (0.62, 0.78, 0.14), 0.90)
-    m_leaves_d = make_foliage_material(unreal, mat_pkg, "M_LeavesDark", (0.04, 0.14, 0.04), 0.82, (0.48, 0.64, 0.10), 0.68)
+    m_trunk.set_editor_property("used_with_instanced_static_meshes", True)
+    unreal.EditorAssetLibrary.save_loaded_asset(m_trunk)
+    m_leaves = make_foliage_material(unreal, mat_pkg, "M_Leaves", (0.055, 0.15, 0.042), 0.80, (0.38, 0.52, 0.12), 0.55)
+    m_leaves.set_editor_property("used_with_instanced_static_meshes", True)
+    unreal.EditorAssetLibrary.save_loaded_asset(m_leaves)
+    m_leaves_d = make_foliage_material(unreal, mat_pkg, "M_LeavesDark", (0.032, 0.105, 0.032), 0.84, (0.30, 0.44, 0.10), 0.45)
+    m_leaves_d.set_editor_property("used_with_instanced_static_meshes", True)
+    unreal.EditorAssetLibrary.save_loaded_asset(m_leaves_d)
     m_grass = make_world_noise_material(
         unreal, mat_pkg, "M_GhatGrass", noise_tex,
         base_rgb=(0.068, 0.145, 0.038), metallic=0.0, roughness=0.88,
@@ -301,10 +307,22 @@ def setup_western_ghats() -> None:
     apply_color_grading(unreal, ppv, "ghats_golden_hour")
 
     les.save_current_level()
-    # Apply the 2x2 km Western Ghats hills heightmap + slope-blended material + tree reseat
+    # Simple road-end barrier at x=462m so riders don't drop off the cliff deck edge
+    end_cube = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")
+    if end_cube:
+        bar = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(46250.0, -250.0, base_z + 2150.0))
+        bar.set_actor_label("RoadEndBarrier")
+        bar.static_mesh_component.set_static_mesh(end_cube)
+        bar.static_mesh_component.set_world_scale3d(unreal.Vector(0.8, 10.5, 1.3))
+        bar.static_mesh_component.set_material(0, m_red)
+        bar.static_mesh_component.set_collision_profile_name("BlockAll")
+    les.save_current_level()
+    # Apply the 2x2 km Western Ghats hills heightmap + slope-blended material + tree reseat + vegetation scatter
     from apply_ghats_landscape_ue import apply_ghats_landscape
+    from scatter_ghats_foliage_ue import scatter_ghats_foliage
     apply_ghats_landscape()
-    unreal.log("Western Ghats ready: OpenWorld (World Partition), 2x2 km hills, 14-point climb road, Chai Tapri, 23 trees.")
+    scatter_ghats_foliage()
+    unreal.log("Western Ghats ready: OpenWorld (World Partition), 2x2 km hills, 14-point climb road, Chai Tapri, 23 trees + 608 scattered props.")
 
 
 if __name__ == "__main__":

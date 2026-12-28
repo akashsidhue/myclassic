@@ -463,8 +463,10 @@ def build_base_chassis():
             [0.019] * 4, m_frame, name=f"Subframe_{sy}",
         )
         add_cyl((-0.24, sy * 0.105, 0.44), (-0.56, sy * 0.112, 0.68), 0.016, m_frame, name=f"SubframeBrace_{sy}")
-        # Swingarm + forward-angled dual coil-over shocks
-        add_cyl((-0.20, sy * 0.112, 0.345), (-0.695, sy * 0.115, 0.335), 0.024, m_frame, name=f"Swingarm_{sy}")
+        # Swingarm (slimmed & outboard on left so chain/sprocket are clearly visible without hitting Shock_L at y=0.145).
+        sw_y = 0.125 if sy > 0 else -0.112
+        sw_r = 0.015 if sy > 0 else 0.022
+        add_cyl((-0.20, sw_y, 0.345), (-0.695, sw_y, 0.335), sw_r, m_frame, name=f"Swingarm_{sy}")
         add_coil_shock((-0.535, sy * 0.145, 0.68), (-0.665, sy * 0.145, 0.365), m_frame, m_frame, turns=10, name=f"Shock_{sy}")
         # Thick 41mm telescopic forks + upper shrouds + ribbed rubber dust-seal gaiter collar transition!
         add_cyl((0.40, sy * 0.108, 0.98), (0.665, sy * 0.108, 0.340), 0.026, m_frame, name=f"ForkLower_{sy}")
@@ -474,7 +476,9 @@ def build_base_chassis():
             gx = 0.525 + gt * 0.38
             gz = 0.665 - gt * 0.92
             add_cyl((gx - 0.004, sy * 0.108, gz + 0.009), (gx + 0.004, sy * 0.108, gz - 0.009), 0.038 - g * 0.003, m_frame, segs=18)
-        add_box((0.595, sy * 0.136, 0.495), (0.024, 0.010, 0.072), m_amber, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
+        # Passive amber fork side reflector (non-emissive slot — never shares glowing turn-signal M_Amber!).
+        m_refl = get_mat("Mat_ReflectorAmber", (0.85, 0.36, 0.02, 1.0), metallic=0.10, roughness=0.22)
+        add_box((0.595, sy * 0.136, 0.495), (0.024, 0.010, 0.072), m_refl, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
         # Tucked fender stay seated INSIDE rear mudguard skirt (never pokes past fork!)
         add_cyl((0.665, sy * 0.094, 0.340), (0.358, sy * 0.072, 0.292), 0.007, m_frame)
         # Footpeg + sculpted teardrop side toolbox + rear fender guard hoop
@@ -492,24 +496,24 @@ def build_base_chassis():
         add_cyl((-0.960, sy * 0.170, 0.625), (-0.996, sy * 0.170, 0.625), 0.021, m_fender, segs=16)
         add_cyl((-0.994, sy * 0.170, 0.625), (-1.006, sy * 0.170, 0.625), 0.016, m_amber, segs=16)
 
-    # Left-side mechanical detail: crisp flat steel sprocket + curved wrapping chain guard!
-    add_disc_ring(0.105, 0.042, 0.007, 0.108, m_chrome, segs=32, name="RearSprocket", cx=-0.695, cz=0.335)
+    # Left-side mechanical detail: sprocket/chain inboard at y=0.096 (clear of Swingarm_L=0.125 & tire=0.060).
+    add_disc_ring(0.105, 0.042, 0.007, 0.096, m_chrome, segs=32, name="RearSprocket", cx=-0.695, cz=0.335)
     for b in range(6):
         ba = 2.0 * math.pi * b / 6.0
         add_cyl(
-            (-0.695 + math.cos(ba) * 0.062, 0.100, 0.335 + math.sin(ba) * 0.062),
-            (-0.695 + math.cos(ba) * 0.062, 0.116, 0.335 + math.sin(ba) * 0.062),
+            (-0.695 + math.cos(ba) * 0.062, 0.089, 0.335 + math.sin(ba) * 0.062),
+            (-0.695 + math.cos(ba) * 0.062, 0.103, 0.335 + math.sin(ba) * 0.062),
             0.006, m_frame, segs=6,
         )
-    # Curved chain guard sweeping cleanly from front sprocket cover over top of rear sprocket
+    # Curved chain guard sweeping cleanly above upper chain
     add_tube(
-        [(-0.18, 0.118, 0.348), (-0.42, 0.122, 0.388), (-0.64, 0.124, 0.425), (-0.75, 0.122, 0.405), (-0.79, 0.118, 0.355)],
-        [0.022, 0.024, 0.026, 0.022, 0.018], m_fender, segs=10, name="ChainGuardCurved",
+        [(-0.18, 0.098, 0.382), (-0.42, 0.098, 0.415), (-0.64, 0.098, 0.448), (-0.75, 0.098, 0.425), (-0.79, 0.098, 0.365)],
+        [0.018, 0.020, 0.022, 0.018, 0.016], m_fender, segs=10, name="ChainGuardCurved",
     )
-    add_cyl((-0.18, 0.112, 0.255), (-0.695, 0.112, 0.232), 0.009, m_engine, segs=8, name="LowerChain")
-    add_cyl((-0.18, 0.112, 0.365), (-0.695, 0.112, 0.436), 0.008, m_engine, segs=8, name="UpperChain")
-    # Gear shifter lever (left) & rear brake pedal (right)
-    add_tube([(-0.02, 0.145, 0.295), (0.09, 0.20, 0.275), (0.14, 0.23, 0.275)], [0.007, 0.007, 0.011], m_frame, segs=8, name="GearShifter")
+    add_cyl((-0.18, 0.096, 0.255), (-0.695, 0.096, 0.232), 0.009, m_engine, segs=8, name="LowerChain")
+    add_cyl((-0.18, 0.096, 0.365), (-0.695, 0.096, 0.436), 0.008, m_engine, segs=8, name="UpperChain")
+    # Gear shifter lever (left, clears lifted boot toe) & rear brake pedal (right)
+    add_tube([(-0.02, 0.145, 0.295), (0.11, 0.205, 0.275), (0.175, 0.235, 0.278)], [0.007, 0.007, 0.011], m_frame, segs=8, name="GearShifter")
     add_tube([(0.02, -0.145, 0.290), (0.13, -0.20, 0.270), (0.19, -0.21, 0.278)], [0.007, 0.007, 0.012], m_frame, segs=8, name="RearBrakePedal")
 
     # Tall vertical oval black air-filter housing + frame infill bridging engine straight into toolbox!
@@ -620,6 +624,14 @@ def _add_embossed_badge(text_str, loc, rot_euler, size, extrude, mat):
     return _finish(txt, mat, smooth=True)
 
 
+def _tank_surface_y_and_top(x_local: float):
+    """Exact surface half-width and top Z of add_sculpted_tank() for flush badge/pad/cap seating."""
+    t = max(0.02, min(0.98, (x_local + 0.34) / 0.66))
+    width = 0.075 + 0.145 * math.sin(math.pow(t, 0.72) * math.pi)
+    top_z = -0.045 + 0.185 * math.sin(math.pow(t, 0.66) * math.pi * 0.96) + 0.015 * t
+    return width, top_z
+
+
 def build_tank():
     clear_scene()
     # Mat_Tank stays slot 0 so BikePawn paint overrides leave ribbed rubber pads, collar & script intact
@@ -627,20 +639,28 @@ def build_tank():
     m_pad = get_mat("Mat_Rubber", (0.026, 0.026, 0.030, 1.0), metallic=0.0, roughness=0.88)
     m_badge = get_mat("Mat_AbsCarrier", (0.08, 0.082, 0.090, 1.0), metallic=0.65, roughness=0.42)
     m_cap = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), metallic=0.98, roughness=0.14)
+    kw_r, _ = _tank_surface_y_and_top(-0.18)
+    kw_f, _ = _tank_surface_y_and_top(-0.02)
+    kw_m, _ = _tank_surface_y_and_top(-0.10)
+    pad_yaw = math.atan2(kw_f - kw_r, 0.16)
+    cw_r, _ = _tank_surface_y_and_top(0.02)
+    cw_f, _ = _tank_surface_y_and_top(0.14)
+    cw_m, _ = _tank_surface_y_and_top(0.08)
+    crest_yaw = math.atan2(cw_f - cw_r, 0.12)
     for sy in (-1.0, 1.0):
-        # Flush proud ribbed rubber knee pads seated ON the tank flank (no jagged wall clipping!)
-        add_box((-0.11, sy * 0.188, -0.025), (0.178, 0.014, 0.072), m_pad, rot=(0.0, -0.10, sy * -0.15), bevel=0.007, name=f"KneePad_{sy}")
+        # Compute knee pad and crest tangent flush against exact tank width curve.
+        add_box((-0.10, sy * (kw_m + 0.004), -0.022), (0.165, 0.014, 0.068), m_pad, rot=(0.0, -0.08, sy * pad_yaw), bevel=0.006, name=f"KneePad_{sy}")
         for r in range(5):
-            rz = -0.050 + r * 0.0125
-            add_box((-0.11, sy * 0.197, rz), (0.158, 0.007, 0.0055), m_pad, rot=(0.0, -0.10, sy * -0.15), bevel=0.002)
-        # Subtle dark gunmetal oval backplate + embossed open-source "MYCLASSIC / 350" script relief
-        add_sphere((0.10, sy * 0.212, 0.018), (0.068, 0.005, 0.026), m_badge, rot=(0.0, -0.08, sy * -0.06), name=f"Crest_{sy}")
-        rot_z = 0.06 if sy < 0 else math.pi - 0.06
-        _add_embossed_badge("MYCLASSIC", (0.10, sy * 0.217, 0.024), (math.pi * 0.5, 0.0, rot_z), 0.020, 0.0028, m_cap)
-        _add_embossed_badge("350", (0.10, sy * 0.217, 0.005), (math.pi * 0.5, 0.0, rot_z), 0.016, 0.0025, m_cap)
-    # Recessed dark rubber filler neck collar + chrome fuel cap seated solidly into tank crown
-    add_cyl((0.06, 0.0, 0.095), (0.06, 0.0, 0.118), 0.044, m_pad, segs=22, name="FuelCollar")
-    add_cyl((0.06, 0.0, 0.114), (0.06, 0.0, 0.130), 0.036, m_cap, segs=22, name="FuelCap")
+            rz = -0.046 + r * 0.012
+            add_box((-0.10, sy * (kw_m + 0.012), rz), (0.148, 0.007, 0.005), m_pad, rot=(0.0, -0.08, sy * pad_yaw), bevel=0.002)
+        add_sphere((0.08, sy * (cw_m + 0.002), 0.016), (0.064, 0.005, 0.024), m_badge, rot=(0.0, -0.06, sy * crest_yaw), name=f"Crest_{sy}")
+        rot_z = -crest_yaw if sy < 0 else math.pi + crest_yaw
+        _add_embossed_badge("MYCLASSIC", (0.08, sy * (cw_m + 0.008), 0.022), (math.pi * 0.5, 0.0, rot_z), 0.019, 0.0026, m_cap)
+        _add_embossed_badge("350", (0.08, sy * (cw_m + 0.008), 0.004), (math.pi * 0.5, 0.0, rot_z), 0.015, 0.0024, m_cap)
+    # Fuel cap seated squarely near tank crown peak (x_local=-0.04) with collar proud all around.
+    _, cap_top = _tank_surface_y_and_top(-0.04)
+    add_cyl((-0.04, 0.0, cap_top - 0.020), (-0.04, 0.0, cap_top + 0.008), 0.044, m_pad, segs=22, name="FuelCollar")
+    add_cyl((-0.04, 0.0, cap_top + 0.004), (-0.04, 0.0, cap_top + 0.020), 0.036, m_cap, segs=22, name="FuelCap")
     bpy.context.view_layer.objects.active = tank_obj
     export_fbx("SM_Classic350_Tank")
 
@@ -869,9 +889,10 @@ def build_guards_and_accessories():
     m_black = get_mat("Mat_BlackMetal", (0.040, 0.042, 0.048, 1.0), 0.60, 0.42)
     m_glass = get_mat("Mat_MirrorGlass", (0.82, 0.86, 0.90, 1.0), 1.0, 0.04)
     for sy in (-1.0, 1.0):
-        add_tube([(-0.09, sy * 0.39, -0.09), (-0.09, sy * 0.45, -0.04)], [0.007, 0.007], m_black)
-        add_cyl((-0.088, sy * 0.45, -0.035), (-0.102, sy * 0.45, -0.035), 0.046, m_black, segs=22)
-        add_cyl((-0.101, sy * 0.45, -0.035), (-0.105, sy * 0.45, -0.035), 0.039, m_glass, segs=22)
+        # Match StockTouring grip end height (socket_mirrors=1.06 + 0.05 = world z=1.11m).
+        add_tube([(-0.08, sy * 0.35, 0.05), (-0.08, sy * 0.42, 0.10)], [0.007, 0.007], m_black)
+        add_cyl((-0.078, sy * 0.42, 0.105), (-0.092, sy * 0.42, 0.105), 0.046, m_black, segs=22)
+        add_cyl((-0.091, sy * 0.42, 0.105), (-0.095, sy * 0.42, 0.105), 0.039, m_glass, segs=22)
     export_fbx("SM_Mir_BarEndBlack")
 
     # Recessed Classic 350 headlamp with chrome/black bezel ring + dark reflector bowl + bulb & DRL ring
@@ -895,7 +916,8 @@ def build_guards_and_accessories():
         location=(0.047, 0.0, 0.0), rotation=(0.0, math.pi * 0.5, 0.0),
     )
     _finish(bpy.context.active_object, m_warm, smooth=True)
-    add_fender(0.022, 0.0, 0.112, 0.042, 42.0, 138.0, m_black, valance=0.012)
+    # Short subtle pilot hood above/behind DRL halo (never slices across DRL ring like a power-button symbol).
+    add_fender(0.004, 0.0, 0.110, 0.046, 70.0, 110.0, m_black, valance=0.010)
     export_fbx("SM_HL_StockHalogen")
 
     clear_scene()
@@ -974,7 +996,9 @@ def build_garage_studio():
             location=(-3.85, 3.65, 0.085 + iz * 0.17),
         )
         _finish(bpy.context.active_object, m_tire, smooth=True)
-    add_box((0.0, 0.0, 0.004), (3.1, 1.65, 0.008), m_steel, bevel=0.003, name="BikeMat")
+    # Dedicated BikeMat slot so steel pillars/trusses stay metallic while floor mat is matte rubber.
+    m_bmat = get_mat("Mat_BikeMat", (0.022, 0.024, 0.028, 1.0), 0.0, 0.90)
+    add_box((0.0, 0.0, 0.004), (3.1, 1.65, 0.008), m_bmat, bevel=0.003, name="BikeMat")
     export_fbx("SM_GarageStudio")
 
 
@@ -991,18 +1015,21 @@ def build_rider():
 
     # Pelvis seated cleanly above RiderSaddle dip without intersecting rear lip or tank tail.
     add_sphere((-0.26, 0.0, 0.858), (0.138, 0.148, 0.088), m_jeans, name="Pelvis")
-    # Relaxed upright touring torso leaning gently forward ~14° toward handlebars
+    # Rounded torso (open top cap avoids flat shelf crease) + jacket collar + zipper placket + belt
     add_tube(
         [(-0.275, 0.0, 0.89), (-0.23, 0.0, 1.06), (-0.185, 0.0, 1.245)],
-        [0.140, 0.156, 0.168], m_jacket, segs=22, name="Torso",
+        [0.140, 0.156, 0.164], m_jacket, segs=22, name="Torso", cap=False,
     )
-    add_sphere((-0.18, 0.0, 1.255), (0.122, 0.212, 0.090), m_jacket, name="Shoulders")
-    # Visible neck + lifted retro full-face helmet + raised stripe + curved flush visor arc
-    add_cyl((-0.17, 0.0, 1.30), (-0.15, 0.0, 1.425), 0.052, m_gloves, segs=18, name="Neck")
+    add_sphere((-0.18, 0.0, 1.248), (0.128, 0.195, 0.095), m_jacket, name="Shoulders")
+    add_cyl((-0.174, 0.0, 1.305), (-0.165, 0.0, 1.345), 0.072, m_jacket, segs=18, name="Collar")
+    add_box((-0.055, 0.0, 1.09), (0.020, 0.016, 0.30), m_boots, rot=(0.0, 0.24, 0.0), bevel=0.004, name="Zipper")
+    add_cyl((-0.268, 0.0, 0.905), (-0.262, 0.0, 0.935), 0.146, m_boots, segs=20, name="Belt")
+    # Natural matte neck + retro full-face helmet + slim tapered stripe + curved flush visor w/ pivot discs
+    add_cyl((-0.17, 0.0, 1.32), (-0.15, 0.0, 1.435), 0.058, m_boots, segs=18, name="Neck")
     hc = (-0.14, 0.0, 1.515)
     add_sphere(hc, (0.132, 0.118, 0.134), m_helmet, segs=28, rings=20, name="Helmet")
-    add_sphere((-0.11, 0.0, 1.470), (0.118, 0.096, 0.068), m_helmet, segs=22, rings=12, name="ChinBar")
-    add_fender(hc[0], hc[2], 0.139, 0.032, 18.0, 192.0, m_stripe, valance=0.0, name="HelmetStripe")
+    add_sphere((-0.118, 0.0, 1.472), (0.112, 0.094, 0.064), m_helmet, segs=22, rings=12, name="ChinBar")
+    add_fender(hc[0], hc[2], 0.1355, 0.028, 22.0, 188.0, m_stripe, valance=0.0, name="HelmetStripe")
 
     # Curved visor shell conforming to helmet front face (no protruding flat box corners).
     bm_v = bmesh.new()
@@ -1010,20 +1037,20 @@ def build_rider():
     v_rings = []
     for ir in range(v_rows):
         tv = (ir / (v_rows - 1)) * 2.0 - 1.0
-        z = hc[2] + 0.014 + tv * 0.034
+        z = hc[2] + 0.014 + tv * 0.032
         z_scale = math.sqrt(max(0.25, 1.0 - ((z - hc[2]) / 0.138) ** 2))
         row = []
         for ic in range(v_cols):
-            ang = math.radians(((ic / (v_cols - 1)) * 2.0 - 1.0) * 56.0)
-            vx = hc[0] + math.cos(ang) * 0.136 * z_scale
-            vy = math.sin(ang) * 0.122 * z_scale
+            ang = math.radians(((ic / (v_cols - 1)) * 2.0 - 1.0) * 52.0)
+            vx = hc[0] + math.cos(ang) * 0.135 * z_scale
+            vy = math.sin(ang) * 0.121 * z_scale
             row.append(bm_v.verts.new((vx, vy, z)))
         v_rings.append(row)
     for ir in range(v_rows - 1):
         for ic in range(v_cols - 1):
             bm_v.faces.new((v_rings[ir][ic], v_rings[ir][ic + 1], v_rings[ir + 1][ic + 1], v_rings[ir + 1][ic]))
     bmesh.ops.recalc_face_normals(bm_v, faces=bm_v.faces[:])
-    bmesh.ops.solidify(bm_v, geom=bm_v.faces[:], thickness=0.005)
+    bmesh.ops.solidify(bm_v, geom=bm_v.faces[:], thickness=0.004)
     bmesh.ops.recalc_face_normals(bm_v, faces=bm_v.faces[:])
     bm_v.normal_update()
     mv = bpy.data.meshes.new("Visor")
@@ -1032,26 +1059,30 @@ def build_rider():
     ov = bpy.data.objects.new("Visor", mv)
     bpy.context.collection.objects.link(ov)
     _finish(ov, m_visor, smooth=True)
+    for sy in (-1.0, 1.0):
+        add_cyl((hc[0] + 0.072, sy * 0.098, hc[2] + 0.014), (hc[0] + 0.072, sy * 0.112, hc[2] + 0.014), 0.012, m_boots, segs=12, name=f"VisorPivot_{sy}")
 
     for sy in (-1.0, 1.0):
-        # Thigh hugging tank knee pad, smooth knee cap, shin down to footpeg, boot flat on peg
+        # Thigh hugging tank knee pad, smooth knee cap, shin down into widened boot cuff, boot on TOP of peg
         add_tube(
             [(-0.27, sy * 0.115, 0.835), (-0.08, sy * 0.195, 0.755), (0.045, sy * 0.215, 0.680)],
             [0.088, 0.078, 0.068], m_jeans, segs=16, name=f"Thigh_{sy}",
         )
         add_sphere((0.045, sy * 0.215, 0.680), (0.070, 0.070, 0.070), m_jeans, segs=16, rings=12, name=f"Knee_{sy}")
         add_tube(
-            [(0.045, sy * 0.215, 0.680), (0.025, sy * 0.222, 0.500), (0.015, sy * 0.222, 0.345)],
+            [(0.045, sy * 0.215, 0.680), (0.025, sy * 0.222, 0.500), (0.015, sy * 0.222, 0.365)],
             [0.068, 0.056, 0.048], m_jeans, segs=16, name=f"Shin_{sy}",
         )
-        add_box((0.045, sy * 0.225, 0.312), (0.215, 0.092, 0.072), m_boots, bevel=0.022, name=f"Boot_{sy}")
-        add_cyl((0.015, sy * 0.222, 0.335), (0.015, sy * 0.222, 0.415), 0.052, m_boots, segs=14, name=f"BootCuff_{sy}")
-        # Arms slightly bent with smooth elbow pads reaching straight onto handlebar grips
+        # Lifted +20 mm together so sole sits cleanly on top of Footpeg (z_top=0.295) w/ zero 0.4 mm z-fight.
+        add_box((0.045, sy * 0.225, 0.332), (0.215, 0.092, 0.072), m_boots, bevel=0.022, name=f"Boot_{sy}")
+        add_cyl((0.015, sy * 0.222, 0.355), (0.015, sy * 0.222, 0.435), 0.064, m_boots, segs=16, name=f"BootCuff_{sy}")
+        # Arms tucked inside Torso/Shoulders w/ deltoid sphere cap (eliminates flat Playmobil cylinder rims).
+        add_sphere((-0.18, sy * 0.192, 1.242), (0.068, 0.068, 0.068), m_jacket, segs=16, rings=12, name=f"Deltoid_{sy}")
         add_tube(
-            [(-0.18, sy * 0.205, 1.25), (-0.02, sy * 0.285, 1.105), (0.195, sy * 0.315, 1.115)],
-            [0.062, 0.052, 0.042], m_jacket, segs=14, name=f"Arm_{sy}",
+            [(-0.18, sy * 0.150, 1.240), (-0.02, sy * 0.275, 1.105), (0.195, sy * 0.315, 1.115)],
+            [0.056, 0.050, 0.042], m_jacket, segs=16, name=f"Arm_{sy}", cap=False,
         )
-        add_sphere((-0.02, sy * 0.285, 1.105), (0.054, 0.054, 0.054), m_jacket, segs=14, rings=10, name=f"Elbow_{sy}")
+        add_sphere((-0.02, sy * 0.275, 1.105), (0.054, 0.054, 0.054), m_jacket, segs=14, rings=10, name=f"Elbow_{sy}")
         add_sphere((0.215, sy * 0.318, 1.112), (0.048, 0.042, 0.036), m_gloves, segs=14, name=f"Glove_{sy}")
 
     export_fbx("SM_Rider_Classic", keep_world_origin=True)

@@ -90,24 +90,31 @@ def _stone_wall_height(size: int, seed: int) -> list[float]:
     block_bias = [[rng.uniform(0.76, 1.0) for _ in range(cols)] for _ in range(rows)]
     mortar = 6.0  # pixels half-width of recessed mortar bevel
 
+    # Periodic weathered stone wobble damped smoothly at tile borders so wrap seam stays <1.15.
+    wobble_x = _fbm_field(size, [(4, 0.55), (8, 0.30), (16, 0.15)], seed=seed + 41)
+    wobble_y = _fbm_field(size, [(4, 0.55), (8, 0.30), (16, 0.15)], seed=seed + 63)
     field = [0.0] * (size * size)
     for y in range(size):
-        r = int(y // row_h) % rows
-        ry = y % row_h
-        dy_edge = min(ry, row_h - ry)
-        x_shift = (col_w * 0.5) if (r % 2 == 1) else 0.0
+        vy = y / size
+        damp_y = math.sin(math.pi * vy) ** 2
         for x in range(size):
-            sx = (x + x_shift) % size
+            vx = x / size
+            damp = damp_y * (math.sin(math.pi * vx) ** 2)
+            i = y * size + x
+            wy = (y + 0.5 * row_h + (wobble_y[i] - 0.5) * 14.0 * damp) % size
+            r = int(wy // row_h) % rows
+            ry = wy % row_h
+            dy_edge = min(ry, row_h - ry)
+            x_shift = (col_w * 0.5) if (r % 2 == 1) else 0.0
+            sx = (x + 0.5 * col_w + x_shift + (wobble_x[i] - 0.5) * 16.0 * damp) % size
             c = int(sx // col_w) % cols
             rx = sx % col_w
             dx_edge = min(rx, col_w - rx)
-            edge = min(dx_edge, dy_edge)
-            # Smooth bevel into recessed mortar joint
-            t = max(0.0, min(1.0, (edge - 2.0) / mortar))
+            edge = min(dx_edge, dy_edge) - fine[i] * 3.0
+            t = max(0.0, min(1.0, (edge - 2.0) / (mortar + 3.0)))
             bevel = t * t * (3.0 - 2.0 * t)
-            i = y * size + x
-            stone_face = block_bias[r][c] * (0.68 + 0.22 * coarse[i] + 0.10 * fine[i])
-            field[i] = 0.08 * fine[i] + bevel * stone_face
+            stone_face = block_bias[r][c] * (0.58 + 0.28 * coarse[i] + 0.14 * fine[i])
+            field[i] = 0.14 * fine[i] + bevel * stone_face
     return field
 
 
@@ -170,16 +177,16 @@ def main() -> None:
         (
             ROOT / "Art" / "env" / "T_Nrm_StoneWall.png",
             _stone_wall_height(SIZE, seed=301),
-            16.0,
+            11.0,
         ),
         (
             ROOT / "Art" / "env" / "T_Nrm_Concrete.png",
             _blend(
-                _fbm_field(SIZE, [(4, 0.45), (8, 0.35), (16, 0.20)], seed=401),
-                _fbm_field(SIZE, [(32, 0.35), (64, 0.35), (128, 0.30)], seed=402),
-                0.60,
+                _periodic_cells(SIZE, count=14, seed=401),
+                _fbm_field(SIZE, [(24, 0.35), (48, 0.35), (96, 0.30)], seed=402),
+                0.28,
             ),
-            16.0,
+            7.0,
         ),
         (
             ROOT / "Art" / "classic_350" / "T_Nrm_Leather.png",

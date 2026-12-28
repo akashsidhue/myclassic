@@ -55,7 +55,22 @@ def scatter_ghats_foliage() -> None:
     m_trunk = unreal.EditorAssetLibrary.load_asset(f"{mat_pkg}/M_Trunk")
     m_leaves = unreal.EditorAssetLibrary.load_asset(f"{mat_pkg}/M_Leaves")
     m_leaves_d = unreal.EditorAssetLibrary.load_asset(f"{mat_pkg}/M_LeavesDark")
-    m_rock = unreal.EditorAssetLibrary.load_asset(f"{mat_pkg}/M_CurbDark")
+    # Dedicated natural basalt rock material (never brick-mortar M_CurbDark!) with ISM flag enabled.
+    from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_world_noise_material
+    nrm_pkg = "/Game/Environment/Textures"
+    m_rock = make_world_noise_material(
+        unreal, mat_pkg, "M_BasaltRock", ensure_surface_noise_texture(unreal),
+        base_rgb=(0.085, 0.080, 0.075), metallic=0.0, roughness=0.90,
+        macro_scale_cm=220.0, fine_scale_cm=60.0,
+        color_var=0.35, roughness_var=0.14, normal_strength=0.65,
+        normal_tex=import_normal_map(unreal, "Art/env/T_Nrm_Ground.png", nrm_pkg, "T_Nrm_Ground"), normal_tile_cm=75.0,
+        roughness_tex=import_roughness_map(unreal, "Art/env/T_Rgh_GroundStone.png", nrm_pkg, "T_Rgh_GroundStone"),
+        roughness_min=0.82, roughness_max=0.96, roughness_tile_cm=75.0,
+    )
+    for mat in (m_trunk, m_leaves, m_leaves_d, m_rock):
+        if mat and not mat.get_editor_property("used_with_instanced_static_meshes"):
+            mat.set_editor_property("used_with_instanced_static_meshes", True)
+            unreal.EditorAssetLibrary.save_loaded_asset(mat)
 
     sm_tree = unreal.EditorAssetLibrary.load_asset(f"{mesh_pkg}/SM_GhatTree")
     sm_shrub = _import_fbx(unreal, fbx_dir / "SM_GhatShrub.fbx", mesh_pkg)
@@ -126,7 +141,7 @@ def scatter_ghats_foliage() -> None:
         ("Trees", sm_tree, True, 48, 13.0, 145.0, (0.90, 1.65), -18.0),
         ("Shrubs", sm_shrub, True, 190, 8.2, 115.0, (0.85, 1.95), -14.0),
         ("Boulders", sm_boulder, True, 110, 7.6, 125.0, (0.65, 2.15), -22.0),
-        ("Grass", sm_grass, False, 260, 7.4, 72.0, (0.85, 1.85), -4.0),
+        ("Grass", sm_grass, False, 260, 7.4, 72.0, (0.80, 1.45), -3.0),
     ]
     totals = {}
     for label, mesh, shadows, target_count, d_min, d_max, (s_min, s_max), z_sink in specs:

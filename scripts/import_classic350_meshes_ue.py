@@ -78,9 +78,16 @@ def _make_pbr_material(unreal, pkg: str, name: str, rgb, metallic: float, roughn
     mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if emissive > 0.0:
-        em = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 260)
+        # Expose EmissiveScale scalar param so BikePawn MIDs toggle headlamp, signals & brake flare.
+        em = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -420, 260)
         em.set_editor_property("constant", unreal.LinearColor(rgb[0] * emissive, rgb[1] * emissive, rgb[2] * emissive, 1.0))
-        mel.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        sc = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -420, 380)
+        sc.set_editor_property("parameter_name", "EmissiveScale")
+        sc.set_editor_property("default_value", 1.0)
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, 290)
+        mel.connect_material_expressions(em, "", mul, "A")
+        mel.connect_material_expressions(sc, "", mul, "B")
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     if opacity is not None:
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -108,7 +115,7 @@ def _import_fbx(unreal, fbx_path: Path, dest_pkg: str):
     opts.set_editor_property("import_materials", False)
     opts.set_editor_property("import_textures", False)
     opts.static_mesh_import_data.set_editor_property("combine_meshes", True)
-    opts.static_mesh_import_data.set_editor_property("auto_generate_collision", False)
+    opts.static_mesh_import_data.set_editor_property("auto_generate_collision", fbx_path.stem == "SM_Classic350_Base")
     opts.static_mesh_import_data.set_editor_property("convert_scene", True)
     opts.static_mesh_import_data.set_editor_property("force_front_x_axis", False)
     opts.static_mesh_import_data.set_editor_property("import_uniform_scale", 1.0)
@@ -171,7 +178,9 @@ def import_all() -> None:
     m_chrome = _make_pbr_material(unreal, mat_pkg, "M_Chrome", (0.88, 0.89, 0.92), 0.98, 0.09)
     m_fender = _make_pbr_material(unreal, mat_pkg, "M_Fender", (0.032, 0.034, 0.038), 0.38, 0.34)
     m_tail = _make_pbr_material(unreal, mat_pkg, "M_TailRed", (0.85, 0.04, 0.04), 0.1, 0.22, emissive=2.5)
-    m_tire = _make_pbr_material(unreal, mat_pkg, "M_Tire", (0.04, 0.04, 0.045), 0.0, 0.88)
+    m_tire = _make_pbr_material(unreal, mat_pkg, "M_Tire", (0.014, 0.014, 0.016), 0.0, 0.82)
+    m_rotor = _make_pbr_material(unreal, mat_pkg, "M_RotorSteel", (0.34, 0.35, 0.38), 0.92, 0.34)
+    m_refl_amber = _make_pbr_material(unreal, mat_pkg, "M_ReflectorAmber", (0.85, 0.36, 0.02), 0.10, 0.22)
     m_alloy = _make_pbr_material(unreal, mat_pkg, "M_BlackAlloy", (0.06, 0.065, 0.075), 0.78, 0.26)
     m_black = _make_pbr_material(unreal, mat_pkg, "M_BlackMetal", (0.06, 0.065, 0.075), 0.65, 0.40)
     m_alu = _make_pbr_material(unreal, mat_pkg, "M_Aluminum", (0.62, 0.64, 0.66), 0.80, 0.38)
@@ -218,9 +227,13 @@ def import_all() -> None:
     m_lens_led = _make_pbr_material(unreal, mat_pkg, "M_LensLED", (0.90, 0.96, 1.0), 0.0, 0.08, emissive=4.0)
     m_mirror = _make_pbr_material(unreal, mat_pkg, "M_MirrorGlass", (0.82, 0.86, 0.90), 1.0, 0.04)
     m_dark_bore = _make_pbr_material(unreal, mat_pkg, "M_DarkBore", (0.005, 0.005, 0.006), 0.0, 0.95)
-    # Rider gear PBR materials
-    m_jacket = _make_pbr_material(unreal, mat_pkg, "M_Jacket", (0.095, 0.060, 0.040), 0.0, 0.72)
-    m_jeans = _make_pbr_material(unreal, mat_pkg, "M_Jeans", (0.032, 0.045, 0.075), 0.0, 0.90)
+    # Rider gear PBR materials (rich matte espresso leather & dark indigo denim)
+    m_jacket = make_object_normal_material(
+        unreal, mat_pkg, "M_Jacket", nrm_leather, (0.032, 0.020, 0.014), 0.0, 0.78,
+        normal_strength=0.45, normal_tile_cm=8.5,
+        roughness_tex=rgh_leather, roughness_min=0.68, roughness_max=0.86, roughness_tile_cm=8.5,
+    )
+    m_jeans = _make_pbr_material(unreal, mat_pkg, "M_Jeans", (0.018, 0.028, 0.052), 0.0, 0.92)
     m_boots = _make_pbr_material(unreal, mat_pkg, "M_Boots", (0.032, 0.028, 0.026), 0.05, 0.58)
     m_gloves = _make_pbr_material(unreal, mat_pkg, "M_Gloves", (0.028, 0.026, 0.028), 0.0, 0.68)
     m_helmet = _make_pbr_material(unreal, mat_pkg, "M_Helmet", (0.042, 0.044, 0.048), 0.35, 0.22)
@@ -228,10 +241,10 @@ def import_all() -> None:
     m_visor = _make_pbr_material(unreal, mat_pkg, "M_Visor", (0.020, 0.024, 0.030), 0.85, 0.08)
 
     tank_mats = {
-        "M_Tank_HalcyonBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", None, (0.025, 0.03, 0.038), 0.42, 0.25, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
-        "M_Tank_SignalsMarshGrey": make_object_normal_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", None, (0.34, 0.32, 0.24), 0.08, 0.28, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
-        "M_Tank_ChromeRed": make_object_normal_material(unreal, mat_pkg, "M_Tank_ChromeRed", None, (0.48, 0.02, 0.03), 0.80, 0.24, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
-        "M_Tank_StealthBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_StealthBlack", None, (0.04, 0.042, 0.048), 0.28, 0.28, roughness_tex=rgh_paint, roughness_min=0.20, roughness_max=0.35, roughness_tile_cm=28.0),
+        "M_Tank_HalcyonBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_HalcyonBlack", None, (0.025, 0.03, 0.038), 0.42, 0.16, roughness_tex=rgh_paint, roughness_min=0.14, roughness_max=0.22, roughness_tile_cm=28.0),
+        "M_Tank_SignalsMarshGrey": make_object_normal_material(unreal, mat_pkg, "M_Tank_SignalsMarshGrey", None, (0.34, 0.32, 0.24), 0.08, 0.20, roughness_tex=rgh_paint, roughness_min=0.16, roughness_max=0.26, roughness_tile_cm=28.0),
+        "M_Tank_ChromeRed": make_object_normal_material(unreal, mat_pkg, "M_Tank_ChromeRed", None, (0.48, 0.02, 0.03), 0.80, 0.16, roughness_tex=rgh_paint, roughness_min=0.14, roughness_max=0.22, roughness_tile_cm=28.0),
+        "M_Tank_StealthBlack": make_object_normal_material(unreal, mat_pkg, "M_Tank_StealthBlack", None, (0.04, 0.042, 0.048), 0.28, 0.28, roughness_tex=rgh_paint, roughness_min=0.24, roughness_max=0.34, roughness_tile_cm=28.0),
     }
 
     # Import bike FBX files fresh (skip environment studio mesh handled by polish_garage_ue.py)
@@ -255,6 +268,7 @@ def import_all() -> None:
             "Mat_Fender": m_fender,
             "Mat_TailRed": m_tail,
             "Mat_Amber": m_amber,
+            "Mat_ReflectorAmber": m_refl_amber,
         },
         m_frame,
     )
@@ -287,10 +301,10 @@ def import_all() -> None:
     _assign_materials_by_slot(meshes["SM_Seat_StockSplit"], {"Mat_Seat": m_seat_blk, "Mat_Stitch": m_stitch, "Mat_Frame": m_frame}, m_seat_blk)
     _assign_materials_by_slot(meshes["SM_Seat_TouringTan"], {"Mat_Seat": m_seat_tan, "Mat_Frame": m_frame}, m_seat_tan)
     _assign_materials_by_slot(meshes["SM_Seat_SingleBobber"], {"Mat_Seat": m_seat_blk, "Mat_Stitch": m_stitch, "Mat_Spring": m_black, "Mat_Frame": m_frame}, m_seat_blk)
-    _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_chrome)
-    _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_chrome)
-    _assign_materials_by_slot(meshes["SM_FW_AlloyBlack19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_alloy)
-    _assign_materials_by_slot(meshes["SM_RW_AlloyBlack18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_alu, "Mat_AbsCarrier": m_abs}, m_alloy)
+    _assign_materials_by_slot(meshes["SM_FW_Spoke19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_rotor, "Mat_AbsCarrier": m_abs}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_RW_Spoke18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_chrome, "Mat_Rotor": m_rotor, "Mat_AbsCarrier": m_abs}, m_chrome)
+    _assign_materials_by_slot(meshes["SM_FW_AlloyBlack19"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_rotor, "Mat_AbsCarrier": m_abs}, m_alloy)
+    _assign_materials_by_slot(meshes["SM_RW_AlloyBlack18"], {"Mat_Tire": m_tire, "Mat_WheelRim": m_alloy, "Mat_Rotor": m_rotor, "Mat_AbsCarrier": m_abs}, m_alloy)
     _assign_materials_by_slot(meshes["SM_Guard_ButterflyChrome"], {}, m_chrome)
     _assign_materials_by_slot(meshes["SM_Guard_ZanaTouring"], {}, m_black)
     _assign_materials_by_slot(meshes["SM_WS_TouringTall"], {"Mat_Glass": m_glass, "Mat_Chrome": m_chrome}, m_glass)

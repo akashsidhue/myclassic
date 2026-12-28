@@ -62,9 +62,10 @@ void AGarageHUD::DrawHUD()
     if (!Bike->IsGarageMode())
     {
         const float PX = 28.0f;
-        const float PY = 24.0f;
-        const float PW = 336.0f;
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PX, PY, PW, 202.0f);
+        // Offset below UE5 top-left screen-message strip so dev warnings never obscure speedometer.
+        const float PY = 56.0f;
+        const float PW = 356.0f;
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.92f), PX, PY, PW, 214.0f);
         DrawRect(Gold, PX, PY, PW, 3.0f);
 
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
@@ -74,8 +75,8 @@ void AGarageHUD::DrawHUD()
                 Bike->GetSpeedKmh(), *GearStr, *AutoTag, Bike->GetLeanAngleDeg()),
             Gold, PX + 14.0f, PY + 12.0f, Font, 1.15f);
 
-        // RPM bar (idle 1050 -> redline 6500)
-        const float RpmFrac = FMath::Clamp((Bike->GetEngineRpm() - 1050.0f) / 5450.0f, 0.0f, 1.0f);
+        // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
+        const float RpmFrac = FMath::Clamp(0.05f + 0.95f * ((Bike->GetEngineRpm() - 1050.0f) / 5450.0f), 0.05f, 1.0f);
         const FLinearColor RpmColor = RpmFrac > 0.88f ? FLinearColor(0.95f, 0.22f, 0.18f)
             : (RpmFrac > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.28f, 0.78f, 0.45f));
         DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f, PY + 40.0f, PW - 28.0f, 8.0f);
@@ -117,12 +118,13 @@ void AGarageHUD::DrawHUD()
                 Bike->IsHeadlampEnabled() ? TEXT("ON") : TEXT("OFF"),
                 Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
             FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f, PY + 110.0f, Font, 0.86f);
-        DrawText(TEXT("E/Q Shift | T Auto | B ABS | M Blur | N Time | R Rain | H Lt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 130.0f, Font, 0.78f);
+        DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | T Auto"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 128.0f, Font, 0.74f);
+        DrawText(TEXT("B ABS | M Blur | N Time | R Rain | H Light"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 144.0f, Font, 0.74f);
 
-        DrawButton(PX + 14.0f, PY + 158.0f, 146.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+        DrawButton(PX + 14.0f, PY + 170.0f, 156.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
         {
-            DrawButton(PX + 172.0f, PY + 158.0f, 150.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            DrawButton(PX + 182.0f, PY + 170.0f, 160.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
         }
 
         if (Bike->IsLowsideActive())

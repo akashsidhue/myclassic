@@ -8,6 +8,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from surface_noise_ue import ensure_surface_noise_texture, import_normal_map, import_roughness_map, make_world_noise_material
 from color_grading_ue import apply_color_grading
+from import_classic350_meshes_ue import SOCKETS_CM
 
 
 def _import_simple(unreal, file_path: Path, dest_pkg: str, dest_name: str, is_fbx: bool = False):
@@ -70,18 +71,9 @@ def polish_garage() -> None:
 
     root = Path(unreal.Paths.project_dir())
 
-    # 1. Keep seat & tank sockets flush onto SM_Classic350_Base frame (synced with import_classic350_meshes_ue.py)
+    # 1. Sync all 12 sockets from single source of truth (import_classic350_meshes_ue.SOCKETS_CM)
     base_mesh = unreal.EditorAssetLibrary.load_asset("/Game/Bikes/classic_350/Meshes/SM_Classic350_Base")
-    for sname, loc in [
-        ("socket_exhaust", (-18.0, 21.0, 24.0)),
-        ("socket_seat", (-28.0, 0.0, 72.0)),
-        ("socket_tank", (16.0, 0.0, 84.0)),
-        ("socket_handlebar", (28.0, 0.0, 99.0)),
-        ("socket_mirrors", (29.0, 0.0, 106.0)),
-        ("socket_headlamp", (50.0, 0.0, 93.0)),
-        ("socket_front_wheel", (69.5, 0.0, 34.0)),
-        ("socket_rear_wheel", (-69.5, 0.0, 33.0)),
-    ]:
+    for sname, loc in SOCKETS_CM.items():
         sock = base_mesh.find_socket(sname)
         if sock:
             sock.set_editor_property("relative_location", unreal.Vector(*loc))
@@ -118,7 +110,7 @@ def polish_garage() -> None:
         unreal, mat_pkg, "M_GarageConcrete", noise_tex,
         base_rgb=(0.042, 0.044, 0.048), metallic=0.02, roughness=0.64,
         macro_scale_cm=900.0, fine_scale_cm=140.0,
-        color_var=0.26, roughness_var=0.16, normal_strength=0.60,
+        color_var=0.22, roughness_var=0.14, normal_strength=0.18,
         normal_tex=nrm_concrete, normal_tile_cm=160.0,
         roughness_tex=rgh_concrete, roughness_min=0.58, roughness_max=0.68, roughness_tile_cm=160.0,
     )
@@ -135,6 +127,7 @@ def polish_garage() -> None:
                 color_var=0.24, roughness_var=0.12, normal_strength=0.0, vertical_walls=True,
             ),
             "Mat_Steel": _make_mat(unreal, mat_pkg, "M_StudioSteel", (0.045, 0.048, 0.056), 0.72, 0.42),
+            "Mat_BikeMat": _make_mat(unreal, mat_pkg, "M_BikeMat", (0.022, 0.024, 0.028), 0.0, 0.90),
             "Mat_Wood": _make_mat(unreal, mat_pkg, "M_StudioWood", (0.28, 0.16, 0.08), 0.0, 0.76),
             "Mat_ToolRed": _make_mat(unreal, mat_pkg, "M_ToolRed", (0.58, 0.07, 0.06), 0.25, 0.34),
             "Mat_ShopLamp": _make_mat(unreal, mat_pkg, "M_ShopLamp", (1.0, 0.94, 0.82), 0.0, 0.15, emissive=6.0),

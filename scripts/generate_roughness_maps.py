@@ -78,14 +78,14 @@ def main() -> None:
                 0.60,
             ),
         ),
-        # Tank paint: very subtle clearcoat swirl / orange-peel micro variation
+        # Tank paint: very subtle clearcoat swirl / micro variation (tight [0.35..0.65] -> Lerp 0.14..0.24, zero cow spots)
         (
             ROOT / "Art" / "classic_350" / "T_Rgh_Paint.png",
-            _blend(
-                _fbm_field(SIZE, [(3, 0.60), (6, 0.40)], seed=731),
-                _fbm_field(SIZE, [(16, 0.55), (32, 0.45)], seed=732),
-                0.65,
-            ),
+            [0.35 + 0.30 * v for v in _blend(
+                _fbm_field(SIZE, [(12, 0.50), (24, 0.50)], seed=731),
+                _fbm_field(SIZE, [(48, 0.55), (96, 0.45)], seed=732),
+                0.45,
+            )],
         ),
         # Seat leather: slightly smoother pebble peaks (inverted cellular height) & matte creases
         (

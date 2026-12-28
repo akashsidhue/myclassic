@@ -176,6 +176,7 @@ private:
     void ToggleMonsoon();
     void ToggleHeadlamp();
     void UpdateMotionBlur();
+    void UpdateVehicleLights();
     void ApplyAtmosphere();
     void ZoomCamera(float DeltaLength);
     void ZoomIn();
@@ -227,7 +228,17 @@ private:
     int32 TimeOfDayIndex = 0;
     bool bMonsoonEnabled = false;
     bool bHeadlampEnabled = false;
+    bool bHeadlampBeforeMonsoon = false;
     ERoadSurface CurrentSurface = ERoadSurface::Asphalt;
     float ActiveGripMu = 0.90f;
     float ActiveRollCoeff = 0.015f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> TailLampMID;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> HeadlampLensMID;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> SignalAmberMID;
 };

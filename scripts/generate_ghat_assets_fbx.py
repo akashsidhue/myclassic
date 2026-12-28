@@ -152,8 +152,10 @@ def build_chai_tapri():
     for px, py in [(-1.6, -1.0), (1.6, -1.0), (-1.6, 1.0), (1.6, 1.0)]:
         h = 2.55 if py > 0 else 2.25
         add_box((px, py, h * 0.5), (0.11, 0.11, h), m_wood, name="Post")
-    # Sloped corrugated roof + back windbreak
+    # Sloped corrugated tin roof ridges + back windbreak
     add_box((0.0, 0.0, 2.48), (4.0, 2.9, 0.08), m_tin, rot=(0.14, 0.0, 0.0), name="Roof")
+    for rx in range(-9, 10):
+        add_box((rx * 0.20, 0.0, 2.525), (0.06, 2.92, 0.035), m_tin, rot=(0.14, 0.0, 0.0), name=f"RoofRib_{rx}")
     add_box((0.0, -1.02, 1.12), (3.3, 0.08, 2.24), m_wood, name="BackWall")
     # Signboard banner
     add_box((0.0, 1.12, 2.20), (2.8, 0.06, 0.45), m_red, name="SignBoard")
@@ -244,25 +246,26 @@ def build_ghat_boulder():
 
 
 def build_ghat_grass_clump():
-    """Lightweight opaque crossed grass-blade tuft (zero alpha-overdraw cost on RTX 4060)."""
+    """Low soft crossed grass tuft with upward-biased normals (never dark spikes!)."""
     import bmesh
 
     clear_scene()
     m_leaf = get_mat("Mat_Leaves", (0.06, 0.14, 0.038, 1.0), 0.0, 0.85)
     bm = bmesh.new()
-    for i in range(7):
-        ang = (i / 7.0) * math.tau
+    for i in range(9):
+        ang = (i / 9.0) * math.tau
         ca, sa = math.cos(ang), math.sin(ang)
-        r = 0.08 + (i % 3) * 0.06
-        h = 0.52 + (i % 3) * 0.14
-        w = 0.065
-        lean = 0.14 + (i % 2) * 0.09
+        r = 0.06 + (i % 3) * 0.05
+        h = 0.24 + (i % 3) * 0.08
+        w = 0.055
+        # Soft upright inward-cupped blades so sunlight catches faces cleanly (nz > 0)
+        lean = 0.08 + (i % 2) * 0.05
         bx, by = ca * r, sa * r
         px, py = -sa * w, ca * w
         v0 = bm.verts.new((bx - px, by - py, 0.0))
         v1 = bm.verts.new((bx + px, by + py, 0.0))
-        v2 = bm.verts.new((bx + ca * lean * 0.5 + px * 0.65, by + sa * lean * 0.5 + py * 0.65, h * 0.55))
-        v3 = bm.verts.new((bx + ca * lean * 0.5 - px * 0.65, by + sa * lean * 0.5 - py * 0.65, h * 0.55))
+        v2 = bm.verts.new((bx + ca * lean * 0.4 + px * 0.7, by + sa * lean * 0.4 + py * 0.7, h * 0.58))
+        v3 = bm.verts.new((bx + ca * lean * 0.4 - px * 0.7, by + sa * lean * 0.4 - py * 0.7, h * 0.58))
         vt = bm.verts.new((bx + ca * lean, by + sa * lean, h))
         bm.faces.new((v0, v1, v2, v3))
         bm.faces.new((v3, v2, vt))
@@ -271,6 +274,8 @@ def build_ghat_grass_clump():
     mesh = bpy.data.meshes.new("GrassClump")
     bm.to_mesh(mesh)
     bm.free()
+    # Bias vertex normals gently upward so sunlit hillside tufts never turn dark brown under grazing sun.
+    mesh.normals_split_custom_set_from_vertices([(v.normal.x * 0.25, v.normal.y * 0.25, max(0.85, abs(v.normal.z))) for v in mesh.vertices])
     obj = bpy.data.objects.new("GrassClump", mesh)
     bpy.context.collection.objects.link(obj)
     obj.data.materials.append(m_leaf)

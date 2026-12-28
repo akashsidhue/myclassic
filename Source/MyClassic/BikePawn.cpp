@@ -4,11 +4,13 @@
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
+#include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -17,6 +19,7 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "LandscapeProxy.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "MyClassicGameInstance.h"
 #include "Sound/SoundBase.h"
@@ -54,11 +57,11 @@ ABikePawn::ABikePawn()
     HeadlampLight->SetupAttachment(RootComponent);
     HeadlampLight->SetRelativeLocation(FVector(58.0f, 0.0f, 93.0f));
     HeadlampLight->SetRelativeRotation(FRotator(-8.0f, 0.0f, 0.0f));
-    HeadlampLight->SetIntensity(4800.0f);
+    HeadlampLight->SetIntensity(1600.0f);
     HeadlampLight->SetIntensityUnits(ELightUnits::Lumens);
     HeadlampLight->SetAttenuationRadius(4500.0f);
-    HeadlampLight->SetInnerConeAngle(18.0f);
-    HeadlampLight->SetOuterConeAngle(34.0f);
+    HeadlampLight->SetInnerConeAngle(16.0f);
+    HeadlampLight->SetOuterConeAngle(32.0f);
     HeadlampLight->SetLightColor(FLinearColor(1.0f, 0.90f, 0.72f));
     HeadlampLight->SetVisibility(false);
 }
@@ -103,10 +106,12 @@ void ABikePawn::BeginPlay()
         bHeadlampEnabled = GI->bHeadlampEnabled;
     }
 
+    // Never leave headlamp beam lit while inspecting inside the Garage.
     if (HeadlampLight)
     {
-        HeadlampLight->SetVisibility(bHeadlampEnabled);
+        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
     }
+    UpdateVehicleLights();
     ApplyAtmosphere();
 
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -170,6 +175,24 @@ void ABikePawn::ApplyBikeSpec(UBikeSpecData* Spec)
     {
         BaseBikeMesh->SetStaticMesh(Mesh);
         OriginalBaseMaterial = BaseBikeMesh->GetMaterial(0);
+        TailLampMID = nullptr;
+        SignalAmberMID = nullptr;
+        // Cache MIDs for dynamic brake flare & HL:OFF signal dimming (EmissiveScale scalar parameter).
+        for (int32 i = 0; i < BaseBikeMesh->GetNumMaterials(); ++i)
+        {
+            if (UMaterialInterface* Mat = BaseBikeMesh->GetMaterial(i))
+            {
+                const FString MName = Mat->GetName();
+                if (MName.Contains(TEXT("M_TailRed")))
+                {
+                    TailLampMID = BaseBikeMesh->CreateDynamicMaterialInstance(i, Mat);
+                }
+                else if (MName.Contains(TEXT("M_Amber")))
+                {
+                    SignalAmberMID = BaseBikeMesh->CreateDynamicMaterialInstance(i, Mat);
+                }
+            }
+        }
     }
 
     if (DefaultExhaustSound)
@@ -233,6 +256,22 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
         if (PartMat)
         {
             SlotComp->SetMaterial(0, PartMat);
+        }
+        if (Part->Slot == EBikePartSlot::Headlamp)
+        {
+            HeadlampLensMID = nullptr;
+            for (int32 i = 0; i < SlotComp->GetNumMaterials(); ++i)
+            {
+                if (UMaterialInterface* Mat = SlotComp->GetMaterial(i))
+                {
+                    if (Mat->GetName().Contains(TEXT("M_Lens")))
+                    {
+                        HeadlampLensMID = SlotComp->CreateDynamicMaterialInstance(i, Mat);
+                        break;
+                    }
+                }
+            }
+            UpdateVehicleLights();
         }
     }
     else if (PartMat && Part->Slot == EBikePartSlot::FuelTankPaint)
@@ -432,6 +471,11 @@ void ABikePawn::ApplyInputMode()
             PC->SetInputMode(FInputModeGameOnly());
         }
     }
+    if (HeadlampLight)
+    {
+        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
+    }
+    UpdateVehicleLights();
     UpdateMotionBlur();
 }
 
@@ -484,6 +528,20 @@ void ABikePawn::ResetFromLowside()
     CurrentGear = 1;
     EngineRpm = 1050.0f;
     LongAccelMps2 = 0.0f;
+    if (UWorld* World = GetWorld())
+    {
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(LowsideResetTrace), false, this);
+        const FVector Cur = GetActorLocation();
+        if (World->LineTraceSingleByChannel(Hit, Cur + FVector(0, 0, 220), Cur - FVector(0, 0, 400), ECC_Visibility, Params))
+        {
+            SetActorLocation(FVector(Cur.X, Cur.Y, Hit.ImpactPoint.Z + GroundClearanceCm + 2.0f), false);
+        }
+    }
+    FRotator ResetRot = GetActorRotation();
+    ResetRot.Roll = 0.0f;
+    ResetRot.Pitch = FMath::Clamp(ResetRot.Pitch, -20.0f, 20.0f);
+    SetActorRotation(ResetRot);
 }
 
 void ABikePawn::Tick(float DeltaTime)
@@ -613,7 +671,7 @@ void ABikePawn::Tick(float DeltaTime)
     {
         // Separate Front (Space) and Rear (S while moving) brake levers with progressive ramp.
         const bool bRearBrakeInput = (ThrottleInput < -0.05f && CurrentSpeedMps > 0.8f);
-        const bool bWalkBackInput = (ThrottleInput < -0.05f && CurrentSpeedMps <= 0.8f);
+        const bool bWalkBackInput = (ThrottleInput < -0.05f && CurrentSpeedMps <= 0.8f && !bFrontBraking);
         const float PosThrottle = FMath::Max(0.0f, ThrottleInput);
 
         FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, bFrontBraking ? 1.0f : 0.0f, Dt, bFrontBraking ? 3.8f : 7.0f);
@@ -646,11 +704,11 @@ void ABikePawn::Tick(float DeltaTime)
             }
         }
 
-        // Drive & engine braking force at rear tire.
+        // Drive & engine braking force at rear tire (cuts power cleanly when tank is empty!).
         float DriveForceN = 0.0f;
         if (bGrounded && CurrentGear > 0 && TotalRatio > 0.0f)
         {
-            if (PosThrottle > 0.05f && EngineRpm < RedlineRpm - 60.0f)
+            if (FuelLiters > 0.0f && PosThrottle > 0.05f && EngineRpm < RedlineRpm - 60.0f)
             {
                 const float WheelTorque = EvaluateEngineTorqueNm(EngineRpm) * TotalRatio * DrivetrainEff * PosThrottle;
                 DriveForceN = WheelTorque / RearWheelRadiusM;
@@ -764,6 +822,8 @@ void ABikePawn::Tick(float DeltaTime)
             {
                 bLowside = true;
                 LowsideTimer = 0.0f;
+                FrontBrakeForce = 0.0f;
+                RearBrakeForce = 0.0f;
                 LowsideSide = FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f;
             }
         }
@@ -774,9 +834,10 @@ void ABikePawn::Tick(float DeltaTime)
     }
 
     // Suspension pitch clamped to factory 130 mm front fork / 90 mm rear shock travel limits.
+    // Nose-dive on braking: RearTravelM < FrontTravelM gives negative Pitch (front drops, rear rises).
     const float FrontTravelM = FMath::Clamp(-LongAccelMps2 * 0.0085f, -0.065f, 0.065f);
     const float RearTravelM = FMath::Clamp(LongAccelMps2 * 0.0060f, -0.045f, 0.045f);
-    const float SuspensionPitch = FMath::RadiansToDegrees(FMath::Atan2(FrontTravelM - RearTravelM, WheelbaseM));
+    const float SuspensionPitch = FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM));
     CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch, Dt, 9.0f);
 
     FRotator NewRot = GetActorRotation();
@@ -803,7 +864,7 @@ void ABikePawn::Tick(float DeltaTime)
         RW->SetRelativeRotation(FRotator(-RearWheelAngleDeg, 0.0f, 0.0f));
     }
     // shortcut: rotate handlebar/mirror socket meshes directly; split fork lowers off BaseBikeMesh to steer forks too.
-    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, bGarageMode ? 0.0f : SteerInput * 14.0f, Dt, 8.0f);
+    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, (bGarageMode || bLowside) ? 0.0f : SteerInput * 14.0f, Dt, 8.0f);
     if (UStaticMeshComponent* HB = EquippedPartMeshes.FindRef(EBikePartSlot::Handlebar))
     {
         HB->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
@@ -823,6 +884,7 @@ void ABikePawn::Tick(float DeltaTime)
         const float RpmRatio = FMath::Clamp((EngineRpm - IdleRpm) / (RedlineRpm - IdleRpm), 0.0f, 1.0f);
         ExhaustAudio->SetPitchMultiplier((0.76f + RpmRatio * 1.18f) * CurrentStats.ExhaustPitch);
     }
+    UpdateVehicleLights();
 }
 
 void ABikePawn::SetThrottleInput(float Value)
@@ -919,6 +981,11 @@ void ABikePawn::ToggleMotionBlur()
     {
         GI->bMotionBlurEnabled = bMotionBlurEnabled;
     }
+    if (HeadlampLight)
+    {
+        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
+    }
+    UpdateVehicleLights();
     UpdateMotionBlur();
 }
 
@@ -952,10 +1019,31 @@ FString ABikePawn::GetTimeOfDayLabel() const
     }
 }
 
+void ABikePawn::UpdateVehicleLights()
+{
+    const bool bLightsOn = !bGarageMode && bHeadlampEnabled;
+    const bool bBraking = !bGarageMode && (FrontBrakeForce > 0.05f || RearBrakeForce > 0.05f);
+    if (HeadlampLensMID)
+    {
+        HeadlampLensMID->SetScalarParameterValue(TEXT("EmissiveScale"), bLightsOn ? 1.0f : 0.0f);
+    }
+    if (SignalAmberMID)
+    {
+        SignalAmberMID->SetScalarParameterValue(TEXT("EmissiveScale"), bLightsOn ? 0.45f : 0.0f);
+    }
+    if (TailLampMID)
+    {
+        TailLampMID->SetScalarParameterValue(TEXT("EmissiveScale"), bBraking ? 4.5f : (bLightsOn ? 0.9f : 0.25f));
+    }
+}
+
 void ABikePawn::CycleTimeOfDay()
 {
+    if (!GetWorld() || !GetWorld()->GetMapName().Contains(TEXT("WesternGhats")))
+    {
+        return;
+    }
     TimeOfDayIndex = (TimeOfDayIndex + 1) % 5;
-    // Auto-switch headlamp on for dusk/night, off for bright daytime.
     if (TimeOfDayIndex == 1 || TimeOfDayIndex == 2)
     {
         bHeadlampEnabled = true;
@@ -971,17 +1059,27 @@ void ABikePawn::CycleTimeOfDay()
     }
     if (HeadlampLight)
     {
-        HeadlampLight->SetVisibility(bHeadlampEnabled);
+        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
     }
+    UpdateVehicleLights();
     ApplyAtmosphere();
 }
 
 void ABikePawn::ToggleMonsoon()
 {
+    if (!GetWorld() || !GetWorld()->GetMapName().Contains(TEXT("WesternGhats")))
+    {
+        return;
+    }
     bMonsoonEnabled = !bMonsoonEnabled;
     if (bMonsoonEnabled)
     {
+        bHeadlampBeforeMonsoon = bHeadlampEnabled;
         bHeadlampEnabled = true;
+    }
+    else
+    {
+        bHeadlampEnabled = bHeadlampBeforeMonsoon;
     }
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
@@ -990,13 +1088,18 @@ void ABikePawn::ToggleMonsoon()
     }
     if (HeadlampLight)
     {
-        HeadlampLight->SetVisibility(bHeadlampEnabled);
+        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
     }
+    UpdateVehicleLights();
     ApplyAtmosphere();
 }
 
 void ABikePawn::ToggleHeadlamp()
 {
+    if (bGarageMode)
+    {
+        return;
+    }
     bHeadlampEnabled = !bHeadlampEnabled;
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
@@ -1004,8 +1107,9 @@ void ABikePawn::ToggleHeadlamp()
     }
     if (HeadlampLight)
     {
-        HeadlampLight->SetVisibility(bHeadlampEnabled);
+        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
     }
+    UpdateVehicleLights();
 }
 
 void ABikePawn::ApplyAtmosphere()
@@ -1017,8 +1121,9 @@ void ABikePawn::ApplyAtmosphere()
     }
 
     // Matches GRADING_PRESETS in scripts/color_grading_ue.py.
-    float SunPitch = -16.0f, SunYaw = -58.0f, SunIntensity = 8.5f;
+    float SunPitch = -16.0f, SunYaw = -58.0f, SunIntensity = 8.5f, SkyIntensity = 1.0f;
     FLinearColor SunColor(1.0f, 0.878f, 0.698f);
+    FLinearColor SkyColor(1.0f, 0.96f, 0.90f);
     float FogDensity = 0.0055f;
     FLinearColor FogColor(0.55f, 0.46f, 0.34f);
     float WhiteTemp = 7250.0f, ExposureBias = 0.35f;
@@ -1028,9 +1133,10 @@ void ABikePawn::ApplyAtmosphere()
 
     if (bMonsoonEnabled)
     {
-        SunPitch = -34.0f; SunYaw = -120.0f; SunIntensity = 2.6f;
+        SunPitch = -34.0f; SunYaw = -120.0f; SunIntensity = 2.6f; SkyIntensity = 0.48f;
         SunColor = FLinearColor(0.76f, 0.84f, 0.94f);
-        FogDensity = 0.015f; FogColor = FLinearColor(0.32f, 0.38f, 0.42f);
+        SkyColor = FLinearColor(0.70f, 0.78f, 0.88f);
+        FogDensity = 0.014f; FogColor = FLinearColor(0.32f, 0.38f, 0.42f);
         WhiteTemp = 5700.0f; ExposureBias = 0.25f;
         GainHi = FVector4(0.94, 0.99, 1.06, 1.0);
         GainSh = FVector4(0.86, 0.94, 1.06, 1.0);
@@ -1039,8 +1145,9 @@ void ABikePawn::ApplyAtmosphere()
     }
     else if (TimeOfDayIndex == 1) // Dusk
     {
-        SunPitch = -4.5f; SunYaw = -140.0f; SunIntensity = 3.2f;
+        SunPitch = -4.5f; SunYaw = -140.0f; SunIntensity = 3.2f; SkyIntensity = 0.22f;
         SunColor = FLinearColor(1.0f, 0.56f, 0.32f);
+        SkyColor = FLinearColor(0.75f, 0.58f, 0.62f);
         FogDensity = 0.0075f; FogColor = FLinearColor(0.45f, 0.28f, 0.22f);
         WhiteTemp = 7700.0f; ExposureBias = 0.05f;
         GainHi = FVector4(1.14, 0.95, 0.84, 1.0);
@@ -1048,18 +1155,20 @@ void ABikePawn::ApplyAtmosphere()
     }
     else if (TimeOfDayIndex == 2) // Night
     {
-        SunPitch = -28.0f; SunYaw = -140.0f; SunIntensity = 0.35f;
+        SunPitch = -28.0f; SunYaw = -140.0f; SunIntensity = 0.35f; SkyIntensity = 0.14f;
         SunColor = FLinearColor(0.42f, 0.56f, 0.88f);
+        SkyColor = FLinearColor(0.35f, 0.46f, 0.72f);
         FogDensity = 0.009f; FogColor = FLinearColor(0.05f, 0.07f, 0.12f);
-        WhiteTemp = 5400.0f; ExposureBias = -0.55f;
+        WhiteTemp = 5400.0f; ExposureBias = -0.35f;
         GainHi = FVector4(0.88, 0.94, 1.08, 1.0);
         GainSh = FVector4(0.82, 0.88, 1.14, 1.0);
         Sat = FVector4(0.85, 0.88, 0.98, 1.0);
     }
     else if (TimeOfDayIndex == 3) // Dawn
     {
-        SunPitch = -11.0f; SunYaw = 68.0f; SunIntensity = 5.5f;
+        SunPitch = -11.0f; SunYaw = 68.0f; SunIntensity = 5.5f; SkyIntensity = 0.70f;
         SunColor = FLinearColor(1.0f, 0.82f, 0.68f);
+        SkyColor = FLinearColor(0.95f, 0.86f, 0.82f);
         FogDensity = 0.0095f; FogColor = FLinearColor(0.62f, 0.52f, 0.44f);
         WhiteTemp = 6900.0f; ExposureBias = 0.20f;
         GainHi = FVector4(1.08, 0.99, 0.94, 1.0);
@@ -1067,8 +1176,9 @@ void ABikePawn::ApplyAtmosphere()
     }
     else if (TimeOfDayIndex == 4) // Noon
     {
-        SunPitch = -64.0f; SunYaw = -35.0f; SunIntensity = 10.5f;
+        SunPitch = -64.0f; SunYaw = -35.0f; SunIntensity = 10.5f; SkyIntensity = 1.15f;
         SunColor = FLinearColor(1.0f, 0.98f, 0.94f);
+        SkyColor = FLinearColor(0.94f, 0.97f, 1.0f);
         FogDensity = 0.0038f; FogColor = FLinearColor(0.58f, 0.66f, 0.78f);
         WhiteTemp = 6400.0f; ExposureBias = 0.25f;
         GainHi = FVector4(1.00, 1.00, 1.00, 1.0);
@@ -1082,6 +1192,14 @@ void ABikePawn::ApplyAtmosphere()
         {
             LC->SetIntensity(SunIntensity);
             LC->SetLightColor(SunColor);
+        }
+    }
+    if (AActor* SkyActor = UGameplayStatics::GetActorOfClass(World, ASkyLight::StaticClass()))
+    {
+        if (USkyLightComponent* SLC = Cast<USkyLightComponent>(SkyActor->GetComponentByClass(USkyLightComponent::StaticClass())))
+        {
+            SLC->SetIntensity(SkyIntensity);
+            SLC->SetLightColor(SkyColor);
         }
     }
     if (AActor* FogActor = UGameplayStatics::GetActorOfClass(World, AExponentialHeightFog::StaticClass()))

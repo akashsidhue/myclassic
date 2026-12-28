@@ -144,6 +144,42 @@ def check_color_grading_presets() -> None:
     assert ghats["color_offset_shadows"][0] > 0.0 and garage["color_offset"][0] > 0.0
 
 
+def check_round5_regressions() -> None:
+    pawn_cpp = (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    gen_bike = (ROOT / "scripts" / "generate_classic350_fbx.py").read_text(encoding="utf-8")
+    gen_ghat = (ROOT / "scripts" / "generate_ghat_assets_fbx.py").read_text(encoding="utf-8")
+    imp_bike = (ROOT / "scripts" / "import_classic350_meshes_ue.py").read_text(encoding="utf-8")
+    polish = (ROOT / "scripts" / "polish_garage_ue.py").read_text(encoding="utf-8")
+    ghat_ue = (ROOT / "scripts" / "setup_western_ghats_ue.py").read_text(encoding="utf-8")
+    scatter = (ROOT / "scripts" / "scatter_ghats_foliage_ue.py").read_text(encoding="utf-8")
+
+    # 1. Braking suspension pitch must dive nose DOWN (negative Pitch when LongAccel < 0)
+    assert "Atan2(RearTravelM - FrontTravelM" in pawn_cpp, "Inverted suspension pitch sign (braking wheelie!)"
+    # 2. Empty fuel tank must cut drive force & lowside must clear brake forces
+    assert "FuelLiters > 0.0f && PosThrottle > 0.05f" in pawn_cpp, "DriveForceN ignores empty fuel tank"
+    assert "bLowside = true;\n                LowsideTimer = 0.0f;\n                FrontBrakeForce = 0.0f;" in pawn_cpp, "Lowside must clear brake forces"
+    # 3. Dynamic EmissiveScale MIDs wired for headlamp & brake flare
+    assert "EmissiveScale" in pawn_cpp and "EmissiveScale" in imp_bike, "Missing EmissiveScale MID control"
+    # 4. Passive ForkReflector must NOT share glowing M_Amber
+    assert 'Mat_ReflectorAmber' in gen_bike and 'M_ReflectorAmber' in imp_bike, "ForkReflector shares glowing M_Amber"
+    # 5. Shared material isolation (BikeMat & RotorSteel)
+    assert 'Mat_BikeMat' in gen_bike and 'M_BikeMat' in polish, "BikeMat must not share metallic M_StudioSteel"
+    assert 'M_RotorSteel' in imp_bike, "BrakeRotor must not share M_Aluminum"
+    # 6. Collision enabled on SM_Classic350_Base & SM_ChaiTapri
+    assert 'auto_generate_collision", fbx_path.stem == "SM_Classic350_Base"' in imp_bike, "SM_Classic350_Base missing collision"
+    assert "SM_ChaiTapri.fbx\", mesh_pkg, complex_collision=True" in ghat_ue, "SM_ChaiTapri missing complex collision"
+    # 7. ISM usage flag & boulder material separation
+    assert "used_with_instanced_static_meshes" in scatter, "Missing bUsedWithInstancedStaticMeshes=True in scatter"
+    assert '"Mat_Rock": m_rock' in scatter and 'M_BasaltRock' in scatter, "Boulders must not use brick M_CurbDark"
+    # 8. Single source of truth: SOCKETS_CM imported in polish_garage_ue.py, scatter chained in setup_western_ghats_ue.py
+    assert "from import_classic350_meshes_ue import SOCKETS_CM" in polish, "polish_garage_ue.py duplicates SOCKETS_CM"
+    assert "scatter_ghats_foliage()" in ghat_ue, "setup_western_ghats_ue.py must chain scatter_ghats_foliage()"
+    # 9. Grass upward-biased normals & low height
+    assert "normals_split_custom_set_from_vertices" in gen_ghat, "SM_GhatGrassClump missing upward-biased normals"
+    # 10. Swingarm clears chain inboard at y=0.096 & BootCuff clears Shin by >= 10mm
+    assert "0.096, m_chrome" in gen_bike and "0.064, m_boots" in gen_bike, "Swingarm/chain or BootCuff clearance regression"
+
+
 def main() -> None:
     uproject = json.loads((ROOT / "MyClassic.uproject").read_text(encoding="utf-8"))
     assert uproject["FileVersion"] == 3
@@ -189,6 +225,7 @@ def main() -> None:
     check_ghat_road_rules()
     check_bike_sim_physics()
     check_color_grading_presets()
+    check_round5_regressions()
 
     print(
         f"OK: myclassic | {len(parts)} parts across {len(slots)} slots, {cpp_count} C++ pairs, "
