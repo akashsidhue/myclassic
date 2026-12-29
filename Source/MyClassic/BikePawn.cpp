@@ -1004,6 +1004,13 @@ void ABikePawn::StepPhysics(float Dt)
         AddActorWorldOffset(MoveDelta, true, &MoveHit);
         if (MoveHit.bBlockingHit)
         {
+            // Head-on impact kills forward speed so top-speed hits never tunnel or grind through barriers/tapri (#44).
+            const float ImpactDot = FVector::DotProduct(HorizForward, MoveHit.Normal);
+            if (ImpactDot < -0.5f && CurrentSpeedMps > 0.0f)
+            {
+                CurrentSpeedMps = 0.0f;
+                LongAccelMps2 = 0.0f;
+            }
             const FVector Slide = FVector::VectorPlaneProject(MoveDelta * (1.0f - MoveHit.Time), MoveHit.Normal);
             if (!Slide.IsNearlyZero())
             {

@@ -136,12 +136,12 @@ void AGarageHUD::DrawHUD()
             }
         }
 
-        const float PX = 28.0f;
-        // Offset below UE5 top-left Shift+F1 pill so HUD stays unobstructed.
-        const float PY = 68.0f;
-        const float PW = 368.0f;
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.94f), PX, PY, PW, 214.0f);
-        DrawRect(Gold, PX, PY, PW, 3.0f);
+        const float PX = 28.0f * UIScale;
+        // Offset below UE5 top-left Shift+F1 pill so HUD stays unobstructed (#83 scaled for 1080p/1440p).
+        const float PY = 68.0f * UIScale;
+        const float PW = 368.0f * UIScale;
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.94f), PX, PY, PW, 214.0f * UIScale);
+        DrawRect(Gold, PX, PY, PW, 3.0f * UIScale);
 
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
@@ -149,14 +149,14 @@ void AGarageHUD::DrawHUD()
         DrawText(
             FString::Printf(TEXT("%.0f km/h  |  G%s%s%s  |  R%.0f° P%.0f°"),
                 Bike->GetSpeedKmh(), *GearStr, *AutoTag, *ClutchTag, Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()),
-            Gold, PX + 14.0f, PY + 12.0f, Font, 1.08f);
+            Gold, PX + 14.0f * UIScale, PY + 12.0f * UIScale, Font, 1.08f * UIScale);
 
         // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
         const float RpmFrac = FMath::Clamp(0.05f + 0.95f * ((Bike->GetEngineRpm() - 1050.0f) / 5450.0f), 0.05f, 1.0f);
         const FLinearColor RpmColor = RpmFrac > 0.88f ? FLinearColor(0.95f, 0.22f, 0.18f)
             : (RpmFrac > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.28f, 0.78f, 0.45f));
-        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f, PY + 40.0f, PW - 28.0f, 8.0f);
-        DrawRect(RpmColor, PX + 14.0f, PY + 40.0f, (PW - 28.0f) * RpmFrac, 8.0f);
+        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 40.0f * UIScale, PW - 28.0f * UIScale, 8.0f * UIScale);
+        DrawRect(RpmColor, PX + 14.0f * UIScale, PY + 40.0f * UIScale, (PW - 28.0f * UIScale) * RpmFrac, 8.0f * UIScale);
 
         // Tire grip bar
         const float GripPct = Bike->GetGripUsage();
@@ -171,14 +171,14 @@ void AGarageHUD::DrawHUD()
                 Bike->GetRearBrakeForce() > 0.05f ? TEXT("R") : TEXT("-"),
                 *AbsTag,
                 Bike->GetFuelLiters()),
-            GripColor, PX + 14.0f, PY + 56.0f, Font, 0.90f);
-        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f, PY + 76.0f, PW - 28.0f, 6.0f);
-        DrawRect(GripColor, PX + 14.0f, PY + 76.0f, (PW - 28.0f) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f);
+            GripColor, PX + 14.0f * UIScale, PY + 56.0f * UIScale, Font, 0.90f * UIScale);
+        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 76.0f * UIScale, PW - 28.0f * UIScale, 6.0f * UIScale);
+        DrawRect(GripColor, PX + 14.0f * UIScale, PY + 76.0f * UIScale, (PW - 28.0f * UIScale) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f * UIScale);
 
         DrawText(
             FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx"),
                 Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch),
-            FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f, PY + 90.0f, Font, 0.90f);
+            FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 90.0f * UIScale, Font, 0.90f * UIScale);
         const TCHAR* SurfTag = TEXT("DRY");
         switch (Bike->GetCurrentSurface())
         {
@@ -193,14 +193,14 @@ void AGarageHUD::DrawHUD()
                 SurfTag,
                 Bike->IsHeadlampEnabled() ? TEXT("ON") : TEXT("OFF"),
                 Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
-            FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f, PY + 110.0f, Font, 0.86f);
-        DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 128.0f, Font, 0.72f);
-        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Lt | F Horn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f, PY + 144.0f, Font, 0.72f);
+            FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f * UIScale, PY + 110.0f * UIScale, Font, 0.86f * UIScale);
+        DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 128.0f * UIScale, Font, 0.72f * UIScale);
+        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Lt | F Horn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.72f * UIScale);
 
-        DrawButton(PX + 14.0f, PY + 170.0f, 156.0f, 28.0f, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+        DrawButton(PX + 14.0f * UIScale, PY + 170.0f * UIScale, 156.0f * UIScale, 28.0f * UIScale, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
         {
-            DrawButton(PX + 182.0f, PY + 170.0f, 172.0f, 28.0f, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            DrawButton(PX + 182.0f * UIScale, PY + 170.0f * UIScale, 172.0f * UIScale, 28.0f * UIScale, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
         }
 
         if (Bike->ShouldShowRefuelToast() || Bike->IsNearChaiTapri())
@@ -211,8 +211,8 @@ void AGarageHUD::DrawHUD()
             float TW2 = 0.0f, TH2 = 0.0f;
             Canvas->StrLen(Font, Prompt, TW2, TH2);
             const float BX = (Canvas->SizeX - TW2) * 0.5f;
-            const float BY = Canvas->SizeY - 76.0f;
-            DrawRect(FLinearColor(0.12f, 0.09f, 0.04f, 0.90f), BX - 18.0f, BY - 8.0f, TW2 + 36.0f, TH2 + 16.0f);
+            const float BY = Canvas->SizeY - 76.0f * UIScale;
+            DrawRect(FLinearColor(0.12f, 0.09f, 0.04f, 0.90f), BX - 18.0f * UIScale, BY - 8.0f * UIScale, TW2 + 36.0f * UIScale, TH2 + 16.0f * UIScale);
             DrawText(Prompt, Gold, BX, BY, Font, 1.0f);
         }
 
@@ -228,37 +228,37 @@ void AGarageHUD::DrawHUD()
         return;
     }
 
-    const float PanelX = 20.0f;
-    const float PanelY = 20.0f;
-    const float PanelW = 420.0f;
-    const float RowH = 26.0f;
-    const float PanelH = 192.0f + UE_ARRAY_COUNT(GModSlots) * RowH;
+    const float PanelX = 20.0f * UIScale;
+    const float PanelY = 20.0f * UIScale;
+    const float PanelW = 420.0f * UIScale;
+    const float RowH = 26.0f * UIScale;
+    const float PanelH = 192.0f * UIScale + UE_ARRAY_COUNT(GModSlots) * RowH;
 
     DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PanelX, PanelY, PanelW, PanelH);
-    DrawRect(Gold, PanelX, PanelY, PanelW, 3.0f);
-    DrawText(TEXT("myclassic  —  GARAGE & MOD BUILDER"), Gold, PanelX + 16.0f, PanelY + 14.0f, Font, 1.15f);
+    DrawRect(Gold, PanelX, PanelY, PanelW, 3.0f * UIScale);
+    DrawText(TEXT("myclassic  —  GARAGE & MOD BUILDER"), Gold, PanelX + 16.0f * UIScale, PanelY + 14.0f * UIScale, Font, 1.15f * UIScale);
     DrawText(
         FString::Printf(TEXT("%.1f kg  |  %.1f Nm  |  %.1f bhp  |  Thump %.2fx"),
             Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch),
-        FLinearColor(0.86f, 0.91f, 0.97f), PanelX + 16.0f, PanelY + 39.0f, Font, 1.0f);
-    DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PanelX + 16.0f, PanelY + 60.0f, PanelW - 32.0f, 1.0f);
+        FLinearColor(0.86f, 0.91f, 0.97f), PanelX + 16.0f * UIScale, PanelY + 39.0f * UIScale, Font, 1.0f * UIScale);
+    DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PanelX + 16.0f * UIScale, PanelY + 60.0f * UIScale, PanelW - 32.0f * UIScale, 1.0f * UIScale);
 
-    float Y = PanelY + 70.0f;
+    float Y = PanelY + 70.0f * UIScale;
     for (int32 i = 0; i < UE_ARRAY_COUNT(GModSlots); ++i)
     {
         const FSlotRow& Row = GModSlots[i];
-        DrawText(Row.Label, FLinearColor(0.75f, 0.78f, 0.82f), PanelX + 16.0f, Y + 4.0f, Font, 1.0f);
+        DrawText(Row.Label, FLinearColor(0.75f, 0.78f, 0.82f), PanelX + 16.0f * UIScale, Y + 4.0f * UIScale, Font, 1.0f * UIScale);
 
         const FName PrevName(*FString::Printf(TEXT("Prev_%d"), i));
         const FName NextName(*FString::Printf(TEXT("Next_%d"), i));
-        DrawButton(PanelX + 128.0f, Y, 26.0f, 22.0f, TEXT("<"), PrevName, FLinearColor(0.20f, 0.22f, 0.27f, 0.95f));
-        DrawText(Bike->GetEquippedPartDisplayName(Row.Slot).ToString(), FLinearColor::White, PanelX + 164.0f, Y + 4.0f, Font, 0.95f);
-        DrawButton(PanelX + PanelW - 42.0f, Y, 26.0f, 22.0f, TEXT(">"), NextName, FLinearColor(0.20f, 0.22f, 0.27f, 0.95f));
+        DrawButton(PanelX + 128.0f * UIScale, Y, 26.0f * UIScale, 22.0f * UIScale, TEXT("<"), PrevName, FLinearColor(0.20f, 0.22f, 0.27f, 0.95f));
+        DrawText(Bike->GetEquippedPartDisplayName(Row.Slot).ToString(), FLinearColor::White, PanelX + 164.0f * UIScale, Y + 4.0f * UIScale, Font, 0.95f * UIScale);
+        DrawButton(PanelX + PanelW - 42.0f * UIScale, Y, 26.0f * UIScale, 22.0f * UIScale, TEXT(">"), NextName, FLinearColor(0.20f, 0.22f, 0.27f, 0.95f));
         Y += RowH;
     }
 
-    DrawButton(PanelX + 16.0f, Y + 12.0f, PanelW - 32.0f, 34.0f, TEXT("RIDE WESTERN GHATS"), TEXT("GoGhats"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
-    DrawButton(PanelX + 16.0f, Y + 52.0f, PanelW - 32.0f, 28.0f, TEXT("TEST RIDE HERE  (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.94f));
+    DrawButton(PanelX + 16.0f * UIScale, Y + 12.0f * UIScale, PanelW - 32.0f * UIScale, 34.0f * UIScale, TEXT("RIDE WESTERN GHATS"), TEXT("GoGhats"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
+    DrawButton(PanelX + 16.0f * UIScale, Y + 52.0f * UIScale, PanelW - 32.0f * UIScale, 28.0f * UIScale, TEXT("TEST RIDE HERE  (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.94f));
 
     const FString Hint = TEXT("Drag mouse to orbit   |   Scroll to zoom   |   G = Ride");
     float HW = 0.0f, HH = 0.0f;

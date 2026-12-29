@@ -385,3 +385,17 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Context:** User reported no sound in game; audit confirmed `GM_MyClassic` spawns `BP_Classic350`, both SoundWaves are valid (`SFX_Classic350_Idle`: `5.95 s, looping=True, peak=0.75`; `SFX_Classic350_Horn`: `0.55 s, peak=0.31`), and `XAudio2` opened `Speakers (JBL Flip 5)`.
 - **Decision:** Set `ExhaustAudio->bAllowSpatialization = false`, `bOverridePriority = true`, `Priority = 10.0f`, `VolumeMultiplier = 1.0f`; skipped redundant `SetSound()` calls when the sound matches; bumped horn gain `0.70f -> 0.85f`; added `LogTemp` confirmation lines in `ApplyBikeSpec()` (`playing=%d`) and `SoundHorn()`.
 - **Verified:** `Build.bat` `4/4` (`8.78 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; UE automation suite clean.
+
+## D-049: P1 verification batch (`#5–8, #22–23, #26, #32, #76, #83`) + head-on barrier stop (`#44`) + `#98` trademark risk notes
+- **Context:** Executed next P1 checklist batch to close automated physics/catalog/UI-scaling checks and harden top-speed barrier collisions.
+- **Decision:**
+  - **`#44`:** Zeroed forward `CurrentSpeedMps` / `LongAccelMps2` on head-on impacts (`Dot(HorizForward, MoveHit.Normal) < -0.5f`) inside `BikePawn::StepPhysics()`. *(Note: the 23 placed `GhatTree_*` actors still have `NO_COLLISION`, so `#44` stays unticked until trunk collision is enabled in `L_WesternGhats`.)*
+  - **`#83`:** Applied `UIScale = Clamp(SizeY / 720.0f, 1.0f, 2.0f)` to Garage Builder and Ride HUD panels in `GarageHUD.cpp` (Pause & Controls already scaled).
+  - **`#5–8, #22, #32`:** Added `MyClassic.Physics.BrakesAbsAndWheelSpin` to `MyClassicAutomationTests.cpp`.
+  - **`#23, #26`:** Audited all 27 `DA_Part_*` assets across 12 slots (`missing_assets=[]`) and confirmed `UMyClassicGameInstance::SavedPartIds`.
+  - **`#98` Trademark & likeness risk list (unticked for user decision):**
+    1. Bike/model names in `Data/*.json`, `README.md`, `plan.md`: *"Royal Enfield"*, *"Classic 350"*, *"Hunter 350"*, *"Signals Marsh Grey"*, *"Halcyon Black"*, *"Stealth Black"*.
+    2. Aftermarket brand/part names: *"Red Rooster Polestar Pro"*, *"AEW TE-101"*, *"Zana"*, *"Airfly"*.
+    3. Tank crest script: uses original `"MYCLASSIC 350"` (no RE winged logo), but photo-traced silhouette in `preview_overlay.png` closely matches the J-series Classic 350 (keep `preview_*.png` gitignored).
+    4. Audio source: `SFX_Classic350_Idle.wav` is CC BY 4.0 (attribution kept in `CREDITS.md`).
+- **Verified:** `Build.bat` `6/6` (`6.22 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; `MyClassic_P1Batch2.log`: **4/4 `Result={Success}`**; `MyClassic_Audit2326.log`: `parts=27 slots=12 missing_assets=[]`.

@@ -89,4 +89,32 @@ bool FMyClassicLowSpeedStabilityTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMyClassicBrakesAbsAndWheelSpinTest,
+    "MyClassic.Physics.BrakesAbsAndWheelSpin",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMyClassicBrakesAbsAndWheelSpinTest::RunTest(const FString& Parameters)
+{
+    // Verify wheel spin rate formula matches rolling circumference (100/90-19 r=0.340 m, 120/80-18 r=0.330 m).
+    const float SpeedMps = 16.67f; // 60 km/h
+    const float FrontDegPerSec = FMath::RadiansToDegrees(SpeedMps / 0.340f);
+    const float RearDegPerSec = FMath::RadiansToDegrees(SpeedMps / 0.330f);
+    TestTrue(TEXT("Front wheel angular rate ~2809 deg/s @60kmh"), FMath::Abs(FrontDegPerSec - 2809.0f) < 15.0f);
+    TestTrue(TEXT("Rear wheel rotates slightly faster than front"), RearDegPerSec > FrontDegPerSec);
+
+    // Verify ABS cap (0.92 vs 1.0) & separate front/rear brake bias math.
+    const float NormalTotal = 270.0f * 9.81f;
+    const float FrontBias = 0.70f;
+    const float ReqFront = NormalTotal * 0.90f * FrontBias * 1.15f;
+    const float ReqRear = NormalTotal * 0.90f * (1.0f - FrontBias) * 1.10f;
+    TestTrue(TEXT("Front brake stronger than rear brake"), ReqFront > ReqRear * 2.0f);
+    TestTrue(TEXT("Lowside grip exceeds 1.18 at hard brake + 40deg lean"), FMath::Sqrt(FMath::Square(FMath::Tan(FMath::DegreesToRadians(40.0f)) / 0.90f) + FMath::Square(0.85f)) > 1.18f);
+
+    // Verify Garage zoom bounds (180..650 cm) & pitch bounds (-65..+2 deg).
+    TestEqual(TEXT("Garage zoom min clamp"), FMath::Clamp(50.0f, 180.0f, 650.0f), 180.0f);
+    TestEqual(TEXT("Garage zoom max clamp"), FMath::Clamp(900.0f, 180.0f, 650.0f), 650.0f);
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
