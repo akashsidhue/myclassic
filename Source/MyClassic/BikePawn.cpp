@@ -5,12 +5,14 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -25,8 +27,13 @@
 #include "LandscapeProxy.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "MyClassicGameInstance.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "RiderAnimInstance.h"
 #include "Sound/SoundBase.h"
+#include "UnrealClient.h"
 
 ABikePawn::ABikePawn()
 {
@@ -48,6 +55,12 @@ ABikePawn::ABikePawn()
     RiderMesh->SetupAttachment(RootComponent);
     RiderMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     RiderMesh->SetVisibility(false);
+
+    RiggedRiderMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("RiggedRiderMesh"));
+    RiggedRiderMesh->SetupAttachment(RootComponent);
+    RiggedRiderMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RiggedRiderMesh->SetVisibility(false);
+    RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
 
     SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
     SpringArm->SetupAttachment(RootComponent);
@@ -184,6 +197,24 @@ void ABikePawn::BeginPlay()
     ApplyInputMode();
     InitVfxPool();
     InitLayeredAudio();
+    if (RiggedRiderMesh && !RiggedRiderMesh->GetSkeletalMeshAsset())
+    {
+        USkeletalMesh* LoadedRider = RiggedRiderAsset.Get()
+            ? RiggedRiderAsset.Get()
+            : LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Bikes/classic_350/Rider/SK_Rider_MPFB.SK_Rider_MPFB"));
+        if (LoadedRider)
+        {
+            RiggedRiderAsset = LoadedRider;
+            RiggedRiderMesh->SetSkeletalMesh(LoadedRider);
+            RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
+            RiggedRiderMesh->InitAnim(true);
+            UE_LOG(LogTemp, Log, TEXT("Rider Init: rigged=%s pa=%s anim=%s"),
+                *LoadedRider->GetName(),
+                LoadedRider->GetPhysicsAsset() ? *LoadedRider->GetPhysicsAsset()->GetName() : TEXT("NONE"),
+                RiggedRiderMesh->GetAnimInstance() ? *RiggedRiderMesh->GetAnimInstance()->GetName() : TEXT("NONE"));
+        }
+    }
+    SetRiderVisibilitySynced(!bGarageMode && !bFirstPersonView);
     if (UWorld* World = GetWorld())
     {
         MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
@@ -636,6 +667,7 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         BikeDirt = 0.0f; // G17: dirt & wetness clear cleanly in the garage
         BikeWetness = 0.0f;
         bCrashReplayActive = false;
+    ResetRiderRagdoll();
     }
     else if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
@@ -644,6 +676,24 @@ void ABikePawn::SetGarageMode(bool bEnabled)
     ApplyInputMode();
     InitVfxPool();
     InitLayeredAudio();
+    if (RiggedRiderMesh && !RiggedRiderMesh->GetSkeletalMeshAsset())
+    {
+        USkeletalMesh* LoadedRider = RiggedRiderAsset.Get()
+            ? RiggedRiderAsset.Get()
+            : LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Bikes/classic_350/Rider/SK_Rider_MPFB.SK_Rider_MPFB"));
+        if (LoadedRider)
+        {
+            RiggedRiderAsset = LoadedRider;
+            RiggedRiderMesh->SetSkeletalMesh(LoadedRider);
+            RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
+            RiggedRiderMesh->InitAnim(true);
+            UE_LOG(LogTemp, Log, TEXT("Rider Init: rigged=%s pa=%s anim=%s"),
+                *LoadedRider->GetName(),
+                LoadedRider->GetPhysicsAsset() ? *LoadedRider->GetPhysicsAsset()->GetName() : TEXT("NONE"),
+                RiggedRiderMesh->GetAnimInstance() ? *RiggedRiderMesh->GetAnimInstance()->GetName() : TEXT("NONE"));
+        }
+    }
+    SetRiderVisibilitySynced(!bGarageMode && !bFirstPersonView);
     if (UWorld* World = GetWorld())
     {
         MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
@@ -704,11 +754,8 @@ void ABikePawn::SetPaused(bool bEnabled)
 
 void ABikePawn::ApplyInputMode()
 {
-    if (RiderMesh)
-    {
-        // Hide rider in Garage or First-Person cockpit view so mods/bars stay unobstructed (#21).
-        RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
-    }
+    // Hide rider in Garage or First-Person cockpit view so mods/bars stay unobstructed (#21, B7).
+    SetRiderVisibilitySynced(!bGarageMode && !bFirstPersonView);
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         PC->bShowMouseCursor = bGarageMode;
@@ -819,12 +866,14 @@ void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& 
             SpringArm->TargetArmLength = FMath::Max(UserTargetArmLength, 440.0f);
         }
     }
-    if (RiderMesh)
+    SetRiderVisibilitySynced(!bGarageMode);
+    // B6 / C14: detach and ragdoll on big crashes (>= 40 km/h); small falls keep rider seated.
+    if (ImpactKmh >= 40.0f)
     {
-        RiderMesh->SetVisibility(!bGarageMode);
+        TriggerRiderRagdoll(ImpactKmh, SlideDir);
     }
-    UE_LOG(LogTemp, Log, TEXT("BikeCrash Enter: speed=%.1f km/h lean=%.1f abs=%d surf=%d dmg=%.2f"),
-        ImpactKmh, CurrentLeanDeg, bAbsEnabled ? 1 : 0, static_cast<int32>(CurrentSurface), BikeDamage);
+    UE_LOG(LogTemp, Log, TEXT("BikeCrash Enter: speed=%.1f km/h lean=%.1f abs=%d surf=%d dmg=%.2f ragdoll=%d"),
+        ImpactKmh, CurrentLeanDeg, bAbsEnabled ? 1 : 0, static_cast<int32>(CurrentSurface), BikeDamage, bRiderRagdollActive ? 1 : 0);
     // C16: scale crash impact, metal & glass sounds by impact speed (JBL-safe, capped <= 1.0 * EffectsVolume).
     if (!bGarageMode && EffectsVolume > 0.01f)
     {
@@ -944,12 +993,10 @@ void ABikePawn::ApplyResetStateCleanup()
         SpringArm->TargetArmLength = UserTargetArmLength;
     }
     if (Camera) { Camera->SetRelativeRotation(FRotator::ZeroRotator); }
-    if (RiderMesh)
-    {
-        RiderMesh->SetVisibility(!bGarageMode);
-    }
-    UE_LOG(LogTemp, Log, TEXT("BikeCrash Reset: rider_vis=%d fp=%d garage=%d dmg=%.2f"),
-        (RiderMesh && RiderMesh->IsVisible()) ? 1 : 0, bFirstPersonView ? 1 : 0, bGarageMode ? 1 : 0, BikeDamage);
+    ResetRiderRagdoll();
+    SetRiderVisibilitySynced(!bGarageMode);
+    UE_LOG(LogTemp, Log, TEXT("BikeCrash Reset: rider_rig=%d ragdoll=%d fp=%d garage=%d dmg=%.2f"),
+        IsUsingRiggedRider() ? 1 : 0, bRiderRagdollActive ? 1 : 0, bFirstPersonView ? 1 : 0, bGarageMode ? 1 : 0, BikeDamage);
     // C8: ignore held keys after reset until released
     bRequireInputReleaseAfterReset = (FMath::Abs(ThrottleInput) > 0.05f || FMath::Abs(SteerInput) > 0.05f);
 }
@@ -1031,10 +1078,11 @@ void ABikePawn::Tick(float DeltaTime)
             const FReplaySample& S = ReplayBuf[ReplayPlayIdx];
             SetActorLocationAndRotation(S.Loc, S.Rot, false, nullptr, ETeleportType::TeleportPhysics);
         }
-        if (RiderMesh && !RiderMesh->IsVisible())
+        if (bRiderRagdollActive)
         {
-            RiderMesh->SetVisibility(true);
+            ResetRiderRagdoll();
         }
+        SetRiderVisibilitySynced(true);
         UpdateVfxPool(SafeDt);
         return;
     }
@@ -1063,13 +1111,105 @@ void ABikePawn::Tick(float DeltaTime)
         Camera->SetFieldOfView(90.0f);
     }
 
-    if (RiderMesh)
+    // Always show rider in chase view (incl. during/after crashes from cockpit mode); hide only in Garage or live cockpit.
+    const bool bShowRider = !bGarageMode && !(bFirstPersonView && CrashState == ECrashState::Riding);
+    SetRiderVisibilitySynced(bShowRider);
+    UpdateRiggedRiderPose(SafeDt);
+
+    // Optional automated live-world verification pass (-VerifyRiderShots) capturing IK, bars, seats, stop, lean & C14 ragdoll.
+    if (FParse::Param(FCommandLine::Get(), TEXT("VerifyRiderShots")) && GetWorld() && ActiveSpec)
     {
-        // Always show rider in chase view (incl. during/after crashes from cockpit mode); hide only in Garage or live cockpit.
-        const bool bShowRider = !bGarageMode && !(bFirstPersonView && CrashState == ECrashState::Riding);
-        if (RiderMesh->IsVisible() != bShowRider)
+        static int32 FrameNum = 0;
+        static int32 StepIdx = 0;
+        static FString OutDir = TEXT("C:/Users/supar/.gemini/antigravity/brain/4ece200c-ba2b-463f-9fd7-118bff887106");
+        ++FrameNum;
+        if (FrameNum == 1)
         {
-            RiderMesh->SetVisibility(bShowRider);
+            bGarageMode = false;
+            bMonsoonEnabled = false;
+            ApplyInputMode();
+            if (ADirectionalLight* Sun = GetWorld()->SpawnActor<ADirectionalLight>(FVector(0, 0, 500), FRotator(-32, -135, 0)))
+            {
+                if (UDirectionalLightComponent* LC = Cast<UDirectionalLightComponent>(Sun->GetComponentByClass(UDirectionalLightComponent::StaticClass())))
+                {
+                    LC->SetIntensity(4.5f);
+                }
+            }
+        }
+        auto EquipById = [&](const TCHAR* Id)
+        {
+            for (UBikePartData* P : ActiveSpec->AvailableParts)
+            {
+                if (P && P->PartId == FName(Id)) { EquipPart(P); break; }
+            }
+        };
+        auto SetCam = [&](float Pitch, float Yaw, float Dist)
+        {
+            if (APlayerController* PC = Cast<APlayerController>(GetController()))
+            {
+                PC->SetControlRotation(FRotator(Pitch, Yaw, 0.0f));
+            }
+            if (SpringArm)
+            {
+                SpringArm->TargetArmLength = Dist;
+                SpringArm->SocketOffset = FVector(0.0f, 0.0f, 88.0f);
+            }
+        };
+        struct FShot { const TCHAR* Name; const TCHAR* Bar; const TCHAR* Seat; float SpeedMps; float LeanDeg; float Pitch; float Yaw; float Dist; bool bCrash; };
+        static const FShot Shots[] = {
+            { TEXT("rider_hb_stock_side.png"),       TEXT("hb_stock_touring"), TEXT("seat_stock_split"),   10.0f,  0.0f, -8.0f,  -90.0f, 290.0f, false },
+            { TEXT("rider_hb_stock_front.png"),      TEXT("hb_stock_touring"), TEXT("seat_stock_split"),   10.0f,  0.0f, -10.0f, 165.0f, 285.0f, false },
+            { TEXT("rider_hb_stock_rear.png"),       TEXT("hb_stock_touring"), TEXT("seat_stock_split"),   10.0f,  0.0f, -10.0f,  15.0f, 285.0f, false },
+            { TEXT("rider_hb_ape_side.png"),         TEXT("hb_ape_hanger_10"), TEXT("seat_stock_split"),   10.0f,  0.0f, -8.0f,  -90.0f, 290.0f, false },
+            { TEXT("rider_hb_ape_front.png"),        TEXT("hb_ape_hanger_10"), TEXT("seat_stock_split"),   10.0f,  0.0f, -10.0f, 165.0f, 285.0f, false },
+            { TEXT("rider_hb_ape_rear.png"),         TEXT("hb_ape_hanger_10"), TEXT("seat_stock_split"),   10.0f,  0.0f, -10.0f,  15.0f, 285.0f, false },
+            { TEXT("rider_hb_cafe_side.png"),        TEXT("hb_cafe_clipon"),   TEXT("seat_stock_split"),   10.0f,  0.0f, -8.0f,  -90.0f, 290.0f, false },
+            { TEXT("rider_hb_cafe_front.png"),       TEXT("hb_cafe_clipon"),   TEXT("seat_stock_split"),   10.0f,  0.0f, -10.0f, 165.0f, 285.0f, false },
+            { TEXT("rider_hb_cafe_rear.png"),        TEXT("hb_cafe_clipon"),   TEXT("seat_stock_split"),   10.0f,  0.0f, -10.0f,  15.0f, 285.0f, false },
+            { TEXT("rider_seat_touring_side.png"),   TEXT("hb_stock_touring"), TEXT("seat_touring_tan"),   10.0f,  0.0f, -8.0f,  -90.0f, 290.0f, false },
+            { TEXT("rider_seat_bobber_side.png"),    TEXT("hb_stock_touring"), TEXT("seat_single_bobber"), 10.0f,  0.0f, -8.0f,  -90.0f, 290.0f, false },
+            { TEXT("rider_stop_footdown_front.png"), TEXT("hb_stock_touring"), TEXT("seat_stock_split"),    0.0f,  0.0f, -10.0f, 155.0f, 280.0f, false },
+            { TEXT("rider_corner_lean_rear.png"),    TEXT("hb_stock_touring"), TEXT("seat_stock_split"),   18.0f, 22.0f, -10.0f,  15.0f, 285.0f, false },
+            { TEXT("rider_crash_ragdoll_side.png"),  TEXT("hb_stock_touring"), TEXT("seat_stock_split"),   15.0f,  0.0f, -14.0f, -85.0f, 430.0f, true  },
+        };
+        constexpr int32 NumShots = UE_ARRAY_COUNT(Shots);
+        const int32 BaseFrame = 45 + StepIdx * 14;
+        if (StepIdx < NumShots)
+        {
+            const FShot& S = Shots[StepIdx];
+            if (FrameNum == BaseFrame)
+            {
+                if (!S.bCrash)
+                {
+                    if (CrashState != ECrashState::Riding) { ApplyResetStateCleanup(); }
+                    EquipById(S.Bar);
+                    EquipById(S.Seat);
+                    CurrentSpeedMps = S.SpeedMps;
+                    CurrentLeanDeg = S.LeanDeg;
+                    VisualSteerYawDeg = S.LeanDeg * 0.35f;
+                    RiderFootDownAlpha = (S.SpeedMps < 0.8f) ? 1.0f : 0.0f;
+                    SetCam(S.Pitch, S.Yaw, S.Dist);
+                }
+                else
+                {
+                    SetCam(S.Pitch, S.Yaw, S.Dist);
+                    SimulateHeadOnImpactForTest(55.0f);
+                }
+            }
+            const int32 WaitFrames = S.bCrash ? 12 : 8;
+            if (FrameNum == BaseFrame + WaitFrames)
+            {
+                const FString FullPath = OutDir / S.Name;
+                FScreenshotRequest::RequestScreenshot(FullPath, false, false);
+                UE_LOG(LogTemp, Log, TEXT("VERIFY_RIDER_SHOT: %s ragdoll=%d footDown=%.2f speed=%.1f"),
+                    S.Name, bRiderRagdollActive ? 1 : 0, RiderFootDownAlpha, GetSpeedKmh());
+                ++StepIdx;
+            }
+        }
+        else if (FrameNum >= BaseFrame + 16)
+        {
+            UE_LOG(LogTemp, Log, TEXT("VERIFY_RIDER_SHOTS_DONE"));
+            FPlatformMisc::RequestExit(false);
         }
     }
 
@@ -1882,7 +2022,7 @@ void ABikePawn::StepPhysics(float Dt)
     }
     if (RiderMesh && RiderMesh->IsVisible())
     {
-        // Subtle body-english lean into corners relative to chassis roll.
+        // Subtle body-english lean into corners relative to chassis roll (fallback static rider only).
         RiderMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, CrashState != ECrashState::Riding ? 0.0f : CurrentLeanDeg * 0.14f));
     }
 
@@ -2174,6 +2314,203 @@ void ABikePawn::UpdateRiderMeshForBar()
     {
         RiderMesh->SetStaticMesh(Target);
     }
+    UpdateRiggedRiderPose(0.0f);
+}
+
+bool ABikePawn::IsUsingRiggedRider() const
+{
+    return bUseRiggedRider && RiggedRiderMesh && RiggedRiderMesh->GetSkeletalMeshAsset() != nullptr;
+}
+
+void ABikePawn::SetRiderVisibilitySynced(bool bShow)
+{
+    const bool bUseRig = IsUsingRiggedRider();
+    if (RiggedRiderMesh)
+    {
+        const bool bShowRig = bShow && bUseRig;
+        if (RiggedRiderMesh->IsVisible() != bShowRig)
+        {
+            RiggedRiderMesh->SetVisibility(bShowRig);
+        }
+    }
+    if (RiderMesh)
+    {
+        const bool bShowOld = bShow && !bUseRig;
+        if (RiderMesh->IsVisible() != bShowOld)
+        {
+            RiderMesh->SetVisibility(bShowOld);
+        }
+    }
+}
+
+static FRiderPartOffsets ResolveActiveRiderOffsets(const UBikePartData* SeatPart, const UBikePartData* BarPart)
+{
+    FRiderPartOffsets Out;
+    if (SeatPart)
+    {
+        if (SeatPart->RiderOffsets.bHasSeatHip) { Out.SeatHipOffset = SeatPart->RiderOffsets.SeatHipOffset; }
+        if (SeatPart->RiderOffsets.bHasPegs)
+        {
+            Out.PegLeftOffset = SeatPart->RiderOffsets.PegLeftOffset;
+            Out.PegRightOffset = SeatPart->RiderOffsets.PegRightOffset;
+        }
+    }
+    if (BarPart)
+    {
+        if (BarPart->RiderOffsets.bHasGrips)
+        {
+            Out.GripLeftOffset = BarPart->RiderOffsets.GripLeftOffset;
+            Out.GripRightOffset = BarPart->RiderOffsets.GripRightOffset;
+        }
+        if (BarPart->RiderOffsets.bHasTorsoLean) { Out.TorsoLeanForwardDeg = BarPart->RiderOffsets.TorsoLeanForwardDeg; }
+    }
+    return Out;
+}
+
+void ABikePawn::UpdateRiggedRiderPose(float Dt)
+{
+    const UBikePartData* SeatPart = EquippedParts.FindRef(EBikePartSlot::Seat);
+    const UBikePartData* BarPart = EquippedParts.FindRef(EBikePartSlot::Handlebar);
+    const FRiderPartOffsets Off = ResolveActiveRiderOffsets(SeatPart, BarPart);
+
+    // B5: smooth left foot-down blend below 3 km/h (returns onto peg above 4 km/h).
+    const float SpeedKmhNow = GetSpeedKmh();
+    const float TargetFootDown = (!bGarageMode && CrashState == ECrashState::Riding && SpeedKmhNow < 3.0f)
+        ? 1.0f
+        : (SpeedKmhNow >= 4.0f ? 0.0f : RiderFootDownAlpha);
+    if (Dt > 0.0f)
+    {
+        RiderFootDownAlpha = FMath::FInterpTo(RiderFootDownAlpha, TargetFootDown, Dt, 7.0f);
+    }
+    else
+    {
+        RiderFootDownAlpha = TargetFootDown;
+    }
+
+    if (!RiggedRiderMesh || bRiderRagdollActive)
+    {
+        return;
+    }
+    URiderAnimInstance* Anim = Cast<URiderAnimInstance>(RiggedRiderMesh->GetAnimInstance());
+    if (!Anim)
+    {
+        return;
+    }
+
+    // Transform handlebar grip sockets live with SteeringPivot (#33) so hands follow steering identically!
+    const FVector PivotLoc = SteeringPivot ? SteeringPivot->GetRelativeLocation() : FVector(39.0f, 0.0f, 90.0f);
+    const FQuat SteerQuat = FRotator(0.0f, VisualSteerYawDeg, 0.0f).Quaternion();
+    const FVector GripL = PivotLoc + SteerQuat.RotateVector(Off.GripLeftOffset - PivotLoc);
+    const FVector GripR = PivotLoc + SteerQuat.RotateVector(Off.GripRightOffset - PivotLoc);
+
+    // Trace ground below left foot (-Y) when stopping so boot rests cleanly on sloped roads.
+    FVector FootDownCS(Off.SeatHipOffset.X + 18.0f, -38.0f, 8.0f);
+    if (UWorld* World = GetWorld())
+    {
+        const FTransform ActorXf = GetActorTransform();
+        const FVector ProbeWorld = ActorXf.TransformPosition(FVector(Off.SeatHipOffset.X + 18.0f, -38.0f, 65.0f));
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(RiderFootTrace), false, this);
+        if (World->LineTraceSingleByChannel(Hit, ProbeWorld, ProbeWorld - FVector(0, 0, 120), ECC_Visibility, Params))
+        {
+            const FVector HitLocal = ActorXf.InverseTransformPosition(Hit.ImpactPoint);
+            FootDownCS.Z = FMath::Clamp(HitLocal.Z + 8.0f, -8.0f, 22.0f);
+        }
+    }
+
+    const float BrakeTuck = (FrontBrakeForce > 0.1f ? FrontBrakeForce * 6.0f : 0.0f);
+    Anim->IkState.HipTargetCS = Off.SeatHipOffset;
+    Anim->IkState.GripLeftCS = GripL;
+    Anim->IkState.GripRightCS = GripR;
+    Anim->IkState.PegLeftCS = Off.PegLeftOffset;
+    Anim->IkState.PegRightCS = Off.PegRightOffset;
+    Anim->IkState.LeftFootDownCS = FootDownCS;
+    Anim->IkState.FootDownAlpha = RiderFootDownAlpha;
+    Anim->IkState.TorsoPitchDeg = Off.TorsoLeanForwardDeg + BrakeTuck;
+    Anim->IkState.LeanRollDeg = (CrashState == ECrashState::Riding) ? CurrentLeanDeg : 0.0f;
+    Anim->IkState.HeadYawDeg = (CrashState == ECrashState::Riding)
+        ? FMath::Clamp(VisualSteerYawDeg * 0.45f + CurrentLeanDeg * 0.35f, -32.0f, 32.0f)
+        : 0.0f;
+    Anim->IkState.FingerCurlDeg = 54.0f;
+}
+
+void ABikePawn::TriggerRiderRagdoll(float ImpactKmh, const FVector& TravelDir)
+{
+    if (!IsUsingRiggedRider() || bGarageMode || bRiderRagdollActive)
+    {
+        return;
+    }
+    if (!RiggedRiderMesh->GetSkeletalMeshAsset()->GetPhysicsAsset())
+    {
+        return;
+    }
+    // B6 / C14: detach and simulate physics ragdoll with velocity impulse (non-graphic, zero injury/blood).
+    RiggedRiderMesh->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+    RiggedRiderMesh->SetCollisionProfileName(TEXT("Ragdoll"));
+    RiggedRiderMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    RiggedRiderMesh->SetSimulatePhysics(true);
+    RiggedRiderMesh->WakeAllRigidBodies();
+    const FVector FlatDir = TravelDir.IsNearlyZero() ? GetActorForwardVector() : TravelDir.GetSafeNormal();
+    const FVector Impulse = FlatDir * FMath::Clamp(ImpactKmh * 16.0f, 320.0f, 1100.0f) + FVector(0.0f, 0.0f, 180.0f);
+    RiggedRiderMesh->AddImpulse(Impulse, NAME_None, true);
+    bRiderRagdollActive = true;
+}
+
+void ABikePawn::ResetRiderRagdoll()
+{
+    if (!RiggedRiderMesh)
+    {
+        return;
+    }
+    if (bRiderRagdollActive || RiggedRiderMesh->IsSimulatingPhysics())
+    {
+        RiggedRiderMesh->SetSimulatePhysics(false);
+        RiggedRiderMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        RiggedRiderMesh->AttachToComponent(RootComponent, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+        RiggedRiderMesh->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+        RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
+        bRiderRagdollActive = false;
+    }
+    UpdateRiggedRiderPose(0.0f);
+}
+
+FVector ABikePawn::GetRiderHipTargetForTest() const
+{
+    return ResolveActiveRiderOffsets(EquippedParts.FindRef(EBikePartSlot::Seat), EquippedParts.FindRef(EBikePartSlot::Handlebar)).SeatHipOffset;
+}
+
+FVector ABikePawn::GetRiderLeftGripForTest() const
+{
+    const FRiderPartOffsets Off = ResolveActiveRiderOffsets(EquippedParts.FindRef(EBikePartSlot::Seat), EquippedParts.FindRef(EBikePartSlot::Handlebar));
+    const FVector PivotLoc = SteeringPivot ? SteeringPivot->GetRelativeLocation() : FVector(39.0f, 0.0f, 90.0f);
+    return PivotLoc + FRotator(0.0f, VisualSteerYawDeg, 0.0f).Quaternion().RotateVector(Off.GripLeftOffset - PivotLoc);
+}
+
+FVector ABikePawn::GetRiderRightGripForTest() const
+{
+    const FRiderPartOffsets Off = ResolveActiveRiderOffsets(EquippedParts.FindRef(EBikePartSlot::Seat), EquippedParts.FindRef(EBikePartSlot::Handlebar));
+    const FVector PivotLoc = SteeringPivot ? SteeringPivot->GetRelativeLocation() : FVector(39.0f, 0.0f, 90.0f);
+    return PivotLoc + FRotator(0.0f, VisualSteerYawDeg, 0.0f).Quaternion().RotateVector(Off.GripRightOffset - PivotLoc);
+}
+
+void ABikePawn::ForceEvalRiderPoseForCapture()
+{
+    if (!RiggedRiderMesh || !RiggedRiderMesh->GetSkeletalMeshAsset())
+    {
+        return;
+    }
+    RiggedRiderMesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+    RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
+    RiggedRiderMesh->SetUpdateAnimationInEditor(true);
+    RiggedRiderMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+    RiggedRiderMesh->InitAnim(true);
+    UpdateRiggedRiderPose(0.0f);
+    // Explicitly drive proxy PreUpdate + Evaluate + FinalizeBoneTransform for deterministic offscreen captures.
+    RiggedRiderMesh->TickAnimation(0.05f, false);
+    RiggedRiderMesh->RefreshBoneTransforms(nullptr);
+    RiggedRiderMesh->FinalizeBoneTransform();
+    RiggedRiderMesh->MarkRenderTransformDirty();
+    RiggedRiderMesh->MarkRenderDynamicDataDirty();
 }
 
 void ABikePawn::UpdateHeadlampBeam()
@@ -2790,10 +3127,7 @@ void ABikePawn::ToggleCameraView()
         CurrentFovDeg = bFirstPersonView ? 95.0f : 75.0f;
         Camera->SetFieldOfView(CurrentFovDeg);
     }
-    if (RiderMesh)
-    {
-        RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
-    }
+    SetRiderVisibilitySynced(!bGarageMode && !bFirstPersonView);
 }
 
 void ABikePawn::ResetCheckpointRun()

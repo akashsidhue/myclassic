@@ -465,4 +465,58 @@ bool FMyClassicCrashAndFeelTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMyClassicRiggedRiderTest,
+    "MyClassic.Rider.RiggedIkAndRagdoll",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMyClassicRiggedRiderTest::RunTest(const FString& Parameters)
+{
+    ABikePawn* Bike = NewObject<ABikePawn>(GetTransientPackage());
+    UBikeSpecData* Spec = NewObject<UBikeSpecData>(GetTransientPackage());
+    Spec->BikeId = TEXT("classic_350");
+    Spec->BaseStats = {195.0f, 27.0f, 20.2f, 1.0f};
+    Bike->ApplyBikeSpec(Spec);
+    Bike->SetGarageModeForTest(false);
+
+    // B4: per-handlebar grip socket overrides + per-seat hip socket overrides
+    UBikePartData* ApeBar = NewObject<UBikePartData>(GetTransientPackage());
+    ApeBar->PartId = TEXT("hb_ape_hanger_10");
+    ApeBar->Slot = EBikePartSlot::Handlebar;
+    ApeBar->RiderOffsets.bHasGrips = true;
+    ApeBar->RiderOffsets.GripLeftOffset = FVector(24.0f, -32.0f, 126.5f);
+    ApeBar->RiderOffsets.GripRightOffset = FVector(24.0f, 32.0f, 126.5f);
+    ApeBar->RiderOffsets.bHasTorsoLean = true;
+    ApeBar->RiderOffsets.TorsoLeanForwardDeg = 0.0f;
+    TestTrue(TEXT("Equip ape bar"), Bike->EquipPart(ApeBar));
+    TestTrue(TEXT("Ape grip Z reflects 126.5 cm"), FMath::IsNearlyEqual(Bike->GetRiderLeftGripForTest().Z, 126.5f, 0.2f));
+
+    UBikePartData* BobSeat = NewObject<UBikePartData>(GetTransientPackage());
+    BobSeat->PartId = TEXT("seat_single_bobber");
+    BobSeat->Slot = EBikePartSlot::Seat;
+    BobSeat->RiderOffsets.bHasSeatHip = true;
+    BobSeat->RiderOffsets.SeatHipOffset = FVector(-33.0f, 0.0f, 92.8f);
+    TestTrue(TEXT("Equip bobber seat"), Bike->EquipPart(BobSeat));
+    TestTrue(TEXT("Bobber hip X reflects -33.0 cm"), FMath::IsNearlyEqual(Bike->GetRiderHipTargetForTest().X, -33.0f, 0.2f));
+
+    // B5: left foot blends down when stopped (<3 km/h) and back up onto peg when riding (>4 km/h)
+    Bike->SetSpeedMpsForTest(0.0f);
+    for (int32 i = 0; i < 60; ++i) { Bike->Tick(1.0f / 60.0f); }
+    TestTrue(TEXT("B5 Foot down at stop (<3 km/h)"), Bike->GetRiderFootDownAlpha() > 0.90f);
+    Bike->SetSpeedMpsForTest(8.0f);
+    for (int32 i = 0; i < 90; ++i) { Bike->Tick(1.0f / 60.0f); }
+    TestTrue(TEXT("B5 Foot up on peg at speed (>4 km/h)"), Bike->GetRiderFootDownAlpha() < 0.15f);
+
+    // B6/C14: small fall keeps rider seated (no ragdoll)
+    Bike->SimulateHeadOnImpactForTest(30.0f);
+    TestFalse(TEXT("B6 Small fall (<40 km/h) does not ragdoll rider"), Bike->IsRiderRagdollActive());
+    Bike->ForceResetCrashForTest();
+    TestFalse(TEXT("B6 Reset clears ragdoll cleanly"), Bike->IsRiderRagdollActive());
+
+    // B7: fallback flag disables rigged rider cleanly
+    Bike->SetUseRiggedRiderForTest(false);
+    TestFalse(TEXT("B7 Fallback disables rigged rider cleanly"), Bike->IsUsingRiggedRider());
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

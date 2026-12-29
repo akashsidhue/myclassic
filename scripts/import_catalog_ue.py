@@ -54,6 +54,24 @@ def import_catalog(catalog_path: Path | None = None) -> None:
         asset.set_editor_property("attach_socket", raw["attach_socket"])
         asset.set_editor_property("stat_delta", _stats_from_dict(unreal, raw["stat_delta"]))
         asset.set_editor_property("compatible_bike_ids", raw.get("compatible_bikes", []))
+        rpose = raw.get("rider_pose")
+        if rpose:
+            ro = unreal.RiderPartOffsets()
+            if "seat_hip_cm" in rpose:
+                ro.set_editor_property("has_seat_hip", True)
+                ro.set_editor_property("seat_hip_offset", unreal.Vector(*rpose["seat_hip_cm"]))
+            if "grip_left_cm" in rpose and "grip_right_cm" in rpose:
+                ro.set_editor_property("has_grips", True)
+                ro.set_editor_property("grip_left_offset", unreal.Vector(*rpose["grip_left_cm"]))
+                ro.set_editor_property("grip_right_offset", unreal.Vector(*rpose["grip_right_cm"]))
+            if "peg_left_cm" in rpose and "peg_right_cm" in rpose:
+                ro.set_editor_property("has_pegs", True)
+                ro.set_editor_property("peg_left_offset", unreal.Vector(*rpose["peg_left_cm"]))
+                ro.set_editor_property("peg_right_offset", unreal.Vector(*rpose["peg_right_cm"]))
+            if "torso_lean_deg" in rpose:
+                ro.set_editor_property("has_torso_lean", True)
+                ro.set_editor_property("torso_lean_forward_deg", float(rpose["torso_lean_deg"]))
+            asset.set_editor_property("rider_offsets", ro)
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
         part_assets[raw["part_id"]] = asset
 

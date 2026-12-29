@@ -15,6 +15,7 @@ Track every external 3D model, PBR texture, HDRI, and audio clip added to `mycla
 | `Art/audio/SFX_Crash_Glass.wav` | Glass shatter SFX | https://freesound.org/s/41348/ | datasoundsample (Freesound) | CC BY 4.0 | `glass shatter.wav`, trimmed 1.0 s, 44.1 kHz mono |
 | `Art/audio/SFX_Ambience_Night.wav` | Night street loop | https://freesound.org/people/orlandorizo/sounds/683091/ | orlandorizo (Freesound) | CC0 | Downloaded as `683091__orlandorizo__urban-street-ambiance-at-night.wav`, trimmed 13.4 s equal-power loop (verify licence badge on page before public release) |
 | `Art/audio/SFX_Wind_Placeholder.wav`, `_Tyre_Tarmac_Placeholder.wav`, `_Rain_Placeholder.wav` | Wind/tarmac/rain (**placeholder**) | Generated via `scripts/process_audio_assets.py` | Local procedural pink-noise filter | CC0 | Temporary placeholders until dedicated Freesound CC0/CC-BY clips are downloaded |
+| `Art/classic_350/SK_Rider_MPFB.fbx` | Rigged rider skeletal mesh | Generated via `scripts/generate_rider_fbx.py` (MPFB 2 `game_engine` rig) | Local script + MPFB 2 | CC0 | 53 UE5 bones, 25,138 tris, original local leather jacket/jeans/boots/gloves/helmet garment meshes (zero external downloads, zero bare skin) |
 
 ## Shortlisted Free Sources (Not Yet Downloaded/Committed)
 

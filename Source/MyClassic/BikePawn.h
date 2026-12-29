@@ -6,6 +6,8 @@
 #include "BikePawn.generated.h"
 
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
+class USkeletalMesh;
 class USpringArmComponent;
 class UCameraComponent;
 class UAudioComponent;
@@ -478,6 +480,30 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Atmosphere")
     FString GetTimeOfDayLabel() const;
 
+    UFUNCTION(BlueprintPure, Category = "Bike|Rider")
+    bool IsUsingRiggedRider() const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Rider")
+    bool IsRiderRagdollActive() const { return bRiderRagdollActive; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Rider")
+    float GetRiderFootDownAlpha() const { return RiderFootDownAlpha; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Rider")
+    FVector GetRiderHipTargetForTest() const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Rider")
+    FVector GetRiderLeftGripForTest() const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Rider")
+    FVector GetRiderRightGripForTest() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Rider")
+    void SetUseRiggedRiderForTest(bool bEnabled) { bUseRiggedRider = bEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Rider")
+    void ForceEvalRiderPoseForCapture();
+
 protected:
     virtual void BeginPlay() override;
 
@@ -493,6 +519,16 @@ protected:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UStaticMesh> FrontForkStaticMesh;
+
+    /** B4-B7: Rigged MPFB 2 rider driven by C++ URiderAnimInstance (old RiderMesh stays as fallback). */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike|Rider")
+    TObjectPtr<USkeletalMeshComponent> RiggedRiderMesh;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Rider")
+    TObjectPtr<USkeletalMesh> RiggedRiderAsset;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bike|Rider")
+    bool bUseRiggedRider = true;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UStaticMeshComponent> RiderMesh;
@@ -577,6 +613,10 @@ private:
     void ApplyGraphicsPreset();
     void UpdateMirrorAttachment();
     void UpdateRiderMeshForBar();
+    void UpdateRiggedRiderPose(float Dt);
+    void SetRiderVisibilitySynced(bool bShow);
+    void TriggerRiderRagdoll(float ImpactKmh, const FVector& TravelDir);
+    void ResetRiderRagdoll();
     void ApplyAtmosphere(float Alpha = 1.0f);
     void ZoomCamera(float DeltaLength);
     void ZoomIn();
@@ -772,6 +812,9 @@ private:
     float CheckpointElapsedSec = 0.0f;
     float BestCheckpointTimeSec = 0.0f;
     // #80 first-ride tutorial dismissal
+    // B4-B6 rigged rider pose & C14 ragdoll state
+    float RiderFootDownAlpha = 1.0f;
+    bool bRiderRagdollActive = false;
     bool bTutorialSeen = false;
     float RideDistanceM = 0.0f;
     // #53 smooth time-of-day interpolation state

@@ -54,6 +54,43 @@ struct FBikeStats
     }
 };
 
+/** Optional rider IK socket overrides in bike-local cm (set on Handlebar/Seat parts in Data/*.json). */
+USTRUCT(BlueprintType)
+struct FRiderPartOffsets
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    bool bHasSeatHip = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    FVector SeatHipOffset = FVector(-31.0f, 0.0f, 92.5f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    bool bHasGrips = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    FVector GripLeftOffset = FVector(23.5f, -31.5f, 111.5f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    FVector GripRightOffset = FVector(23.5f, 31.5f, 111.5f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    bool bHasPegs = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    FVector PegLeftOffset = FVector(2.0f, -22.5f, 35.0f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    FVector PegRightOffset = FVector(2.0f, 22.5f, 35.0f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    bool bHasTorsoLean = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    float TorsoLeanForwardDeg = 8.0f;
+};
+
 UCLASS(BlueprintType)
 class MYCLASSIC_API UBikePartData : public UDataAsset
 {
@@ -86,6 +123,9 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Audio")
     TSoftObjectPtr<USoundBase> ExhaustSound;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rider")
+    FRiderPartOffsets RiderOffsets;
 
     /** Empty list means the part fits every bike. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Compatibility")
