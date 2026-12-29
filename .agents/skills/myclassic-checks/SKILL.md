@@ -64,7 +64,7 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
 18. **World Partition Landscape heightmap & `Rotator` kwargs (`L_WesternGhats`)**
     - Always pass keyword arguments to `unreal.Rotator(pitch=..., yaw=..., roll=...)` in Python — positional args are `(roll, pitch, yaw)` and previously tipped `ChaiTapri` sideways.
     - When generating heightmaps around a curved road, drive broad mountain/valley slopes from a smooth monotonic centerline `Y(x)/Z(x)` (not hard nearest-segment `argmin`), using polyline distance only inside the tight road corridor to avoid sharp Voronoi ridge seams.
-    - Keep `Landscape`/`Foliage`/`ImageWrapper` strictly inside `if (Target.bBuildEditor)` in `MyClassic.Build.cs` and use `Info->GetLandscapeExtent(...)` inside `FHeightmapAccessor<false>`.
+    - Keep `Foliage`/`ImageWrapper` strictly inside `if (Target.bBuildEditor)` in `MyClassic.Build.cs` (`Landscape` stays in `PublicDependencyModuleNames` for runtime `LandscapeProxy.h` surface checks & packaged builds, `D-051`) and use `Info->GetLandscapeExtent(...)` inside `FHeightmapAccessor<false>`.
 19. **Procedural mesh winding, spline spacing & triplanar pin safety (`D-041`)**
     - Always call `bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])` in Blender procedural helpers (`add_tube`, `add_fender`, tank/seat caps, pre-solidify shells) so no tube/cylinder exports inside-out.
     - Resample `USplineMeshComponent` spans to match the segment mesh's native length (`~10 m` for `SM_GhatRoadSeg`) and subdivide lengthwise along X so curves stay smooth and parapets/dashes never stretch `3–4×`.

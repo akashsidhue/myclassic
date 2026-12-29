@@ -407,3 +407,12 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **`#28/#29`:** Added `ABikePawn::RestoreStockBuild()` (`RESTORE STOCK` button in Garage Builder) and `GetEquippedPartDeltaText()` (inline `[+X.XNm -X.Xkg]` per row).
   - **`#77`:** Added `ABikePawn::ToggleTelemetryExtras()` (`HUD EXTRAS: ON/OFF` in Pause Menu) hiding grip bar, lean/pitch, brake & ABS tags while keeping speed, gear `N`, RPM, and fuel visible.
 - **Verified:** `Build.bat` `10/10` (`9.20 s`, 0 errors/warnings); `tests/validate_catalog.py` passed (`6 C++ pairs`); `MyClassic_P2Batch.log`: **5/5 `Result={Success}`**; `MyClassic_TreeCols.log`: `TREE_TRUNK_COLS created=23`.
+
+## D-051: First Win64 packaged build (`#91`), `"Landscape"` runtime module fix, `#42/#43/#90` audits
+- **Context:** First `RunUAT BuildCookRun` Win64 standalone build failed compiling `BikePawn.cpp` (`LandscapeProxy.h`) and `GhatRoadActor.gen.cpp` (`ALandscape`) because `"Landscape"` lived inside `if (Target.bBuildEditor)` in `MyClassic.Build.cs`.
+- **Decision:** Moved `"Landscape"` to `PublicDependencyModuleNames` (keeping `"Foliage"` and `"ImageWrapper"` editor-only). Re-ran `BuildCookRun` (`Win64 Development`, `-cook -allmaps -stage -pak -archive`).
+- **Verified:**
+  - `BuildCookRun`: **`BUILD SUCCESSFUL` (`ExitCode=0`, `2m 35s`, `587` packages, `155.68 MB` Oodle pak)** archived to `C:\Users\supar\.gemini\antigravity\scratch\myclassic_packaged`.
+  - `#42` (`MyClassic_P1_42_43_90.log`): `spawn_z=190.0 deck_z=89.5 clearance_cm=100.5`.
+  - `#43` (`MyClassic_P1_42_43_90.log`, `MyClassic_SpikeScan.log`): `242` samples, `len_m=485.9`, `gaps=0`, zero spikes on rideable road (`s=2.0..484 m`; single `56.5 cm` step is behind start edge `s=0.0->2.0 m`).
+  - `#90`: `round_trips=10/10`, 0 errors.
