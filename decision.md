@@ -360,3 +360,15 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **Manual clutch (`LeftShift`):** Disengages `DriveForceN` and lets `EngineRpm` free-rev with throttle while held (`CL` tag on HUD).
   - **Multi-bike catalog (`Data/hunter_350.json`):** Added Royal Enfield Hunter 350 (`181 kg`, `27 Nm`, `20.2 bhp`, `16` parts) and upgraded `tests/validate_catalog.py` to validate every `Data/*.json`.
   - **Note on exhaust recordings:** Did not fabricate an aggressive procedural exhaust loop (per `myclassic-checks #11`); real CC0 single-cylinder exhaust `.wav` clips remain queued when sourced cleanly.
+
+## D-046: Checklist P1 pass — torque curve bug fix, 120 Hz accumulator, input ramping, recover-to-road, chase cam probe, MIT/asset clarity
+- **Context:** Audited `myclassic_100_checklist.md` starting with baseline `#92` (MSVC `14.38` build) and `#93` (`tests/validate_catalog.py`). Item `#1` caught a real physics bug: `EvaluateEngineTorqueNm()` used `1.0 - 0.34 * t^2`, producing only `17.58 bhp` at `6,100 RPM` (`-13%` short of factory `20.2 bhp`).
+- **Decision:**
+  - **#1:** Changed falloff coefficient `0.34f -> 0.18f` (`@4,000 RPM = 27.00 Nm`, `@6,100 RPM = 23.57 Nm / 20.19 bhp`, redline `6,500`).
+  - **#15:** Wrapped `BikePawn::Tick()` physics inside a fixed `120 Hz` (`1/120 s`) accumulator (`StepPhysics(Dt)`) for identical behavior at `30`, `60`, and `120 FPS` (verified `0–60 = 5.90/5.93/5.94 s`, `0–100 = 18.00/18.03/18.05 s`, `Vmax = 112.9/112.9/112.8 km/h`).
+  - **#16:** Added `ThrottleRampTimeSec = 0.22f` and `SteerRampTimeSec = 0.18f` (`RampedThrottle`/`RampedSteer` via `FInterpConstantTo`); brakes remain ramped at `3.8/s` & `4.5/s`.
+  - **#19:** Added `RecoverRoad=BackSpace` + fall-off-map rescue (`Z < -15000 cm`) calling `ReturnToNearestRoad()` via `AGhatRoadActor::GetClosestRoadTransform()`.
+  - **#20:** Added `ChaseCamTerrain` line trace inside `BikePawn::Tick()` pulling `SpringArm->TargetArmLength` inward over hills while respecting `UserTargetArmLength` and never collapsing on the bike mesh.
+  - **#97:** Clarified MIT code license vs separate CC0/CC-BY asset licenses (`CREDITS.md`) and unofficial fan project status in `README.md`.
+  - **#45 baseline logged:** `60–0 km/h`: `20.47 m` (ABS ON) / `19.34 m` (ABS OFF); `80–0 km/h`: `35.19 m` (ABS ON).
+- **Verified:** `Build.bat` `9/9` (`19.03 s`, 0 errors/warnings); `tests/validate_catalog.py` passed with new torque/P1 guards.

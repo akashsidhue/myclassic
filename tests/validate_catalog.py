@@ -96,13 +96,23 @@ def check_bike_sim_physics() -> None:
     kmh_5th_6100 = (6100.0 / (primary_final * gears[5])) / 60.0 * circ * 3.6
     assert 115.0 < kmh_5th_6100 < 130.0, f"Unexpected 5th-gear speed @6100RPM: {kmh_5th_6100:.1f}"
 
-    # Flat tarmac power-limited top speed with CdA=0.50, 195kg bike + 75kg rider, 27Nm peak torque curve
+    # Flat tarmac power-limited top speed with CdA=0.50, 195kg bike + 75kg rider, 27Nm peak @4000 / 20.2bhp @6100
     def torque(rpm: float) -> float:
         c = max(950.0, min(6500.0, rpm))
         if c <= 4000.0:
             return 27.0 * (0.72 + 0.28 * math.sin(((c - 950.0) / 3050.0) * math.pi * 0.5))
         t = (c - 4000.0) / 2500.0
-        return 27.0 * (1.0 - 0.34 * t * t)
+        return 27.0 * (1.0 - 0.18 * t * t)
+
+    # Checklist #1: 27 Nm (+/-1%) @ 4000 RPM, 20.2 bhp (+/-2%) @ 6100 RPM, redline 6500
+    assert abs(torque(4000.0) - 27.0) <= 0.27, f"Torque @4000 out of spec: {torque(4000.0):.2f}Nm"
+    bhp_6100 = torque(6100.0) * 6100.0 / 7120.9
+    assert abs(bhp_6100 - 20.2) <= 0.404, f"Power @6100 out of spec: {bhp_6100:.2f}bhp"
+    assert "Factor = 1.0f - 0.18f * (T * T);" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "FixedDt = 1.0f / 120.0f" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "RampedThrottle" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "ReturnToNearestRoad()" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "ChaseCamTerrain" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
 
     def net_force(v: float, gear: int, slope_rad: float = 0.0) -> float:
         total_kg = 195.0 + 75.0

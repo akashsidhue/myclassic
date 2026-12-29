@@ -153,6 +153,7 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("InteractTapri"), IE_Pressed, this, &ABikePawn::InteractTapri);
     PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Pressed, this, &ABikePawn::StartClutch);
     PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Released, this, &ABikePawn::StopClutch);
+    PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
     PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
     PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
@@ -519,7 +520,7 @@ void ABikePawn::RecomputeStats()
 
 float ABikePawn::EvaluateEngineTorqueNm(float Rpm) const
 {
-    // Normalized Classic 350 J-series torque curve: strong low-end, peaks at 4,000 RPM, tapers past 6,100 RPM.
+    // Factory Classic 350 J-series curve: 27.0 Nm @ 4,000 RPM, 20.19 bhp (23.57 Nm) @ 6,100 RPM, redline 6,500.
     const float Clamped = FMath::Clamp(Rpm, 950.0f, 6500.0f);
     float Factor = 0.72f;
     if (Clamped <= 4000.0f)
@@ -530,7 +531,7 @@ float ABikePawn::EvaluateEngineTorqueNm(float Rpm) const
     else
     {
         const float T = (Clamped - 4000.0f) / 2500.0f;
-        Factor = 1.0f - 0.34f * (T * T);
+        Factor = 1.0f - 0.18f * (T * T);
     }
     return CurrentStats.TorqueNm * Factor;
 }
@@ -564,11 +565,83 @@ void ABikePawn::ResetFromLowside()
     SetActorRotation(ResetRot);
 }
 
+void ABikePawn::ReturnToNearestRoad()
+{
+    bLowside = false;
+    LowsideTimer = 0.0f;
+    GripOverLimitTimer = 0.0f;
+    CurrentSpeedMps = 0.0f;
+    VerticalVelMps = 0.0f;
+    CurrentLeanDeg = 0.0f;
+    CurrentPitchDeg = 0.0f;
+    FrontBrakeForce = 0.0f;
+    RearBrakeForce = 0.0f;
+    RampedThrottle = 0.0f;
+    RampedSteer = 0.0f;
+    GripUsage = 0.0f;
+    LongAccelMps2 = 0.0f;
+    CurrentGear = 1;
+    EngineRpm = 1050.0f;
+
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        return;
+    }
+    if (AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(World, AGhatRoadActor::StaticClass())))
+    {
+        const FTransform T = Road->GetClosestRoadTransform(GetActorLocation());
+        SetActorLocationAndRotation(T.GetLocation(), T.GetRotation().Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
+    }
+    else
+    {
+        SetActorLocationAndRotation(FVector(0.0f, 0.0f, 110.0f), FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
+    }
+}
+
 void ABikePawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    const float Dt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+    // Fixed 120 Hz physics accumulator for identical behavior across 30, 60, and 120 FPS (#15).
+    constexpr float FixedDt = 1.0f / 120.0f;
+    PhysicsAccumulator = FMath::Min(PhysicsAccumulator + FMath::Clamp(DeltaTime, 0.0f, 0.05f), 0.10f);
+    while (PhysicsAccumulator >= FixedDt)
+    {
+        StepPhysics(FixedDt);
+        PhysicsAccumulator -= FixedDt;
+    }
+
+    // Terrain-only chase camera clearance probe (#20): pulls arm inward over hills without collapsing on bike mesh.
+    if (SpringArm && !bGarageMode && GetWorld())
+    {
+        const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
+        const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
+        const FVector Desired = Pivot + CamDir * UserTargetArmLength;
+        FHitResult CamHit;
+        FCollisionQueryParams CamParams(SCENE_QUERY_STAT(ChaseCamTerrain), false, this);
+        float TargetLen = UserTargetArmLength;
+        if (GetWorld()->LineTraceSingleByChannel(CamHit, Pivot, Desired, ECC_Visibility, CamParams))
+        {
+            TargetLen = FMath::Clamp(CamHit.Distance - 25.0f, 130.0f, UserTargetArmLength);
+        }
+        SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetLen, FMath::Clamp(DeltaTime, 0.0f, 0.05f), 12.0f);
+    }
+}
+
+void ABikePawn::StepPhysics(float Dt)
+{
+    // Fall-off-map safety rescue (#19).
+    if (!bGarageMode && GetActorLocation().Z < -15000.0f)
+    {
+        ReturnToNearestRoad();
+        return;
+    }
+
+    // Ramp keyboard throttle & steering over adjustable durations (#16; never 0 -> 100% in one frame).
+    RampedThrottle = FMath::FInterpConstantTo(RampedThrottle, ThrottleInput, Dt, 1.0f / FMath::Max(0.05f, ThrottleRampTimeSec));
+    RampedSteer = FMath::FInterpConstantTo(RampedSteer, SteerInput, Dt, 1.0f / FMath::Max(0.05f, SteerRampTimeSec));
+
     constexpr float Gravity = 9.81f;
     constexpr float WheelbaseM = 1.39f;
     constexpr float CgHeightM = 0.56f;
@@ -702,9 +775,9 @@ void ABikePawn::Tick(float DeltaTime)
     else
     {
         // Separate Front (Space) and Rear (S while moving) brake levers with progressive ramp.
-        const bool bRearBrakeInput = (ThrottleInput < -0.05f && CurrentSpeedMps > 0.8f);
-        const bool bWalkBackInput = (ThrottleInput < -0.05f && CurrentSpeedMps <= 0.8f && !bFrontBraking);
-        const float PosThrottle = FMath::Max(0.0f, ThrottleInput);
+        const bool bRearBrakeInput = (RampedThrottle < -0.05f && CurrentSpeedMps > 0.8f);
+        const bool bWalkBackInput = (RampedThrottle < -0.05f && CurrentSpeedMps <= 0.8f && !bFrontBraking);
+        const float PosThrottle = FMath::Max(0.0f, RampedThrottle);
 
         FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, bFrontBraking ? 1.0f : 0.0f, Dt, bFrontBraking ? 3.8f : 7.0f);
         RearBrakeForce = FMath::FInterpConstantTo(RearBrakeForce, bRearBrakeInput ? 1.0f : 0.0f, Dt, bRearBrakeInput ? 4.5f : 7.0f);
@@ -824,7 +897,7 @@ void ABikePawn::Tick(float DeltaTime)
 
         const float SpeedAbs = FMath::Abs(CurrentSpeedMps);
         const float RollSpeed = 4.6f * MassScale * BarLeverage;
-        const float TargetLeanDeg = SpeedAbs > 1.2f ? SteerInput * 40.0f * FMath::Clamp(SpeedAbs / 8.0f, 0.25f, 1.0f) : 0.0f;
+        const float TargetLeanDeg = SpeedAbs > 1.2f ? RampedSteer * 40.0f * FMath::Clamp(SpeedAbs / 8.0f, 0.25f, 1.0f) : 0.0f;
         CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, TargetLeanDeg, Dt, RollSpeed);
 
         if (SpeedAbs > 3.3f)
@@ -836,7 +909,7 @@ void ABikePawn::Tick(float DeltaTime)
         }
         else if (SpeedAbs > 0.1f)
         {
-            YawDeltaDeg = SteerInput * 75.0f * FMath::Clamp(SpeedAbs / 3.3f, 0.0f, 1.0f) * (CurrentSpeedMps >= 0.0f ? 1.0f : -1.0f) * Dt;
+            YawDeltaDeg = RampedSteer * 75.0f * FMath::Clamp(SpeedAbs / 3.3f, 0.0f, 1.0f) * (CurrentSpeedMps >= 0.0f ? 1.0f : -1.0f) * Dt;
         }
 
         // Combined friction circle (longitudinal + lateral grip demand).
@@ -910,7 +983,7 @@ void ABikePawn::Tick(float DeltaTime)
         RW->SetRelativeRotation(FRotator(-RearWheelAngleDeg, 0.0f, 0.0f));
     }
     // shortcut: rotate handlebar/mirror socket meshes directly; split fork lowers off BaseBikeMesh to steer forks too.
-    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, (bGarageMode || bLowside) ? 0.0f : SteerInput * 14.0f, Dt, 8.0f);
+    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, (bGarageMode || bLowside) ? 0.0f : RampedSteer * 14.0f, Dt, 8.0f);
     if (UStaticMeshComponent* HB = EquippedPartMeshes.FindRef(EBikePartSlot::Handlebar))
     {
         HB->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
@@ -1004,7 +1077,11 @@ void ABikePawn::AddLookPitch(float Value)
 
 void ABikePawn::ZoomCamera(float DeltaLength)
 {
-    SpringArm->TargetArmLength = FMath::Clamp(SpringArm->TargetArmLength + DeltaLength, 180.0f, 650.0f);
+    UserTargetArmLength = FMath::Clamp(UserTargetArmLength + DeltaLength, 180.0f, 650.0f);
+    if (SpringArm)
+    {
+        SpringArm->TargetArmLength = UserTargetArmLength;
+    }
 }
 
 void ABikePawn::ZoomIn()

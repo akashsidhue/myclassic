@@ -143,6 +143,18 @@ bool AGhatRoadActor::IsPointOnShoulder(const FVector& WorldPos) const
     return FVector::Dist2D(WorldPos, Closest) > 380.0f;
 }
 
+FTransform AGhatRoadActor::GetClosestRoadTransform(const FVector& WorldPos) const
+{
+    if (!RoadSpline)
+    {
+        return FTransform(FRotator::ZeroRotator, WorldPos + FVector(0.0f, 0.0f, 110.0f));
+    }
+    const float Key = RoadSpline->FindInputKeyClosestToWorldLocation(WorldPos);
+    const FVector Pos = RoadSpline->GetLocationAtSplineInputKey(Key, ESplineCoordinateSpace::World);
+    const FRotator Rot = RoadSpline->GetRotationAtSplineInputKey(Key, ESplineCoordinateSpace::World);
+    return FTransform(FRotator(0.0f, Rot.Yaw, 0.0f), Pos + FVector(0.0f, 0.0f, 110.0f));
+}
+
 void AGhatRoadActor::SetWetness(float Wetness)
 {
     const float W = FMath::Clamp(Wetness, 0.0f, 1.0f);

@@ -183,6 +183,12 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Ride")
     bool bAutoShift = false;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Controls", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+    float ThrottleRampTimeSec = 0.22f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike|Controls", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+    float SteerRampTimeSec = 0.18f;
+
 private:
     void RecomputeStats();
     void SetThrottleInput(float Value);
@@ -214,6 +220,8 @@ private:
     void ApplyInputMode();
     float EvaluateEngineTorqueNm(float Rpm) const;
     void ResetFromLowside();
+    void ReturnToNearestRoad();
+    void StepPhysics(float Dt);
 
     bool bGarageMode = true;
     bool bLowside = false;
@@ -236,6 +244,10 @@ private:
     FBikeStats CurrentStats;
     float ThrottleInput = 0.0f;
     float SteerInput = 0.0f;
+    float RampedThrottle = 0.0f;
+    float RampedSteer = 0.0f;
+    float PhysicsAccumulator = 0.0f;
+    float UserTargetArmLength = 340.0f;
     bool bFrontBraking = false;
     float FrontBrakeForce = 0.0f;
     float RearBrakeForce = 0.0f;
