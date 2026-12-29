@@ -80,6 +80,14 @@
 - **Bash Plate:** Brushed Aluminum Sump Guard
 - **Tank Paint:** Halcyon Black, Signals Marsh Grey, Chrome Red, Stealth Black
 
+### Factory Classic 350 (J-Series) Reference Specs (Provided by User)
+- **Engine:** `349 cc` single-cylinder, 4-stroke, air-oil cooled, EFI, `72 × 85.8 mm`, `9.5:1` compression, wet multi-plate clutch, **5-speed constant mesh**, electric start
+- **Output:** **`20.2 bhp @ 6,100 RPM`** (`14.87 kW`) | **`27.0 Nm @ 4,000 RPM`** *(matches `BikePawn.cpp` + `classic_350.json`)*
+- **Dimensions:** Length **`2,145 mm`**, Width `785 mm` (no mirrors), Height `1,090 mm` (no mirrors), Wheelbase **`1,390 mm`** (`±69.5 cm` raycasts), Ground clearance **`170 mm`**, Seat height **`805 mm`** (J1A), Kerb weight **`195 kg`** (90% fuel & oil), Fuel **`13 L`**
+- **Suspension:** Twin downtube spine frame | Front telescopic **`41 mm`, `130 mm` travel** | Rear twin-tube emulsion shocks, **`90 mm` travel**
+- **Brakes & Tires:** Front **`100/90-19 57P`**, **`300 mm` disc** (twin-piston floating caliper) | Rear **`120/80-18 62P`**, **`270 mm` disc** (single-piston floating caliper) | **Dual-channel ABS** *(queued physics upgrade)*
+- **Electricals:** `12V DC`, `8 Ah` VRLA battery, LED headlamp/indicators/pilot lamps, `P21/5W` tail lamp
+
 ## 5. 3D Assets, Materials & Audio Plan
 
 - **3D Bike & Aftermarket Parts:** Source free, properly licensed `.glb`/`.fbx` models online (prefer **CC0** or **CC-BY**; verify license before committing). Adapt/split merged parts in **Blender** (free) to match the 12 socket names above.
@@ -106,22 +114,25 @@
 - [x] Polish `L_Garage` (flush seat/tank sockets, Poly Haven CC0 HDRI reflections, `M_GarageConcrete` floor, horizon fog, warm rim light) & wire looping procedural 350cc idle *thump* audio
 - [ ] *Optional future polish:* swap in high-poly CC0/CC-BY Classic 350 mesh, real recorded exhaust clips per muffler, and styled UMG Garage UI
 
-### Phase 2 — First Open-World Region (Slice 1)
-- [ ] Create UE5 **Open World** template map (World Partition + Large World Coordinates + HLOD + Nanite)
-- [ ] First Indian biome: **Western Ghats** (lush green hairpins + mist) using Landscape + Landscape Splines
-- [ ] Seamless **Garage → Ride** transition carrying the exact modded Classic 350
-- [ ] Camera options (chase + handlebar/cockpit view), polished exhaust audio scaled by RPM/speed
+### Phase 2 — First Open-World Region (Western Ghats — v1 Built)
+- [x] Create UE5 **Open World** template map `L_WesternGhats` (World Partition + Large World Coordinates + HLOD + Nanite + VolumetricCloud)
+- [x] First Indian biome: **Western Ghats** (`SM_GhatRoadSeg` 14-point ascending climb, `M_GhatGrass`, golden-hour sun, volumetric valley fog, 23 roadside trees, `SM_ChaiTapri` pull-out)
+- [x] Seamless **Garage ↔ Western Ghats** transition via `UMyClassicGameInstance` carrying exact modded Classic 350 (`RIDE WESTERN GHATS` / `GARAGE MAP` buttons)
+- [ ] Playtest & polish in PIE: road width/collision/elevation feel, camera chase height, and exhaust audio upgrade (real CC0 recording)
 
 ### Phase 3 — Indian Riding Atmosphere & Life
-- [ ] Time-of-day lighting (dawn / golden hour / night headlamp beam) & **monsoon rain / wet road reflections**
-- [ ] Roadside **chai tapri** / fuel station pit stop landmark
-- [ ] Basic Indian road life & hazards (auto-rickshaws, trucks, buses, cows, speedbreakers, potholes) + working **horn**
+- [x] Time-of-day lighting (`N`: Golden Hour / Dusk / Night / Dawn / Noon + headlamp beam `H`) & **monsoon rain / wet road reflections** (`R` + diagonal rain streaks overlay)
+- [x] Roadside **chai tapri** pit stop landmark (`P` to refuel to `13.0 L` & rest)
+- [x] Working **horn** (`F`, speaker-safe dual-tone `.wav`) + **speedbreakers** (`s=95, 235, 365 m` aligned to road spline)
+- [ ] Basic Indian road traffic (auto-rickshaws, trucks, buses)
 
 ### Phase 4 — Physics Upgrade, More Regions & Community Mods
-- [ ] Replace `shortcut:` ground-trace kinematics in `BikePawn.cpp` with Chaos / custom motorcycle suspension physics
-- [ ] Expand open-world regions (Konkan coast, Rajasthan desert highway, Ladakh passes, Western Ghats)
-- [ ] Add more real-world bikes (Hunter 350, Meteor 350, Himalayan 450, Interceptor 650) via `Data/*.json`
-- [ ] Initialize Git + GitHub open-source repo with contributor guide (`CONTRIBUTING.md`) for adding bikes/mods/regions
+- [x] Replace `shortcut:` ground-trace kinematics in `BikePawn.cpp` with custom realistic 2-wheel simulator physics (5-speed gearbox `E`/`Q` + Auto `T`, J-series torque curve, dual-wheel raycasts, aero drag, weight transfer, separate Front/Rear brakes, friction circle + lowside reset)
+- [x] Add **manual clutch** (`LeftShift`), surface-specific grip (dry/wet asphalt, gravel shoulder, grass), and visual wheel/handlebar/rider animation
+- [ ] Split front fork lowers off `BaseBikeMesh` to steer visually with handlebars
+- [ ] Expand open-world regions (Konkan coast, Rajasthan desert highway, Ladakh passes)
+- [x] Add second real-world bike spec (`Data/hunter_350.json`, validated by `tests/validate_catalog.py`); 3D meshes & remaining models (Meteor 350, Himalayan 450, Interceptor 650) next
+- [ ] Push to dedicated GitHub repo + contributor guide (`CONTRIBUTING.md`) for adding bikes/mods/regions
 
 ## 7. Finalized Choices
 

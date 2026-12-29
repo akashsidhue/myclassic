@@ -5,7 +5,7 @@ Track every external 3D model, PBR texture, HDRI, and audio clip added to `mycla
 | Asset | Category | Source URL | Author | License | Notes |
 |---|---|---|---|---|---|
 | `Art/env/garage_1k.hdr` | Workshop HDRI (1K) | https://polyhaven.com/a/garage | Poly Haven (Dimitrios Savva / Greg Zaal) | CC0 | Used in `L_Garage` SkyLight for chrome & paint reflections |
-| `Art/classic_350/SFX_Classic350_Idle.wav` | Exhaust audio loop | Procedural (`scripts/generate_thump_audio.py`) | myclassic Contributors | MIT | Synthesized 350cc single-cylinder idle thump loop |
+| `Art/classic_350/SFX_Classic350_Idle.wav` | Exhaust audio loop | https://freesound.org/people/Calcuttan/sounds/158738/ | Calcuttan (Freesound) | CC BY 4.0 | Real 1986 Royal Enfield Bullet 350 idle (`BulletJuneEdited192012.wav`, `ss=8.0s t=6.5s`, original pitch, 48Hz–3200Hz JBL-safe EQ, equal-power crossfade loop) |
 
 ## Shortlisted Free Sources (Not Yet Downloaded/Committed)
 

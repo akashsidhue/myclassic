@@ -2,7 +2,7 @@
 
 Open-source, non-commercial **open-world** 3D motorcycle riding and real-world modification game in **Unreal Engine 5**, starting with the **Classic 350**.
 
-> **Disclaimer:** Unofficial fan/open-source project (MIT licensed code). Not affiliated with or endorsed by Royal Enfield or any aftermarket brand. Do not commit copyrighted logos, ripped 3D meshes, or proprietary engine files to this repository.
+> **License & Disclaimer:** **Source code is MIT licensed** ([LICENSE](LICENSE)). **Third-party assets carry their own separate licenses** (CC0 / CC-BY) documented in [CREDITS.md](CREDITS.md). This is an **unofficial, non-monetized fan/open-source project** — not affiliated with or endorsed by Royal Enfield or any aftermarket brand. Do not commit copyrighted logos, ripped 3D meshes, or proprietary engine files to this repository.
 
 ## Core Architecture (Open World from Day 1)
 
@@ -33,6 +33,8 @@ Open-source, non-commercial **open-world** 3D motorcycle riding and real-world m
 ```powershell
 python tests/validate_catalog.py
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for MSVC `14.38` setup, running UE automation tests, and adding bikes or mods.
 
 ## Roadmap
 
