@@ -88,5 +88,6 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
 25. **Guard `les.new_level()` before `save_current_level()` (`C2` incident)**
     - `LevelEditorSubsystem.new_level(path)` logs an error and **keeps the default startup map (`L_Garage`) open** if `path` already exists. Always check `does_asset_exist(path)` first (reuse & clear actors) and assert `get_editor_world().get_name() == expected_name` right before `save_current_level()`.
 26. **Rider visibility on crash-from-cockpit & forgiving crash grace timers**
-    - Always sync `RiderMesh->SetVisibility(!bGarageMode && !(bFirstPersonView && CrashState == ECrashState::Riding))` inside `Tick()` and `ApplyResetStateCleanup()` so crashing while in first-person never leaves an empty ghost bike in chase view.
+    - Always exit `bFirstPersonView` on `EnterCrashState()` and `ApplyResetStateCleanup()`, restoring `SpringArm` `RelativeLocation=0`, `SocketOffset=(0,0,72)`, `TargetArmLength`, and `bUsePawnControlRotation=true` so crashing from cockpit never leaves a stuck half-cockpit/empty-bike camera.
+    - Run `bCrashReplayActive` **before** `StepPhysics()` and `return;` early; clear `ReplayBuf` on reset so live physics never fights replay teleports.
     - Keep grace timers on lean/brake tuck (`C12`: `0.40 s` ABS ON / `0.28 s` ABS OFF), front lock (`C13`: `0.75 s`), lowside (`0.40 s` > `1.30f`), and airtime (`C22`: `>= 0.25 s`) so keyboard riding feels fair.

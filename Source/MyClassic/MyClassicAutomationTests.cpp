@@ -453,6 +453,15 @@ bool FMyClassicCrashAndFeelTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("#75 Mission objective text non-empty"), !Guarded->GetMissionObjectiveText().IsEmpty());
     Guarded->ToggleMission();
     TestFalse(TEXT("#75 Mission cancels cleanly"), Guarded->IsMissionActive());
+
+    // Regression: crashing from cockpit exits cockpit cleanly so camera & rider never desync
+    ABikePawn* Ckpt = MakeBike();
+    Ckpt->ToggleCameraView();
+    TestTrue(TEXT("In cockpit view before crash"), Ckpt->IsFirstPersonView());
+    Ckpt->SimulateHeadOnImpactForTest(40.0f);
+    TestFalse(TEXT("Crashing exits cockpit view cleanly"), Ckpt->IsFirstPersonView());
+    Ckpt->ForceResetCrashForTest();
+    TestFalse(TEXT("Reset stays in clean chase view"), Ckpt->IsFirstPersonView());
     return true;
 }
 

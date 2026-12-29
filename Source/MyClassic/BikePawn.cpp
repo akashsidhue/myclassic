@@ -800,6 +800,29 @@ void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& 
     RearBrakeForce = 0.0f;
     WobbleTimer = 0.0f;
     bEngineStalled = true; // C18: stall engine on fall
+    // Exit cockpit cleanly on crash so chase camera & RiderMesh stay 100% in sync (no stuck half-cockpit/empty-bike state).
+    if (bFirstPersonView)
+    {
+        bFirstPersonView = false;
+        FpLookYawOffset = 0.0f;
+        FpLookPitchOffset = 0.0f;
+        if (SpringArm)
+        {
+            SpringArm->bUsePawnControlRotation = true;
+            SpringArm->bEnableCameraLag = true;
+            SpringArm->bInheritRoll = true;
+            SpringArm->SetRelativeLocation(FVector::ZeroVector);
+            SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
+            SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
+            SpringArm->TargetArmLength = FMath::Max(UserTargetArmLength, 440.0f);
+        }
+    }
+    if (RiderMesh)
+    {
+        RiderMesh->SetVisibility(!bGarageMode);
+    }
+    UE_LOG(LogTemp, Log, TEXT("BikeCrash Enter: speed=%.1f km/h lean=%.1f abs=%d surf=%d dmg=%.2f"),
+        ImpactKmh, CurrentLeanDeg, bAbsEnabled ? 1 : 0, static_cast<int32>(CurrentSurface), BikeDamage);
     // C19/C20: non-graphic part damage; Crash Guard reduces low-speed fall damage to 0.35x.
     float Dmg = FMath::Clamp(ImpactKmh / 90.0f, 0.08f, 0.65f);
     if (ImpactKmh < 35.0f && !GetEquippedPartId(EBikePartSlot::CrashGuard).IsNone())
@@ -896,10 +919,26 @@ void ABikePawn::ApplyResetStateCleanup()
     bReplayPlayedThisCrash = false;
     ReplayPlayIdx = 0;
     ReplayPlayAccum = 0.0f;
+    ReplayBuf.Reset();
+    bFirstPersonView = false;
+    FpLookYawOffset = 0.0f;
+    FpLookPitchOffset = 0.0f;
+    if (SpringArm)
+    {
+        SpringArm->bUsePawnControlRotation = true;
+        SpringArm->bEnableCameraLag = true;
+        SpringArm->bInheritRoll = true;
+        SpringArm->SetRelativeLocation(FVector::ZeroVector);
+        SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
+        SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
+        SpringArm->TargetArmLength = UserTargetArmLength;
+    }
     if (RiderMesh)
     {
-        RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
+        RiderMesh->SetVisibility(!bGarageMode);
     }
+    UE_LOG(LogTemp, Log, TEXT("BikeCrash Reset: rider_vis=%d fp=%d garage=%d dmg=%.2f"),
+        (RiderMesh && RiderMesh->IsVisible()) ? 1 : 0, bFirstPersonView ? 1 : 0, bGarageMode ? 1 : 0, BikeDamage);
     // C8: ignore held keys after reset until released
     bRequireInputReleaseAfterReset = (FMath::Abs(ThrottleInput) > 0.05f || FMath::Abs(SteerInput) > 0.05f);
 }
@@ -960,9 +999,38 @@ void ABikePawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
+    const float SafeDt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+
+    // C21: run skippable crash replay BEFORE StepPhysics so live physics never fights replay teleports.
+    if (bCrashReplayActive && !bGarageMode && !bPaused)
+    {
+        ReplayPlayAccum += SafeDt;
+        while (ReplayPlayAccum >= (1.0f / 15.0f))
+        {
+            ReplayPlayAccum -= (1.0f / 15.0f);
+            ++ReplayPlayIdx;
+            if (ReplayPlayIdx >= ReplayBuf.Num())
+            {
+                SkipCrashReplay();
+                return;
+            }
+        }
+        if (ReplayBuf.IsValidIndex(ReplayPlayIdx))
+        {
+            const FReplaySample& S = ReplayBuf[ReplayPlayIdx];
+            SetActorLocationAndRotation(S.Loc, S.Rot, false, nullptr, ETeleportType::TeleportPhysics);
+        }
+        if (RiderMesh && !RiderMesh->IsVisible())
+        {
+            RiderMesh->SetVisibility(true);
+        }
+        UpdateVfxPool(SafeDt);
+        return;
+    }
+
     // Fixed 120 Hz physics accumulator for identical behavior across 30, 60, and 120 FPS (#15).
     constexpr float FixedDt = 1.0f / 120.0f;
-    PhysicsAccumulator = FMath::Min(PhysicsAccumulator + FMath::Clamp(DeltaTime, 0.0f, 0.05f), 0.10f);
+    PhysicsAccumulator = FMath::Min(PhysicsAccumulator + SafeDt, 0.10f);
     while (PhysicsAccumulator >= FixedDt)
     {
         StepPhysics(FixedDt);
@@ -970,7 +1038,6 @@ void ABikePawn::Tick(float DeltaTime)
     }
 
     // Terrain-only chase camera clearance probe (#20), subtle lean (F8), FOV (F7), shake/vibration (F10, F17) & crash cam (C15).
-    const float SafeDt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
     if (Camera && !bGarageMode)
     {
         const float BaseFov = bFirstPersonView ? 95.0f : 75.0f;
@@ -1021,6 +1088,11 @@ void ABikePawn::Tick(float DeltaTime)
             CurrentCamLeanDeg = FMath::FInterpTo(CurrentCamLeanDeg, TargetRoll, SafeDt, 8.0f);
             const float TargetPitch = FMath::Clamp(CurrentPitchDeg * 0.50f + FpLookPitchOffset - 12.0f, -45.0f, 18.0f);
             const float TargetYaw = GetActorRotation().Yaw + FpLookYawOffset;
+            SpringArm->bUsePawnControlRotation = false;
+            SpringArm->bEnableCameraLag = false;
+            SpringArm->bInheritRoll = false;
+            SpringArm->TargetArmLength = 0.0f;
+            SpringArm->SocketOffset = FVector::ZeroVector;
             SpringArm->SetRelativeLocation(FVector(-26.0f, ShakeX * 0.35f, 136.0f + VibOffsetZ * 0.5f + ShakeZ * 0.35f));
             SpringArm->SetWorldRotation(FRotator(TargetPitch, TargetYaw, CurrentCamLeanDeg));
         }
@@ -1029,6 +1101,10 @@ void ABikePawn::Tick(float DeltaTime)
             // C15: during crash, pull chase camera out & slightly higher so it follows without clipping geometry.
             const bool bCrashing = (CrashState != ECrashState::Riding);
             const float DesiredArm = bCrashing ? FMath::Max(UserTargetArmLength, 440.0f) : UserTargetArmLength;
+            SpringArm->bUsePawnControlRotation = true;
+            SpringArm->bEnableCameraLag = true;
+            SpringArm->bInheritRoll = true;
+            SpringArm->SetRelativeLocation(FVector::ZeroVector);
             const FVector BaseSock = FVector(0.0f, ShakeX, (bCrashing ? 115.0f : 72.0f) + VibOffsetZ + ShakeZ);
             SpringArm->SocketOffset = FMath::VInterpTo(SpringArm->SocketOffset, BaseSock, SafeDt, 8.0f);
 
@@ -1071,40 +1147,18 @@ void ABikePawn::Tick(float DeltaTime)
         }
     }
 
-    // C21 ring-buffer replay record (15 Hz = 45 samples = 3.0 s) & skippable playback
-    if (!bGarageMode && !bPaused)
+    // C21 ring-buffer replay record (15 Hz = 45 samples = 3.0 s)
+    if (!bGarageMode && !bPaused && !bCrashReplayActive &&
+        (CrashState == ECrashState::Riding || CrashState == ECrashState::Falling || CrashState == ECrashState::Sliding))
     {
-        if (bCrashReplayActive)
+        ReplaySampleAccum += SafeDt;
+        if (ReplaySampleAccum >= (1.0f / 15.0f))
         {
-            ReplayPlayAccum += SafeDt;
-            while (ReplayPlayAccum >= (1.0f / 15.0f))
+            ReplaySampleAccum = 0.0f;
+            ReplayBuf.Add({GetActorLocation(), GetActorRotation(), CurrentSpeedMps});
+            if (ReplayBuf.Num() > 45)
             {
-                ReplayPlayAccum -= (1.0f / 15.0f);
-                ++ReplayPlayIdx;
-                if (ReplayPlayIdx >= ReplayBuf.Num())
-                {
-                    SkipCrashReplay();
-                    break;
-                }
-            }
-            if (bCrashReplayActive && ReplayBuf.IsValidIndex(ReplayPlayIdx))
-            {
-                const FReplaySample& S = ReplayBuf[ReplayPlayIdx];
-                SetActorLocationAndRotation(S.Loc, S.Rot, false, nullptr, ETeleportType::TeleportPhysics);
-            }
-            return;
-        }
-        else if (CrashState == ECrashState::Riding || CrashState == ECrashState::Falling || CrashState == ECrashState::Sliding)
-        {
-            ReplaySampleAccum += SafeDt;
-            if (ReplaySampleAccum >= (1.0f / 15.0f))
-            {
-                ReplaySampleAccum = 0.0f;
-                ReplayBuf.Add({GetActorLocation(), GetActorRotation(), CurrentSpeedMps});
-                if (ReplayBuf.Num() > 45)
-                {
-                    ReplayBuf.RemoveAt(0);
-                }
+                ReplayBuf.RemoveAt(0);
             }
         }
     }
