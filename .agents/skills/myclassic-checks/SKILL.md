@@ -79,3 +79,7 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Verify bash plate / accessory brackets touch the frame cradle/tubes (`min_dist_to_base_mm <= 2.5`) after any socket or geometry change.
 22. **Surface grip in monsoon rain (`#57`)**
     - Every drivable surface (`Asphalt`, `Gravel`, `Grass`) must strictly lose grip when `bMonsoonEnabled` is true via `ABikePawn::ComputeSurfaceGripMu()` — do not apply wetness only to tarmac. Keep the check green inside `MyClassic.Physics.P2DriveSystems`.
+23. **Cooked `USplineMeshComponent` collision & `bAllowCPUAccess` (`L_WesternGhats`)**
+    - Any static mesh deformed by `USplineMeshComponent` with `CTF_UseComplexAsSimple` and zero simple collision (like `SM_GhatRoadSeg`) **must** set `allow_cpu_access = True` (`bAllowCPUAccess`) so cooked Win64 builds can build/recreate trimesh physics bodies — otherwise the bike falls through the road onto the buried `LandscapeProxy` (`GRS`).
+    - In `AGhatRoadActor::BeginPlay()`, adopt existing serialized `USplineMeshComponent`s and call `RecreatePhysicsState()` instead of spawning duplicates while `RoadSegments` is `Transient`.
+    - Log `GhatRoad BeginPlay: segs=... s10_hit=1 actor=GhatRoadActor...` in packaged `MyClassic.exe` after any road or packaging change.

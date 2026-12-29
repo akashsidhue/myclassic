@@ -260,7 +260,7 @@ def main() -> None:
     for act in ("Horn", "InteractTapri", "Clutch"):
         assert f'ActionName="{act}"' in input_ini, f"Missing {act} binding in DefaultInput.ini"
     road_cpp = (ROOT / "Source" / "MyClassic" / "GhatRoadActor.cpp").read_text(encoding="utf-8")
-    assert "FVector(1.10f, 7.40f, 0.18f)" in road_cpp, "Speedbreaker BasicShapes/Cube scale bug!"
+    assert "FVector(1.60f, 7.40f, 0.16f)" in road_cpp, "Speedbreaker BasicShapes/Cube scale bug!"
     assert (ROOT / "scripts" / "generate_horn_wav.py").exists(), "Missing generate_horn_wav.py"
 
     check_importer_script(slots)

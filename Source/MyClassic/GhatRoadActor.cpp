@@ -34,10 +34,33 @@ void AGhatRoadActor::BeginPlay()
 {
     Super::BeginPlay();
 
-    // Ensure spline road collision exists after World Partition streaming load.
-    if (RoadSegments.Num() == 0 && RoadMesh)
+    // Adopt serialized spline meshes (never duplicate them); rebuild only if none exist.
+    if (RoadSegments.Num() == 0)
     {
-        RebuildRoad();
+        TArray<USplineMeshComponent*> Existing;
+        GetComponents<USplineMeshComponent>(Existing);
+        for (USplineMeshComponent* Seg : Existing)
+        {
+            if (Seg)
+            {
+                Seg->DestroyComponent();
+            }
+        }
+        if (RoadMesh)
+        {
+            RebuildRoad();
+        }
+    }
+
+    // Verify cooked road collision hit right above s=10 m in log.
+    if (UWorld* World = GetWorld(); World && RoadSpline)
+    {
+        const FVector P = RoadSpline->GetLocationAtDistanceAlongSpline(1000.0f, ESplineCoordinateSpace::World);
+        FHitResult Hit;
+        const bool bHit = World->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 200), P - FVector(0, 0, 200), ECC_Visibility);
+        UE_LOG(LogTemp, Log, TEXT("GhatRoad BeginPlay: segs=%d s10_hit=%d actor=%s dz=%.1f"),
+            RoadSegments.Num(), bHit ? 1 : 0, Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("None"),
+            bHit ? (Hit.ImpactPoint.Z - P.Z) : -999.0f);
     }
 }
 
@@ -94,6 +117,7 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         Seg->SetEndScale(Scale, false);
         Seg->UpdateMesh();
         Seg->RegisterComponent();
+        Seg->RecreatePhysicsState();
 
         RoadSegments.Add(Seg);
     }
@@ -115,10 +139,10 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
             Bump->SetMobility(EComponentMobility::Movable);
             Bump->SetupAttachment(RoadSpline);
             Bump->SetStaticMesh(CubeMesh);
-            Bump->SetRelativeLocation(Pos + FVector(0.0f, 0.0f, -1.5f));
+            // BasicShapes/Cube (100 cm) -> 1.6 m long x 7.4 m wide x 0.16 m thick (~3.5 cm exposed above asphalt)
+            Bump->SetRelativeLocation(Pos + FVector(0.0f, 0.0f, -4.5f));
             Bump->SetRelativeRotation(Rot);
-            // BasicShapes/Cube is 100x100x100 cm -> 1.1 m long x 7.4 m wide x 0.18 m thick (~7.5 cm exposed above deck)
-            Bump->SetRelativeScale3D(FVector(1.10f, 7.40f, 0.18f));
+            Bump->SetRelativeScale3D(FVector(1.60f, 7.40f, 0.16f));
             Bump->SetCollisionProfileName(TEXT("BlockAll"));
             Bump->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
             Bump->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
