@@ -372,3 +372,11 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **#97:** Clarified MIT code license vs separate CC0/CC-BY asset licenses (`CREDITS.md`) and unofficial fan project status in `README.md`.
   - **#45 baseline logged:** `60–0 km/h`: `20.47 m` (ABS ON) / `19.34 m` (ABS OFF); `80–0 km/h`: `35.19 m` (ABS ON).
 - **Verified:** `Build.bat` `9/9` (`19.03 s`, 0 errors/warnings); `tests/validate_catalog.py` passed with new torque/P1 guards.
+
+## D-047: Pause menu (`Esc`), Controls screen, UE C++ automation tests, null-world guard & Git LFS rules
+- **Context:** Executed next P1 checklist batch (`#25`, `#30`, `#78`, `#79`, `#83` scaling, `#95`). Running `MyClassic.Mods.IncompatibleRejected` headlessly caught a real null-`UWorld` crash in `ABikePawn::EquipPart()`/`RemovePart()` when calling `GetGameInstance()` without checking `GetWorld()`.
+- **Decision:**
+  - **`#78/#79` Pause Menu & Controls Screen (`GarageHUD.cpp`, `BikePawn.h/.cpp`):** Added `PauseMenu=Escape` (`bExecuteWhenPaused=true`), `ABikePawn::SetPaused()` calling `UGameplayStatics::SetGamePaused()`, and centered resolution-scaled (`UIScale = Clamp(SizeY/720, 1, 2)`) `UCanvas` Pause (`RESUME`, `CONTROLS`, `GARAGE MAP`/`RIDE GHATS`, `QUIT`) and 15-row Controls panels. Kept `UCanvas` for zero-asset minimalism.
+  - **`#30/#25` UE C++ Automation Tests (`MyClassicAutomationTests.h/.cpp`):** Added 3 tests (`TorqueCurve`, `IncompatibleRejected`, `LowSpeedAndFixedStep`), guarded `GetWorld()` before `GetGameInstance()` in `EquipPart()`/`RemovePart()`, and ran them headlessly via `UnrealEditor-Cmd.exe`.
+  - **`#95` Git hygiene:** Added `Art/*/preview_*.png`, `.env`, `*.pem`, `*.key` to `.gitignore` and created `.gitattributes` with Git LFS patterns for `.uasset`, `.umap`, `.fbx`, `.png`, `.wav`, `.hdr`.
+- **Verified:** `Build.bat` `4/4` (`4.21 s`, 0 errors/warnings); `tests/validate_catalog.py` passed (`5 C++ pairs`); `MyClassic_AutoTests2.log`: **3/3 `Result={Success}`**.

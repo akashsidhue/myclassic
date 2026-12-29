@@ -13,4 +13,7 @@ class MYCLASSIC_API AGarageHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
+
+private:
+    bool bShowControls = false;
 };

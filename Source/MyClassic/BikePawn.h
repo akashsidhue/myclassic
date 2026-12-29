@@ -51,6 +51,20 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
     void SetGarageMode(bool bEnabled);
 
+    UFUNCTION(BlueprintCallable, Category = "Bike|Pause")
+    void TogglePauseMenu();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Pause")
+    void SetPaused(bool bEnabled);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Pause")
+    bool IsPaused() const { return bPaused; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float EvaluateEngineTorqueNm(float Rpm) const;
+
+    void StepPhysics(float Dt);
+
     UFUNCTION(BlueprintCallable, Category = "Bike|World")
     void TravelToLevel(FName LevelName, bool bStartInRide);
 
@@ -218,12 +232,11 @@ private:
     void ZoomIn();
     void ZoomOut();
     void ApplyInputMode();
-    float EvaluateEngineTorqueNm(float Rpm) const;
     void ResetFromLowside();
     void ReturnToNearestRoad();
-    void StepPhysics(float Dt);
 
     bool bGarageMode = true;
+    bool bPaused = false;
     bool bLowside = false;
     float LowsideTimer = 0.0f;
     float LowsideSide = 1.0f;

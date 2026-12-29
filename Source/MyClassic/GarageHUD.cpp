@@ -3,6 +3,7 @@
 #include "BikePawn.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 namespace
 {
@@ -58,6 +59,63 @@ void AGarageHUD::DrawHUD()
 
     const FString WorldName = GetWorld() ? GetWorld()->GetMapName() : FString();
     const bool bInGhats = WorldName.Contains(TEXT("WesternGhats"));
+
+    // Resolution-aware UI scale for 1080p / 1440p pause & controls overlays (#83).
+    const float UIScale = FMath::Clamp(Canvas->SizeY / 720.0f, 1.0f, 2.0f);
+    if (Bike->IsPaused())
+    {
+        DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.58f), 0.0f, 0.0f, Canvas->SizeX, Canvas->SizeY);
+        if (bShowControls)
+        {
+            const float W = 540.0f * UIScale;
+            const float H = 430.0f * UIScale;
+            const float X = (Canvas->SizeX - W) * 0.5f;
+            const float Y = (Canvas->SizeY - H) * 0.5f;
+            DrawRect(FLinearColor(0.04f, 0.045f, 0.055f, 0.96f), X, Y, W, H);
+            DrawRect(Gold, X, Y, W, 3.0f * UIScale);
+            DrawText(TEXT("CONTROLS"), Gold, X + 22.0f * UIScale, Y + 18.0f * UIScale, Font, 1.25f * UIScale);
+            static const TCHAR* Lines[] = {
+                TEXT("W / S (Up / Down)   Throttle / Rear Brake & Walk Back"),
+                TEXT("A / D (Left / Right)  Lean & Steer"),
+                TEXT("Space                 Front Brake"),
+                TEXT("E / Q                 Shift Up / Down (G1-G5, N)"),
+                TEXT("Left Shift            Manual Clutch (free-rev)"),
+                TEXT("T                     Toggle Auto-Shift"),
+                TEXT("B                     Toggle Dual-Channel ABS"),
+                TEXT("F                     Horn"),
+                TEXT("P                     Refuel & Rest at Chai Tapri"),
+                TEXT("G                     Toggle Garage / Ride Mode"),
+                TEXT("H / N / R             Headlamp / Time of Day / Monsoon"),
+                TEXT("M                     Toggle Motion Blur"),
+                TEXT("Backspace             Recover Bike to Nearest Road"),
+                TEXT("Esc                   Pause / Resume"),
+                TEXT("Mouse Drag / Scroll   Orbit / Zoom Camera"),
+            };
+            float LY = Y + 54.0f * UIScale;
+            for (const TCHAR* Line : Lines)
+            {
+                DrawText(Line, FLinearColor(0.88f, 0.90f, 0.94f), X + 22.0f * UIScale, LY, Font, 0.90f * UIScale);
+                LY += 20.5f * UIScale;
+            }
+            DrawButton(X + 22.0f * UIScale, Y + H - 48.0f * UIScale, 160.0f * UIScale, 32.0f * UIScale, TEXT("BACK"), TEXT("PauseBack"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
+        }
+        else
+        {
+            const float W = 340.0f * UIScale;
+            const float H = 290.0f * UIScale;
+            const float X = (Canvas->SizeX - W) * 0.5f;
+            const float Y = (Canvas->SizeY - H) * 0.5f;
+            DrawRect(FLinearColor(0.04f, 0.045f, 0.055f, 0.96f), X, Y, W, H);
+            DrawRect(Gold, X, Y, W, 3.0f * UIScale);
+            DrawText(TEXT("PAUSED"), Gold, X + 24.0f * UIScale, Y + 18.0f * UIScale, Font, 1.35f * UIScale);
+            DrawButton(X + 24.0f * UIScale, Y + 64.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("RESUME  (Esc)"), TEXT("PauseResume"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 114.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("CONTROLS"), TEXT("PauseControls"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 164.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, bInGhats ? TEXT("GARAGE MAP") : TEXT("RIDE GHATS"), bInGhats ? TEXT("GoGarage") : TEXT("GoGhats"), FLinearColor(0.45f, 0.28f, 0.14f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 214.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("QUIT GAME"), TEXT("PauseQuit"), FLinearColor(0.62f, 0.12f, 0.10f, 0.96f));
+        }
+        return;
+    }
+    bShowControls = false;
 
     if (!Bike->IsGarageMode())
     {
@@ -221,6 +279,27 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
         return;
     }
 
+    if (BoxName == TEXT("PauseResume"))
+    {
+        bShowControls = false;
+        Bike->SetPaused(false);
+        return;
+    }
+    if (BoxName == TEXT("PauseControls"))
+    {
+        bShowControls = true;
+        return;
+    }
+    if (BoxName == TEXT("PauseBack"))
+    {
+        bShowControls = false;
+        return;
+    }
+    if (BoxName == TEXT("PauseQuit"))
+    {
+        UKismetSystemLibrary::QuitGame(GetWorld(), GetOwningPlayerController(), EQuitPreference::Quit, false);
+        return;
+    }
     if (BoxName == TEXT("ToggleGarage"))
     {
         Bike->ToggleGarageMode();
@@ -228,11 +307,13 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
     }
     if (BoxName == TEXT("GoGhats"))
     {
+        Bike->SetPaused(false);
         Bike->TravelToLevel(TEXT("L_WesternGhats"), true);
         return;
     }
     if (BoxName == TEXT("GoGarage"))
     {
+        Bike->SetPaused(false);
         Bike->TravelToLevel(TEXT("L_Garage"), false);
         return;
     }

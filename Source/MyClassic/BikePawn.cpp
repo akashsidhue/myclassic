@@ -154,6 +154,7 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Pressed, this, &ABikePawn::StartClutch);
     PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Released, this, &ABikePawn::StopClutch);
     PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
+    PlayerInputComponent->BindAction(TEXT("PauseMenu"), IE_Pressed, this, &ABikePawn::TogglePauseMenu).bExecuteWhenPaused = true;
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
     PlayerInputComponent->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &ABikePawn::ZoomIn);
     PlayerInputComponent->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &ABikePawn::ZoomOut);
@@ -310,9 +311,12 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
     {
         UpdateRiderMeshForBar();
     }
-    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    if (UWorld* World = GetWorld())
     {
-        GI->SavedPartIds.Add(Part->Slot, Part->PartId);
+        if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
+        {
+            GI->SavedPartIds.Add(Part->Slot, Part->PartId);
+        }
     }
     RecomputeStats();
     return true;
@@ -345,9 +349,12 @@ void ABikePawn::RemovePart(EBikePartSlot Slot)
     {
         UpdateRiderMeshForBar();
     }
-    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
+    if (UWorld* World = GetWorld())
     {
-        GI->SavedPartIds.Add(Slot, NAME_None);
+        if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
+        {
+            GI->SavedPartIds.Add(Slot, NAME_None);
+        }
     }
     RecomputeStats();
 }
@@ -468,6 +475,36 @@ void ABikePawn::TravelToLevel(FName LevelName, bool bStartInRide)
         GI->bStartInRideMode = bStartInRide;
     }
     UGameplayStatics::OpenLevel(this, LevelName);
+}
+
+void ABikePawn::TogglePauseMenu()
+{
+    SetPaused(!bPaused);
+}
+
+void ABikePawn::SetPaused(bool bEnabled)
+{
+    bPaused = bEnabled;
+    if (UWorld* World = GetWorld())
+    {
+        UGameplayStatics::SetGamePaused(World, bPaused);
+    }
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        const bool bShowCursor = bPaused || bGarageMode;
+        PC->bShowMouseCursor = bShowCursor;
+        PC->bEnableClickEvents = bShowCursor;
+        if (bShowCursor)
+        {
+            FInputModeGameAndUI Mode;
+            Mode.SetHideCursorDuringCapture(false);
+            PC->SetInputMode(Mode);
+        }
+        else
+        {
+            PC->SetInputMode(FInputModeGameOnly());
+        }
+    }
 }
 
 void ABikePawn::ApplyInputMode()
