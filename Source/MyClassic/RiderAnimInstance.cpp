@@ -124,8 +124,8 @@ bool FRiderAnimInstanceProxy::Evaluate(FPoseContext& Output)
     CSPose.InitPose(Output.Pose);
 
     const FVector LeftFootCS = FMath::Lerp(PoseState.PegLeftCS, PoseState.LeftFootDownCS, FMath::Clamp(PoseState.FootDownAlpha, 0.0f, 1.0f));
-    const FVector KneePoleL(PoseState.HipTargetCS.X + 46.0f, -24.0f - PoseState.FootDownAlpha * 14.0f, PoseState.HipTargetCS.Z - 18.0f);
-    const FVector KneePoleR(PoseState.HipTargetCS.X + 46.0f,  24.0f, PoseState.HipTargetCS.Z - 18.0f);
+    const FVector KneePoleL(PoseState.HipTargetCS.X + 46.0f, -24.0f - PoseState.FootDownAlpha * 16.0f, PoseState.HipTargetCS.Z - 14.0f);
+    const FVector KneePoleR(PoseState.HipTargetCS.X + 46.0f,  24.0f, PoseState.HipTargetCS.Z - 14.0f);
 
     const FCompactPoseBoneIndex ThighL = FindCompactBone(Bones, TEXT("thigh_l"));
     const FCompactPoseBoneIndex CalfL  = FindCompactBone(Bones, TEXT("calf_l"));
@@ -137,8 +137,17 @@ bool FRiderAnimInstanceProxy::Evaluate(FPoseContext& Output)
     SolveLimbTwoBoneIK(CSPose, ThighL, CalfL, FootL, KneePoleL, LeftFootCS);
     SolveLimbTwoBoneIK(CSPose, ThighR, CalfR, FootR, KneePoleR, PoseState.PegRightCS);
 
-    const FVector ElbowPoleL(PoseState.HipTargetCS.X + 10.0f, -46.0f, PoseState.HipTargetCS.Z + 22.0f);
-    const FVector ElbowPoleR(PoseState.HipTargetCS.X + 10.0f,  46.0f, PoseState.HipTargetCS.Z + 22.0f);
+    // #2: Record exact ref-pose foot rotations so boot soles stay flat horizontal on pegs & tarmac (no nose-down tilt!).
+    FCSPose<FCompactPose> RefFootCS;
+    RefFootCS.InitPose(Output.Pose);
+    const FCompactPoseBoneIndex FootLRef = FindCompactBone(Bones, TEXT("foot_l"));
+    const FCompactPoseBoneIndex FootRRef = FindCompactBone(Bones, TEXT("foot_r"));
+    const FQuat FootLFlatRot = FootLRef.IsValid() ? RefFootCS.GetComponentSpaceTransform(FootLRef).GetRotation() : FQuat::Identity;
+    const FQuat FootRFlatRot = FootRRef.IsValid() ? RefFootCS.GetComponentSpaceTransform(FootRRef).GetRotation() : FQuat::Identity;
+
+    // #3/#4: Relaxed outward/down elbow pole targets prevent locked straight arms reaching to grips.
+    const FVector ElbowPoleL(PoseState.HipTargetCS.X + 4.0f, -44.0f, PoseState.HipTargetCS.Z + 12.0f);
+    const FVector ElbowPoleR(PoseState.HipTargetCS.X + 4.0f,  44.0f, PoseState.HipTargetCS.Z + 12.0f);
 
     const FCompactPoseBoneIndex UpperArmL = FindCompactBone(Bones, TEXT("upperarm_l"));
     const FCompactPoseBoneIndex LowerArmL = FindCompactBone(Bones, TEXT("lowerarm_l"));
@@ -150,17 +159,17 @@ bool FRiderAnimInstanceProxy::Evaluate(FPoseContext& Output)
     SolveLimbTwoBoneIK(CSPose, UpperArmL, LowerArmL, HandL, ElbowPoleL, PoseState.GripLeftCS);
     SolveLimbTwoBoneIK(CSPose, UpperArmR, LowerArmR, HandR, ElbowPoleR, PoseState.GripRightCS);
 
-    // Also guard against NaN after SolveTwoBoneIK & convert safely back to local space
+    // Keep boot soles flat against pegs/ground using exact ref-pose horizontal basis (never identity!)
     if (FootL.IsValid())
     {
         FTransform T = CSPose.GetComponentSpaceTransform(FootL);
-        T.SetRotation(FQuat::Identity);
+        T.SetRotation(FootLFlatRot);
         if (!T.ContainsNaN()) { CSPose.SetComponentSpaceTransform(FootL, T); }
     }
     if (FootR.IsValid())
     {
         FTransform T = CSPose.GetComponentSpaceTransform(FootR);
-        T.SetRotation(FQuat::Identity);
+        T.SetRotation(FootRFlatRot);
         if (!T.ContainsNaN()) { CSPose.SetComponentSpaceTransform(FootR, T); }
     }
 

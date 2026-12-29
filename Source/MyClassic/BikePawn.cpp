@@ -2403,18 +2403,18 @@ void ABikePawn::UpdateRiggedRiderPose(float Dt)
     const FVector GripL = PivotLoc + SteerQuat.RotateVector(Off.GripLeftOffset - PivotLoc);
     const FVector GripR = PivotLoc + SteerQuat.RotateVector(Off.GripRightOffset - PivotLoc);
 
-    // Trace ground below left foot (-Y) when stopping so boot rests cleanly on sloped roads.
-    FVector FootDownCS(Off.SeatHipOffset.X + 18.0f, -38.0f, 8.0f);
+    // Trace ground below left foot (-Y) when stopping so boot rests flat on sloped roads without toe clipping (#2).
+    FVector FootDownCS(Off.SeatHipOffset.X + 10.0f, -38.0f, 11.5f);
     if (UWorld* World = GetWorld())
     {
         const FTransform ActorXf = GetActorTransform();
-        const FVector ProbeWorld = ActorXf.TransformPosition(FVector(Off.SeatHipOffset.X + 18.0f, -38.0f, 65.0f));
+        const FVector ProbeWorld = ActorXf.TransformPosition(FVector(Off.SeatHipOffset.X + 10.0f, -38.0f, 65.0f));
         FHitResult Hit;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(RiderFootTrace), false, this);
         if (World->LineTraceSingleByChannel(Hit, ProbeWorld, ProbeWorld - FVector(0, 0, 120), ECC_Visibility, Params))
         {
             const FVector HitLocal = ActorXf.InverseTransformPosition(Hit.ImpactPoint);
-            FootDownCS.Z = FMath::Clamp(HitLocal.Z + 8.0f, -8.0f, 22.0f);
+            FootDownCS.Z = FMath::Clamp(HitLocal.Z + 11.5f, 4.0f, 24.0f);
         }
     }
 
@@ -2431,7 +2431,7 @@ void ABikePawn::UpdateRiggedRiderPose(float Dt)
     Anim->IkState.HeadYawDeg = (CrashState == ECrashState::Riding)
         ? FMath::Clamp(VisualSteerYawDeg * 0.45f + CurrentLeanDeg * 0.35f, -32.0f, 32.0f)
         : 0.0f;
-    Anim->IkState.FingerCurlDeg = 54.0f;
+    Anim->IkState.FingerCurlDeg = 68.0f;
 }
 
 void ABikePawn::TriggerRiderRagdoll(float ImpactKmh, const FVector& TravelDir)

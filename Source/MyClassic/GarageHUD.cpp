@@ -357,17 +357,22 @@ void AGarageHUD::DrawHUD()
                         MinP.X = FMath::Min(MinP.X, P.X); MinP.Y = FMath::Min(MinP.Y, P.Y);
                         MaxP.X = FMath::Max(MaxP.X, P.X); MaxP.Y = FMath::Max(MaxP.Y, P.Y);
                     }
-                    const float Span = FMath::Max(1000.0f, FMath::Max(MaxP.X - MinP.X, MaxP.Y - MinP.Y));
-                    const float MW = 148.0f * UIScale;
-                    const float Pad = 14.0f * UIScale;
+                    // #13: Aspect-matched minimap height eliminates empty grey void above the road spline.
+                    const float SpanX = FMath::Max(1000.0f, MaxP.X - MinP.X);
+                    const float SpanY = FMath::Max(400.0f, MaxP.Y - MinP.Y);
+                    const float MW = 176.0f * UIScale;
+                    const float Pad = 12.0f * UIScale;
+                    const float Scale = (MW - Pad * 2.0f) / SpanX;
+                    const float MH = FMath::Clamp(SpanY * Scale + Pad * 2.0f, 54.0f * UIScale, MW);
                     const float MX = Canvas->SizeX - MW - 24.0f * UIScale;
                     const float MY = 24.0f * UIScale;
-                    DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.86f), MX, MY, MW, MW);
+                    DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.86f), MX, MY, MW, MH);
                     DrawRect(Gold, MX, MY, MW, 2.0f * UIScale);
                     auto ToMap = [&](const FVector2D& W)
                     {
-                        const float Scale = (MW - Pad * 2.0f) / Span;
-                        return FVector2D(MX + Pad + (W.X - MinP.X) * Scale, MY + MW - Pad - (W.Y - MinP.Y) * Scale);
+                        const float InnerH = SpanY * Scale;
+                        const float BaseY = MY + (MH + InnerH) * 0.5f;
+                        return FVector2D(MX + Pad + (W.X - MinP.X) * Scale, BaseY - (W.Y - MinP.Y) * Scale);
                     };
                     for (int32 i = 1; i < Pts.Num(); ++i)
                     {

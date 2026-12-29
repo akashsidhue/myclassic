@@ -206,7 +206,7 @@ def check_round5_regressions() -> None:
     assert "subdivisions=3, radius=1.0" in gen_ghat and "use_smooth" in gen_ghat, "SM_GhatBoulder must be subdiv=3 smooth"
     assert "def apply_corridor_and_tapri(" in hm_py and "rz - 0.06" in hm_py, "Missing full-res asymmetric berm"
     assert "-1.5f, 1.5f" in pawn_cpp and "UpdateMirrorAttachment()" in pawn_cpp, "Missing SuspensionPitch clamp or mirror matrix"
-    assert "Lerp(0.82f, 0.18f, W)" in road_cpp and "Lerp(0.96f, 0.36f, W)" in road_cpp, "GhatRoadActor dry roughness endpoints drifted"
+    assert "Lerp(0.62f, 0.18f, W)" in road_cpp and "Lerp(0.86f, 0.36f, W)" in road_cpp, "GhatRoadActor dry roughness endpoints drifted"
     assert "const(0.08, 370, 880)" in surf_py, "Dry asphalt tyre_tracks deduction exceeds 0.08"
     assert "def remove_stale_hlods(" in land_py, "Missing stale HLOD removal helper"
 

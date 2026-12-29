@@ -67,7 +67,7 @@
       "rider_pose": {
         "grip_left_cm": [23.5, -31.5, 111.5],
         "grip_right_cm": [23.5, 31.5, 111.5],
-        "torso_lean_deg": 8.0
+        "torso_lean_deg": 12.0
       }
     },
     {
@@ -81,7 +81,7 @@
       "rider_pose": {
         "grip_left_cm": [24.0, -32.0, 126.5],
         "grip_right_cm": [24.0, 32.0, 126.5],
-        "torso_lean_deg": 0.0
+        "torso_lean_deg": 4.0
       }
     },
     {
@@ -95,7 +95,7 @@
       "rider_pose": {
         "grip_left_cm": [19.0, -27.0, 95.5],
         "grip_right_cm": [19.0, 27.0, 95.5],
-        "torso_lean_deg": 24.0
+        "torso_lean_deg": 26.0
       }
     },
     {
@@ -107,7 +107,7 @@
       "compatible_bikes": ["classic_350"],
       "stat_delta": { "weight_kg": 0.0, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 },
       "rider_pose": {
-        "seat_hip_cm": [-31.0, 0.0, 92.5],
+        "seat_hip_cm": [-36.5, 0.0, 86.0],
         "peg_left_cm": [2.0, -22.5, 35.0],
         "peg_right_cm": [2.0, 22.5, 35.0]
       }
@@ -121,7 +121,7 @@
       "compatible_bikes": ["classic_350"],
       "stat_delta": { "weight_kg": 0.6, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 },
       "rider_pose": {
-        "seat_hip_cm": [-31.0, 0.0, 93.5],
+        "seat_hip_cm": [-36.5, 0.0, 87.0],
         "peg_left_cm": [2.0, -22.5, 35.0],
         "peg_right_cm": [2.0, 22.5, 35.0]
       }
@@ -135,7 +135,7 @@
       "compatible_bikes": ["classic_350"],
       "stat_delta": { "weight_kg": -2.8, "torque_nm": 0.0, "peak_power_bhp": 0.0, "exhaust_pitch": 0.0 },
       "rider_pose": {
-        "seat_hip_cm": [-33.0, 0.0, 92.8],
+        "seat_hip_cm": [-37.5, 0.0, 86.2],
         "peg_left_cm": [2.0, -22.5, 35.0],
         "peg_right_cm": [2.0, 22.5, 35.0]
       }

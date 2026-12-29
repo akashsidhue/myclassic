@@ -915,12 +915,20 @@ def build_guards_and_accessories():
     bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.006)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.normal_update()
+    left_edge = [rings[iz][0] for iz in range(11)]
+    top_edge = [rings[10][ix] for ix in range(1, 13)]
+    right_edge = [rings[iz][12] for iz in range(9, -1, -1)]
+    bot_edge = [rings[0][ix] for ix in range(11, -1, -1)]
+    perim_pts = [(v.co.x, v.co.y, v.co.z) for v in (left_edge + top_edge + right_edge + bot_edge)]
     mesh = bpy.data.meshes.new("Windshield")
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new("Windshield", mesh)
     bpy.context.collection.objects.link(obj)
     _finish(obj, m_glass, smooth=True)
+    # #9: Thin dark rubber edge beading tracing entire windshield perimeter so glass reads cleanly against sky
+    m_trim = get_mat("Mat_Chrome", (0.030, 0.032, 0.036, 1.0), 0.25, 0.65)
+    add_tube(perim_pts, [0.0055] * len(perim_pts), m_trim, segs=8, name="WindshieldTrim", cap=False)
     # Sturdy fork-clamp mounting brackets tying screen cleanly onto headlamp nacelle/forks
     for sy in (-0.115, 0.115):
         add_tube([(-0.085, sy * 0.85, -0.08), (-0.035, sy, 0.02), (-0.042, sy, 0.15)], [0.009, 0.009, 0.008], m_chrome, segs=12)

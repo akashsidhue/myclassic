@@ -91,21 +91,26 @@ def dup_garment_shell(src_obj, rig_obj, name: str, keep_bones: set[str], mat,
         bmesh.ops.delete(bm, geom=loose, context="VERTS")
 
     if flatten_chest:
-        # Flatten androgenous chest-front protrusions (-Y front) onto a clean male armored jacket plane.
-        chest_z0 = (rig_obj.matrix_world @ rig_obj.data.bones["spine_02"].head_local).z - 0.04
+        # #6: Flatten chest protrusions (-Y front) & broaden narrow waist laterally for masculine leather jacket silhouette.
+        sp1_z = (rig_obj.matrix_world @ rig_obj.data.bones["spine_01"].head_local).z
+        chest_z0 = (rig_obj.matrix_world @ rig_obj.data.bones["spine_02"].head_local).z - 0.05
         chest_z1 = (rig_obj.matrix_world @ rig_obj.data.bones["spine_03"].head_local).z + 0.14
         front_mid = [
             v.co.y for v in bm.verts
             if chest_z0 <= v.co.z <= chest_z1 and abs(v.co.x) < 0.045 and v.co.y < -0.05
         ]
-        # Reference sternum plane (flat center between pecs)
         sternum_y = (sum(front_mid) / len(front_mid)) if front_mid else -0.115
         for v in bm.verts:
-            if chest_z0 <= v.co.z <= chest_z1 and abs(v.co.x) < 0.155 and v.co.y < -0.02:
-                # Subtle natural rounded male jacket arc across chest width
-                target_front_y = sternum_y + 0.025 * (v.co.x / 0.155) ** 2 - 0.008
+            if chest_z0 <= v.co.z <= chest_z1 and abs(v.co.x) < 0.165 and v.co.y < -0.02:
+                target_front_y = sternum_y + 0.020 * (v.co.x / 0.165) ** 2 - 0.008
                 if v.co.y < target_front_y:
                     v.co.y = target_front_y
+            # Broaden lower waist/obliques so torso reads straight-cut classic leather jacket instead of hourglass
+            if sp1_z - 0.06 <= v.co.z <= chest_z0 + 0.06 and abs(v.co.x) < 0.19:
+                t_w = 1.0 - abs(v.co.z - (sp1_z + 0.04)) / 0.14
+                t_w = max(0.0, min(1.0, t_w))
+                v.co.x *= 1.0 + 0.16 * t_w
+                v.co.y *= 1.0 + 0.07 * t_w
 
     bm.to_mesh(obj.data)
     bm.free()
@@ -198,7 +203,7 @@ def build_jacket_trim(rig_obj, jacket_obj, mat_leather, mat_zip):
 
 
 def build_riding_boots(rig_obj, mat_boots, mat_sole):
-    """Build real cuffed leather riding boots with rounded thick soles/heels (zero bare toes)."""
+    """#10: Build rugged cuffed leather riding boots with distinct heel block, lugged rubber sole & ankle strap."""
     objs = []
     for side in ("l", "r"):
         foot_b = rig_obj.data.bones[f"foot_{side}"]
@@ -208,19 +213,18 @@ def build_riding_boots(rig_obj, mat_boots, mat_sole):
         mid_x = 0.5 * (foot_p.x + ball_p.x)
         mid_y = 0.5 * (foot_p.y + ball_p.y) - 0.018
 
-        # Boot shaft up lower calf (overlapped smoothly by jeans cuff!)
         shaft_h = 0.195
         bm_sh = bmesh.new()
         bmesh.ops.create_cone(
             bm_sh, cap_ends=True, cap_tris=False, segments=22,
-            radius1=0.052, radius2=0.060, depth=shaft_h,
+            radius1=0.054, radius2=0.062, depth=shaft_h,
         )
         for v in bm_sh.verts:
             v.co.y *= 1.12
             v.co += Vector((foot_p.x, foot_p.y + 0.004, 0.055 + 0.5 * shaft_h))
         objs.append(add_weighted_box_or_cyl(rig_obj, f"Boot_Shaft_{side}", bm_sh, f"calf_{side}", mat_boots))
 
-        # Sculpted toe/vamp upper covering entire foot (-Y forward!)
+        # Sculpted toe/vamp upper
         bm_ft = bmesh.new()
         bmesh.ops.create_uvsphere(bm_ft, u_segments=22, v_segments=12, radius=1.0)
         for v in bm_ft.verts:
@@ -229,19 +233,48 @@ def build_riding_boots(rig_obj, mat_boots, mat_sole):
             v.co.z *= 0.052
             if v.co.z < -0.020:
                 v.co.z = -0.020
-            v.co += Vector((mid_x, mid_y, 0.054))
+            v.co += Vector((mid_x, mid_y, 0.058))
         objs.append(add_weighted_box_or_cyl(rig_obj, f"Boot_Upper_{side}", bm_ft, f"foot_{side}", mat_boots))
 
-        # Smooth rounded rubber outsole matched tightly beneath boot upper
+        # Thick dark rubber outsole + stepped heel block + ankle strap collar for clear visual separation
         bm_sl = bmesh.new()
         bmesh.ops.create_cone(
             bm_sl, cap_ends=True, cap_tris=False, segments=22,
-            radius1=1.0, radius2=1.0, depth=0.032,
+            radius1=1.0, radius2=1.0, depth=0.028,
         )
         for v in bm_sl.verts:
-            v.co.x *= 0.057
-            v.co.y *= 0.144
-            v.co += Vector((mid_x, mid_y, 0.016))
+            v.co.x *= 0.059
+            v.co.y *= 0.148
+            v.co += Vector((mid_x, mid_y, 0.022))
+        bm_h = bmesh.new()
+        bmesh.ops.create_cone(
+            bm_h, cap_ends=True, cap_tris=False, segments=16,
+            radius1=1.0, radius2=1.0, depth=0.024,
+        )
+        for v in bm_h.verts:
+            v.co.x *= 0.054
+            v.co.y *= 0.048
+            v.co += Vector((foot_p.x, foot_p.y + 0.015, 0.012))
+        tmp_h = bpy.data.meshes.new("TmpHeel")
+        bm_h.to_mesh(tmp_h)
+        bm_h.free()
+        bm_sl.from_mesh(tmp_h)
+        bpy.data.meshes.remove(tmp_h)
+        # Ankle strap ring (dark matte rubber/leather band)
+        bm_st = bmesh.new()
+        bmesh.ops.create_cone(
+            bm_st, cap_ends=False, cap_tris=False, segments=20,
+            radius1=0.060, radius2=0.060, depth=0.028,
+        )
+        for v in bm_st.verts:
+            v.co.y *= 1.14
+            v.co += Vector((foot_p.x, foot_p.y + 0.004, 0.125))
+        bmesh.ops.solidify(bm_st, geom=bm_st.faces[:], thickness=0.006)
+        tmp_st = bpy.data.meshes.new("TmpStrap")
+        bm_st.to_mesh(tmp_st)
+        bm_st.free()
+        bm_sl.from_mesh(tmp_st)
+        bpy.data.meshes.remove(tmp_st)
         objs.append(add_weighted_box_or_cyl(rig_obj, f"Boot_Sole_{side}", bm_sl, f"foot_{side}", mat_sole))
     return objs
 
@@ -249,27 +282,27 @@ def build_riding_boots(rig_obj, mat_boots, mat_sole):
 def add_helmet_to_rig(rig_obj):
     head_bone = rig_obj.data.bones["head"]
     head_pos = rig_obj.matrix_world @ head_bone.head_local
-    # Full-face retro helmet seated snugly over neck gaiter & collar (zero exposed face/gap!)
-    center = head_pos + Vector((0.0, -0.016, 0.008))
+    # #5: Sleeker retro full-face proportion (no bowling-ball head) + wide wrap-around curved visor!
+    center = head_pos + Vector((0.0, -0.014, 0.010))
 
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=14, radius=0.138)
+    bmesh.ops.create_uvsphere(bm, u_segments=26, v_segments=16, radius=0.125)
     for v in bm.verts:
-        v.co.y *= 1.15
-        v.co.z *= 1.14
+        v.co.y *= 1.14
+        v.co.z *= 1.07
         v.co += center
     for f in bm.faces:
         f.material_index = 0
         f.smooth = True
 
     bm_s = bmesh.new()
-    bmesh.ops.create_uvsphere(bm_s, u_segments=24, v_segments=14, radius=0.1402)
+    bmesh.ops.create_uvsphere(bm_s, u_segments=26, v_segments=16, radius=0.1270)
     for v in bm_s.verts:
-        v.co.y *= 1.15
-        v.co.z *= 1.14
+        v.co.y *= 1.14
+        v.co.z *= 1.07
     keep_s = [
         f for f in bm_s.faces
-        if abs(f.calc_center_median().x) < 0.020
+        if abs(f.calc_center_median().x) < 0.018
         and (f.calc_center_median().z > 0.056 or f.calc_center_median().y > 0.0)
     ]
     bmesh.ops.delete(bm_s, geom=[f for f in bm_s.faces if f not in keep_s], context="FACES")
@@ -284,12 +317,19 @@ def add_helmet_to_rig(rig_obj):
     bm.from_mesh(tmp_s)
     bpy.data.meshes.remove(tmp_s)
 
+    # Wide wrap-around curved visor spanning +-66 deg across front eyeport
     bm_v = bmesh.new()
-    bmesh.ops.create_uvsphere(bm_v, u_segments=24, v_segments=12, radius=0.1425)
+    bmesh.ops.create_uvsphere(bm_v, u_segments=28, v_segments=14, radius=0.1292)
     for v in bm_v.verts:
-        v.co.y *= 1.16
-        v.co.z *= 1.14
-    keep_v = [f for f in bm_v.faces if f.calc_center_median().y < -0.062 and -0.018 < f.calc_center_median().z < 0.062]
+        v.co.y *= 1.15
+        v.co.z *= 1.07
+    keep_v = []
+    for f in bm_v.faces:
+        fc = f.calc_center_median()
+        if fc.y < -0.025 and -0.024 < fc.z < 0.058:
+            ang = abs(math.degrees(math.atan2(fc.x, -fc.y)))
+            if ang <= 66.0:
+                keep_v.append(f)
     bmesh.ops.delete(bm_v, geom=[f for f in bm_v.faces if f not in keep_v], context="FACES")
     for v in bm_v.verts:
         v.co += center
@@ -399,19 +439,27 @@ def main():
         expand_m=0.013, smooth_iters=10, thicken_m=0.003,
         z_min_extra=calf_z + 0.06, z_max_extra=pelvis_z + 0.08,
     )
+    # #3/#5: Full chunky padded neck gaiter + sleeve-to-glove cuff overlap so zero gaps appear when bending arms/neck!
     gloves_obj = dup_garment_shell(
         bm_obj, rig_obj, "Rider_Gloves", glove_bones, m_gloves,
-        expand_m=0.0055, smooth_iters=1, thicken_m=0.0,
+        expand_m=0.0065, smooth_iters=1, thicken_m=0.0,
     )
     neck_obj = dup_garment_shell(
         bm_obj, rig_obj, "Rider_NeckGaiter", neck_bones, m_neck,
-        expand_m=0.010, smooth_iters=4, thicken_m=0.0,
+        expand_m=0.014, smooth_iters=4, thicken_m=0.0,
     )
 
     trim_objs = build_jacket_trim(rig_obj, jacket_obj, m_jacket, m_zip)
-    # Clean front zipper hugging torso center (pelvis_z-0.02 .. neck_z+0.02)
+    # Padded neck cylinder bridging jacket collar up inside helmet chinbar (#5)
+    neck_p = rig_obj.matrix_world @ rig_obj.data.bones["neck_01"].head_local
+    bm_ng = bmesh.new()
+    bmesh.ops.create_cone(bm_ng, cap_ends=True, cap_tris=False, segments=22, radius1=0.056, radius2=0.054, depth=0.145)
+    for v in bm_ng.verts:
+        v.co += neck_p + Vector((0.0, -0.004, 0.048))
+    trim_objs.append(add_weighted_box_or_cyl(rig_obj, "Neck_Bridge", bm_ng, "neck_01", m_neck))
+    # Clean front zipper stopping strictly inside stand collar rim
     j_verts = [jacket_obj.matrix_world @ v.co for v in jacket_obj.data.vertices]
-    z0, z1 = pelvis_z - 0.025, head_pos.z - 0.075
+    z0, z1 = pelvis_z - 0.025, head_pos.z - 0.115
     bm_z = bmesh.new()
     prev_ring = None
     for i in range(11):

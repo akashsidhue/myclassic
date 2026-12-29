@@ -118,11 +118,11 @@ def setup_western_ghats() -> None:
     # All 5 road materials keep used_with_spline_meshes=True (myclassic-checks #6).
     m_asphalt = make_world_noise_material(
         unreal, mat_pkg, "M_Asphalt", noise_tex,
-        base_rgb=(0.046, 0.048, 0.054), metallic=0.02, roughness=0.78,
+        base_rgb=(0.046, 0.048, 0.054), metallic=0.02, roughness=0.72,
         macro_scale_cm=1100.0, fine_scale_cm=110.0,
-        color_var=0.40, roughness_var=0.22, normal_strength=0.45, spline_mesh=True,
+        color_var=0.46, roughness_var=0.24, normal_strength=0.68, spline_mesh=True,
         normal_tex=nrm_asphalt, normal_tile_cm=85.0,
-        roughness_tex=rgh_asphalt, roughness_min=0.82, roughness_max=0.96, roughness_tile_cm=110.0,
+        roughness_tex=rgh_asphalt, roughness_min=0.62, roughness_max=0.86, roughness_tile_cm=110.0,
         tyre_tracks=True,
     )
     m_shoulder = make_world_noise_material(
@@ -136,16 +136,16 @@ def setup_western_ghats() -> None:
     m_yellow = _make_mat(unreal, mat_pkg, "M_CenterYellow", (0.85, 0.62, 0.06), 0.0, 0.68, spline_mesh=True)
     m_white = make_world_noise_material(
         unreal, mat_pkg, "M_WhitePaint", noise_tex,
-        base_rgb=(0.66, 0.65, 0.62), metallic=0.0, roughness=0.80,
+        base_rgb=(0.50, 0.48, 0.45), metallic=0.0, roughness=0.84,
         macro_scale_cm=600.0, fine_scale_cm=125.0,
-        color_var=0.22, roughness_var=0.14, normal_strength=0.28, vertical_walls=True, spline_mesh=True,
+        color_var=0.28, roughness_var=0.14, normal_strength=0.35, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_ground, normal_tile_cm=120.0,
     )
     m_dark = make_world_noise_material(
         unreal, mat_pkg, "M_CurbDark", noise_tex,
-        base_rgb=(0.13, 0.13, 0.135), metallic=0.0, roughness=0.84,
+        base_rgb=(0.22, 0.21, 0.20), metallic=0.0, roughness=0.86,
         macro_scale_cm=650.0, fine_scale_cm=115.0,
-        color_var=0.34, roughness_var=0.16, normal_strength=0.35, vertical_walls=True, spline_mesh=True,
+        color_var=0.34, roughness_var=0.16, normal_strength=0.42, vertical_walls=True, spline_mesh=True,
         normal_tex=nrm_stone, normal_tile_cm=140.0,
         roughness_tex=rgh_gs, roughness_min=0.80, roughness_max=0.95, roughness_tile_cm=140.0,
     )

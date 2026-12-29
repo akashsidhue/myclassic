@@ -146,23 +146,23 @@ def scatter_ghats_foliage() -> None:
         comp.set_editor_property("cast_shadow", cast_shadow)
         return comp
 
-    # Same 4 ISM draw calls, expanded with distant ridge band (145..520 m) & roadside grass (5.2..32 m).
+    # #11: Lush Western Ghats hillside density (same 4 ISM draw calls, ~2.5x fuller tree/shrub canopy!).
     specs = [
         ("Trees", sm_tree, True, [
-            (48, 13.0, 145.0, (0.90, 1.65)),
-            (90, 145.0, 520.0, (1.20, 2.35)),
+            (115, 11.5, 145.0, (0.95, 1.85)),
+            (180, 145.0, 520.0, (1.35, 2.75)),
         ], -18.0),
         ("Shrubs", sm_shrub, True, [
-            (190, 8.2, 115.0, (0.85, 1.95)),
-            (160, 145.0, 520.0, (1.15, 2.50)),
+            (360, 8.0, 115.0, (0.90, 2.10)),
+            (280, 145.0, 520.0, (1.25, 2.80)),
         ], -14.0),
         ("Boulders", sm_boulder, True, [
-            (110, 7.6, 125.0, (0.65, 2.15)),
-            (80, 145.0, 520.0, (1.10, 2.90)),
+            (140, 7.6, 125.0, (0.65, 2.15)),
+            (100, 145.0, 520.0, (1.10, 2.90)),
         ], -22.0),
         ("Grass", sm_grass, False, [
-            (260, 7.4, 72.0, (0.80, 1.45)),
-            (240, 5.2, 32.0, (0.72, 1.25)),
+            (420, 7.4, 72.0, (0.85, 1.55)),
+            (360, 5.2, 32.0, (0.75, 1.35)),
         ], -3.0),
     ]
     totals = {}
