@@ -82,4 +82,20 @@ public:
 
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Gameplay")
     float BestCheckpointTimeSec = 0.0f;
+
+    /** Feel & comfort off-toggles (F3, F17). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    float SteerAssist = 1.0f;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bCameraShakeEnabled = true;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bCameraLeanEnabled = true;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bDynamicFovEnabled = true;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bVibrationEnabled = true;
 };

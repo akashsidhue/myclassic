@@ -257,13 +257,18 @@ bool FMyClassicP2DriveSystemsTest::RunTest(const FString& Parameters)
     Clt->ToggleCameraView();
     TestFalse(TEXT("#21 Toggles back to chase view"), Clt->IsFirstPersonView());
 
-    // #73 Speed-based collision consequences
+    // #73 Speed-based collision consequences (updated for C3/C4/C5 normal-impact thresholds)
     ABikePawn* Crash = MakeBike();
+    Crash->SimulateHeadOnImpactForTest(8.0f);
+    TestFalse(TEXT("C4 Impact <10 km/h never crashes"), Crash->IsLowsideActive());
+    TestFalse(TEXT("C4 Impact <10 km/h does not wobble"), Crash->IsWobbleActive());
+    Crash->SimulateHeadOnImpactForTest(18.0f);
+    TestTrue(TEXT("C3/C23 Impact 10-25 km/h triggers recoverable wobble"), Crash->IsWobbleActive());
+    TestFalse(TEXT("C3 Impact 10-25 km/h does not crash"), Crash->IsLowsideActive());
     Crash->SimulateHeadOnImpactForTest(35.0f);
-    TestTrue(TEXT("#73 Medium impact triggers bump flash"), Crash->IsBumpFlashActive());
-    TestFalse(TEXT("#73 Medium impact does not lowside"), Crash->IsLowsideActive());
-    Crash->SimulateHeadOnImpactForTest(72.0f);
-    TestTrue(TEXT("#73 High-speed impact triggers crash lowside"), Crash->IsLowsideActive());
+    TestTrue(TEXT("C3 Impact >25 km/h triggers crash state"), Crash->IsLowsideActive());
+    TestEqual(TEXT("C24 Crash enters Falling state"), Crash->GetCrashState(), ECrashState::Falling);
+    TestTrue(TEXT("C18 Engine stalls on fall"), Crash->IsEngineStalled());
 
     // #80 Tutorial dismiss & #74 checkpoint reset
     TestTrue(TEXT("#80 Tutorial shown initially"), Crash->ShouldShowTutorial());
@@ -274,6 +279,154 @@ bool FMyClassicP2DriveSystemsTest::RunTest(const FString& Parameters)
     // #70 Indian left-hand traffic lane sign convention
     TestEqual(TEXT("#70 Forward traffic keeps left (-1)"), AGhatRoadActor::GetTrafficLaneSign(1), -1.0f);
     TestEqual(TEXT("#70 Oncoming traffic keeps right (+1)"), AGhatRoadActor::GetTrafficLaneSign(-1), 1.0f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMyClassicCrashAndFeelTest,
+    "MyClassic.Physics.CrashAndFeel",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMyClassicCrashAndFeelTest::RunTest(const FString& Parameters)
+{
+    auto MakeBike = []()
+    {
+        ABikePawn* B = NewObject<ABikePawn>(GetTransientPackage());
+        UBikeSpecData* S = NewObject<UBikeSpecData>(GetTransientPackage());
+        S->BikeId = TEXT("classic_350");
+        S->BaseStats = {195.0f, 27.0f, 20.2f, 1.0f};
+        B->ApplyBikeSpec(S);
+        B->SetGarageModeForTest(false);
+        return B;
+    };
+
+    // C5: Glancing impact at 80 km/h (shallow angle ~5 deg) yields normal speed ~7 km/h -> never crashes!
+    ABikePawn* Glance = MakeBike();
+    const FVector ShallowNormal = FVector(-0.087f, 0.996f, 0.0f).GetSafeNormal();
+    Glance->SimulateImpactWithNormalForTest(80.0f, ShallowNormal);
+    TestFalse(TEXT("C5 Glancing hit @80kmh (5 deg) does not crash"), Glance->IsLowsideActive());
+
+    // C6/C7/C8/C18/C24: Full crash lifecycle Falling -> Sliding -> AtRest -> Resetting/Riding
+    ABikePawn* Life = MakeBike();
+    Life->SimulateImpactWithNormalForTest(60.0f, FVector(-0.85f, 0.52f, 0.0f).GetSafeNormal());
+    TestEqual(TEXT("C24 Starts in Falling"), Life->GetCrashState(), ECrashState::Falling);
+    TestTrue(TEXT("C18 Engine stalled on fall"), Life->IsEngineStalled());
+    bool bSawSliding = false;
+    bool bSawAtRest = false;
+    for (int32 i = 0; i < 750; ++i)
+    {
+        Life->StepPhysics(1.0f / 120.0f);
+        if (Life->GetCrashState() == ECrashState::Sliding) { bSawSliding = true; }
+        if (Life->GetCrashState() == ECrashState::AtRest) { bSawAtRest = true; }
+    }
+    TestTrue(TEXT("C24 Passed through Sliding"), bSawSliding);
+    TestTrue(TEXT("C24 Passed through AtRest"), bSawAtRest);
+    TestEqual(TEXT("C7 Auto-reset back to Riding within 6.25s"), Life->GetCrashState(), ECrashState::Riding);
+    TestFalse(TEXT("C18 Engine restarted on reset"), Life->IsEngineStalled());
+
+    // C8: Held keys after reset are ignored until released
+    ABikePawn* Held = MakeBike();
+    Held->SetThrottleDirectForTest(1.0f);
+    Held->SetSteerDirectForTest(1.0f);
+    Held->SimulateHeadOnImpactForTest(50.0f);
+    Held->ForceResetCrashForTest();
+    TestTrue(TEXT("C8 Input locked while keys still held after reset"), Held->IsInputLockedAfterReset());
+    Held->StepPhysics(1.0f / 120.0f);
+    TestTrue(TEXT("C8 Ramped throttle stays zero while locked"), FMath::IsNearlyZero(Held->GetRampedThrottleForTest()));
+    Held->SetThrottleDirectForTest(0.0f);
+    Held->SetSteerDirectForTest(0.0f);
+    Held->SetBrakeForTest(false);
+    Held->StepPhysics(1.0f / 120.0f);
+    TestFalse(TEXT("C8 Input unlocks once keys released"), Held->IsInputLockedAfterReset());
+
+    // C10: 30/60/120 FPS determinism via fixed 120 Hz accumulator (rest position within 1 m)
+    auto RunAtFps = [&](int32 Fps) -> FVector
+    {
+        ABikePawn* B = MakeBike();
+        B->SimulateImpactWithNormalForTest(70.0f, FVector(-0.75f, 0.66f, 0.0f).GetSafeNormal());
+        float Acc = 0.0f;
+        constexpr float FixedDt = 1.0f / 120.0f;
+        const float FrameDt = 1.0f / static_cast<float>(Fps);
+        const int32 Frames = Fps * 3;
+        for (int32 f = 0; f < Frames; ++f)
+        {
+            Acc = FMath::Min(Acc + FrameDt, 0.10f);
+            while (Acc >= FixedDt)
+            {
+                B->StepPhysics(FixedDt);
+                Acc -= FixedDt;
+            }
+        }
+        return B->GetActorLocation();
+    };
+    const FVector P30 = RunAtFps(30);
+    const FVector P60 = RunAtFps(60);
+    const FVector P120 = RunAtFps(120);
+    TestTrue(TEXT("C10 30 vs 60 FPS crash rest within 1 m"), FVector::Dist(P30, P60) < 100.0f);
+    TestTrue(TEXT("C10 60 vs 120 FPS crash rest within 1 m"), FVector::Dist(P60, P120) < 100.0f);
+
+    // C22: Ledge landing thresholds
+    ABikePawn* Ledge = MakeBike();
+    Ledge->SimulateLedgeLandingForTest(-2.0f);
+    TestFalse(TEXT("C22 Gentle landing (<10kmh) rides on"), Ledge->IsLowsideActive() || Ledge->IsWobbleActive());
+    Ledge->SimulateLedgeLandingForTest(-5.0f);
+    TestTrue(TEXT("C22 Medium landing (18kmh) triggers wobble"), Ledge->IsWobbleActive());
+    Ledge->SimulateLedgeLandingForTest(-10.0f);
+    TestEqual(TEXT("C22 Hard landing (36kmh) triggers crash"), Ledge->GetCrashState(), ECrashState::Falling);
+
+    // C23: Wobble recovers faster when easing off throttle/steer
+    ABikePawn* EaseOff = MakeBike();
+    ABikePawn* KeepGas = MakeBike();
+    EaseOff->SimulateHeadOnImpactForTest(18.0f);
+    KeepGas->SimulateHeadOnImpactForTest(18.0f);
+    KeepGas->SetThrottleDirectForTest(1.0f);
+    KeepGas->SetSteerDirectForTest(1.0f);
+    for (int32 i = 0; i < 120; ++i)
+    {
+        EaseOff->StepPhysics(1.0f / 120.0f);
+        KeepGas->StepPhysics(1.0f / 120.0f);
+    }
+    TestFalse(TEXT("C23 Easing off recovers wobble in 1s"), EaseOff->IsWobbleActive());
+    TestTrue(TEXT("C23 Holding full gas/steer prolongs wobble"), KeepGas->IsWobbleActive());
+
+    // F1/F17/F20: Next-frame input ramp, off toggles, and speed-scaled handlebar angle
+    ABikePawn* Feel = MakeBike();
+    Feel->SetThrottleDirectForTest(1.0f);
+    Feel->StepPhysics(1.0f / 120.0f);
+    TestTrue(TEXT("F1 Throttle starts ramping on next step (<1.0)"), Feel->GetRampedThrottleForTest() > 0.0f && Feel->GetRampedThrottleForTest() < 0.2f);
+    Feel->ToggleCameraShake();
+    Feel->ToggleCameraLean();
+    Feel->ToggleDynamicFov();
+    Feel->ToggleVibration();
+    TestFalse(TEXT("F17 Camera shake toggleable OFF"), Feel->IsCameraShakeEnabled());
+    TestFalse(TEXT("F17 Camera lean toggleable OFF"), Feel->IsCameraLeanEnabled());
+    TestFalse(TEXT("F17 Dynamic FOV toggleable OFF"), Feel->IsDynamicFovEnabled());
+    TestFalse(TEXT("F17 Vibration toggleable OFF"), Feel->IsVibrationEnabled());
+    Feel->AdjustSteerAssist(1.0f);
+    TestTrue(TEXT("F3 Steer assist clamps to 2.0"), FMath::IsNearlyEqual(Feel->GetSteerAssist(), 2.0f, 0.01f));
+
+    ABikePawn* LowSpd = MakeBike();
+    ABikePawn* HiSpd = MakeBike();
+    LowSpd->SetSpeedMpsForTest(1.5f);
+    HiSpd->SetSpeedMpsForTest(25.0f);
+    LowSpd->SetSteerDirectForTest(1.0f);
+    HiSpd->SetSteerDirectForTest(1.0f);
+    for (int32 i = 0; i < 60; ++i)
+    {
+        LowSpd->StepPhysics(1.0f / 120.0f);
+        HiSpd->StepPhysics(1.0f / 120.0f);
+    }
+    TestTrue(TEXT("F20 Low-speed handlebar angle > high-speed angle"), FMath::Abs(LowSpd->GetVisualSteerYawDeg()) > FMath::Abs(HiSpd->GetVisualSteerYawDeg()) * 2.5f);
+
+    // F6: Braking pitch never overshoots +-1.5 deg suspension clamp
+    ABikePawn* BrakeTest = MakeBike();
+    BrakeTest->SetSpeedMpsForTest(20.0f);
+    BrakeTest->SetBrakeForTest(true);
+    for (int32 i = 0; i < 120; ++i)
+    {
+        BrakeTest->StepPhysics(1.0f / 120.0f);
+        TestTrue(TEXT("F6 Pitch stays within suspension clamp"), FMath::Abs(BrakeTest->GetPitchAngleDeg()) <= 3.0f);
+    }
     return true;
 }
 

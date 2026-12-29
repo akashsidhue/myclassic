@@ -8,11 +8,11 @@ GRADING_PRESETS = {
     "ghats_golden_hour": {
         # Narrow auto-exposure (ExtendDefaultLuminanceRange=False -> linear luminance) so sky/trees don't pump.
         "auto_exposure_method": "AEM_HISTOGRAM",
-        "auto_exposure_min_brightness": 0.80,
-        "auto_exposure_max_brightness": 1.40,
-        "auto_exposure_bias": 0.35,
-        "auto_exposure_speed_up": 1.5,
-        "auto_exposure_speed_down": 1.0,
+        "auto_exposure_min_brightness": 0.72,
+        "auto_exposure_max_brightness": 1.38,
+        "auto_exposure_bias": 0.55,
+        "auto_exposure_speed_up": 2.4,
+        "auto_exposure_speed_down": 1.8,
         # Warm golden-hour white balance (6500 = neutral; higher = warmer).
         "white_temp": 7250.0,
         "white_tint": 0.0,
@@ -30,14 +30,14 @@ GRADING_PRESETS = {
         "color_saturation_midtones": (1.06, 1.00, 0.96, 1.0),
         "color_gain_shadows": (0.91, 0.96, 1.07, 1.0),
         "color_gamma_shadows": (0.99, 1.00, 1.02, 1.0),
-        "color_offset_shadows": (0.002, 0.003, 0.005, 0.0),
-        "color_correction_shadows_max": 0.14,
+        "color_offset_shadows": (0.004, 0.005, 0.007, 0.0),
+        "color_correction_shadows_max": 0.16,
         "color_correction_highlights_min": 0.45,
         # Very light vignette (lower than UE default 0.40).
         "vignette_intensity": 0.18,
         # Softer ACES toe keeps Stealth Black and shaded engine fins detailed.
-        "film_slope": 0.88,
-        "film_toe": 0.50,
+        "film_slope": 0.86,
+        "film_toe": 0.46,
         "film_shoulder": 0.26,
     },
     "garage_neutral": {

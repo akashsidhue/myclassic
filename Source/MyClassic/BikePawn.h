@@ -22,6 +22,16 @@ enum class ERoadSurface : uint8
     Grass,
 };
 
+UENUM(BlueprintType)
+enum class ECrashState : uint8
+{
+    Riding,
+    Falling,
+    Sliding,
+    AtRest,
+    Resetting,
+};
+
 UCLASS()
 class MYCLASSIC_API ABikePawn : public APawn
 {
@@ -114,7 +124,100 @@ public:
     float GetGripUsage() const { return GripUsage; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
-    bool IsLowsideActive() const { return bLowside; }
+    bool IsLowsideActive() const { return CrashState != ECrashState::Riding; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    ECrashState GetCrashState() const { return CrashState; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    bool IsWobbleActive() const { return WobbleTimer > 0.0f; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    bool IsGripWarningActive() const { return GripUsage >= 0.85f && CrashState == ECrashState::Riding; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    bool IsPegScrapeActive() const { return bPegScrapeActive; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    bool IsInputLockedAfterReset() const { return bRequireInputReleaseAfterReset; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetVisualSteerYawDeg() const { return VisualSteerYawDeg; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    float GetCurrentFovDeg() const { return CurrentFovDeg; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    float GetCameraLeanDeg() const { return CurrentCamLeanDeg; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    float GetSteerAssist() const { return SteerAssist; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void AdjustSteerAssist(float Delta);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    bool IsCameraShakeEnabled() const { return bCameraShakeEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void ToggleCameraShake();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    bool IsCameraLeanEnabled() const { return bCameraLeanEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void ToggleCameraLean();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    bool IsDynamicFovEnabled() const { return bDynamicFovEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void ToggleDynamicFov();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    bool IsVibrationEnabled() const { return bVibrationEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void ToggleVibration();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Video")
+    void ToggleMotionBlur();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetRampedSteerForTest() const { return RampedSteer; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetRampedThrottleForTest() const { return RampedThrottle; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetSteerDirectForTest(float Value) { SteerInput = FMath::Clamp(Value, -1.0f, 1.0f); }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetSpeedMpsForTest(float SpeedMps) { CurrentSpeedMps = SpeedMps; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetLeanDegForTest(float LeanDeg) { CurrentLeanDeg = LeanDeg; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SimulateImpactWithNormalForTest(float SpeedKmh, const FVector& HitNormal);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SimulateLedgeLandingForTest(float VerticalSpeedMps);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void ForceResetCrashForTest() { ResetFromLowside(); }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    FVector GetSlideDirForTest() const { return SlideDir; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    float GetCrashTimerForTest() const { return CrashTimer; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SetBrakeForTest(bool bFront) { bFrontBraking = bFront; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float ComputeSlideDecelMps2(ERoadSurface Surface) const;
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetFrontBrakeForce() const { return FrontBrakeForce; }
@@ -381,7 +484,6 @@ private:
     void ShiftDown();
     void ToggleAutoShift();
     void ToggleAbs();
-    void ToggleMotionBlur();
     void CycleTimeOfDay();
     void ToggleMonsoon();
     void SoundHorn();
@@ -402,13 +504,41 @@ private:
     void ApplyInputMode();
     void ResetFromLowside();
     void ReturnToNearestRoad();
+    void EnterCrashState(float SideSign, float ImpactKmh, const FVector& TravelDir);
+    void HandleImpact(float SpeedKmh, const FVector& MoveDir, const FVector& HitNormal);
+    void ApplyResetStateCleanup();
 
     bool bGarageMode = true;
     bool bPaused = false;
-    bool bLowside = false;
-    float LowsideTimer = 0.0f;
+    ECrashState CrashState = ECrashState::Riding;
+    float CrashTimer = 0.0f;
+    float AtRestTimer = 0.0f;
     float LowsideSide = 1.0f;
     float GripOverLimitTimer = 0.0f;
+    float WobbleTimer = 0.0f;
+    float WobblePhase = 0.0f;
+    float WobbleAmpDeg = 0.0f;
+    float GearCutTimer = 0.0f;
+    float ShiftPitchDipDeg = 0.0f;
+    float CountersteerTimer = 0.0f;
+    float CountersteerSign = 0.0f;
+    float PrevSteerDir = 0.0f;
+    float IdleVibPhase = 0.0f;
+    float ShakeAmp = 0.0f;
+    float CurrentFovDeg = 75.0f;
+    float CurrentCamLeanDeg = 0.0f;
+    float CrashLaunchGroundZ = 0.0f;
+    float CrashSlideSpeedMps = 0.0f;
+    FVector SlideDir = FVector::ForwardVector;
+    bool bWasAirborne = false;
+    bool bPegScrapeActive = false;
+    bool bRequireInputReleaseAfterReset = false;
+    bool bHasSlideGroundZ = false;
+    float SteerAssist = 1.0f;
+    bool bCameraShakeEnabled = true;
+    bool bCameraLeanEnabled = true;
+    bool bDynamicFovEnabled = true;
+    bool bVibrationEnabled = true;
 
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;

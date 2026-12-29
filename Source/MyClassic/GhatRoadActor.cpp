@@ -93,7 +93,7 @@ void AGhatRoadActor::SpawnTrafficAndAnimals()
     }
 
     UMaterialInterface* MatYellow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_CenterYellow.M_CenterYellow"));
-    UMaterialInterface* MatWhite  = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_EdgeWhite.M_EdgeWhite"));
+    UMaterialInterface* MatWhite  = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_WhitePaint.M_WhitePaint"));
     UMaterialInterface* MatRed    = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/Materials/M_ToolRed.M_ToolRed"));
     UMaterialInterface* MatWood   = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/Materials/M_StudioWood.M_StudioWood"));
 
@@ -329,7 +329,7 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         }
 
         // Roadside kilometre stones (every 100 m) and speedbreaker warning signs (#47) on outer shoulder (+4.7 m).
-        UMaterialInterface* WhiteMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_EdgeWhite.M_EdgeWhite"));
+        UMaterialInterface* WhiteMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_WhitePaint.M_WhitePaint"));
         auto SpawnProp = [&](const FVector& LocalPos, const FRotator& LocalRot, const FVector& Scale, UMaterialInterface* Mat)
         {
             UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);

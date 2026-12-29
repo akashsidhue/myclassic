@@ -169,9 +169,12 @@ def check_round5_regressions() -> None:
 
     # 1. Braking suspension pitch must dive nose DOWN (negative Pitch when LongAccel < 0)
     assert "Atan2(RearTravelM - FrontTravelM" in pawn_cpp, "Inverted suspension pitch sign (braking wheelie!)"
-    # 2. Empty fuel tank must cut drive force & lowside must clear brake forces
+    # 2. Empty fuel tank must cut drive force & crash state machine must clear brake forces
     assert "FuelLiters > 0.0f && PosThrottle > 0.05f" in pawn_cpp, "DriveForceN ignores empty fuel tank"
-    assert "bLowside = true;\n                LowsideTimer = 0.0f;\n                FrontBrakeForce = 0.0f;" in pawn_cpp, "Lowside must clear brake forces"
+    assert "void ABikePawn::EnterCrashState(" in pawn_cpp and "FrontBrakeForce = 0.0f;" in pawn_cpp, "Crash state must clear brake forces"
+    assert "enum class ECrashState" in (ROOT / "Source" / "MyClassic" / "BikePawn.h").read_text(encoding="utf-8"), "Missing ECrashState enum (C24)"
+    assert "bRequireInputReleaseAfterReset" in pawn_cpp, "Missing post-reset input release latch (C8)"
+    assert "ComputeSlideDecelMps2" in pawn_cpp, "Missing surface slide friction (C6)"
     # 3. Dynamic EmissiveScale MIDs wired for headlamp & brake flare
     assert "EmissiveScale" in pawn_cpp and "EmissiveScale" in imp_bike, "Missing EmissiveScale MID control"
     # 4. Passive ForkReflector must NOT share glowing M_Amber

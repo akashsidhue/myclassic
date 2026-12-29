@@ -46,6 +46,11 @@ void UMyClassicGameInstance::SaveUserState() const
     GConfig->SetFloat(TEXT("Audio"), TEXT("AmbienceVolume"), AmbienceVolume, Path);
     GConfig->SetBool(TEXT("Gameplay"), TEXT("TutorialSeen"), bTutorialSeen, Path);
     GConfig->SetFloat(TEXT("Gameplay"), TEXT("BestCheckpointTimeSec"), BestCheckpointTimeSec, Path);
+    GConfig->SetFloat(TEXT("Settings"), TEXT("SteerAssist"), SteerAssist, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("CameraShake"), bCameraShakeEnabled, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("CameraLean"), bCameraLeanEnabled, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("DynamicFov"), bDynamicFovEnabled, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("Vibration"), bVibrationEnabled, Path);
     GConfig->Flush(false, Path);
 }
 
@@ -96,4 +101,10 @@ void UMyClassicGameInstance::LoadUserState()
     GConfig->GetBool(TEXT("Gameplay"), TEXT("TutorialSeen"), bTutorialSeen, Path);
     GConfig->GetFloat(TEXT("Gameplay"), TEXT("BestCheckpointTimeSec"), BestCheckpointTimeSec, Path);
     BestCheckpointTimeSec = FMath::Max(0.0f, BestCheckpointTimeSec);
+    GConfig->GetFloat(TEXT("Settings"), TEXT("SteerAssist"), SteerAssist, Path);
+    SteerAssist = FMath::Clamp(SteerAssist, 0.5f, 2.0f);
+    GConfig->GetBool(TEXT("Settings"), TEXT("CameraShake"), bCameraShakeEnabled, Path);
+    GConfig->GetBool(TEXT("Settings"), TEXT("CameraLean"), bCameraLeanEnabled, Path);
+    GConfig->GetBool(TEXT("Settings"), TEXT("DynamicFov"), bDynamicFovEnabled, Path);
+    GConfig->GetBool(TEXT("Settings"), TEXT("Vibration"), bVibrationEnabled, Path);
 }

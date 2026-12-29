@@ -135,6 +135,11 @@ void ABikePawn::BeginPlay()
         AmbienceVolume = FMath::Clamp(GI->AmbienceVolume, 0.0f, 1.0f);
         bTutorialSeen = GI->bTutorialSeen;
         BestCheckpointTimeSec = FMath::Max(0.0f, GI->BestCheckpointTimeSec);
+        SteerAssist = FMath::Clamp(GI->SteerAssist, 0.5f, 2.0f);
+        bCameraShakeEnabled = GI->bCameraShakeEnabled;
+        bCameraLeanEnabled = GI->bCameraLeanEnabled;
+        bDynamicFovEnabled = GI->bDynamicFovEnabled;
+        bVibrationEnabled = GI->bVibrationEnabled;
         if (ExhaustAudio)
         {
             ExhaustAudio->SetVolumeMultiplier(EngineVolume);
@@ -588,9 +593,14 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         RearBrakeForce = 0.0f;
         GripUsage = 0.0f;
         EngineRpm = 1050.0f;
-        bLowside = false;
-        LowsideTimer = 0.0f;
+        CrashState = ECrashState::Riding;
+        CrashTimer = 0.0f;
+        AtRestTimer = 0.0f;
+        WobbleTimer = 0.0f;
+        bRequireInputReleaseAfterReset = false;
         GripOverLimitTimer = 0.0f;
+        CurrentCamLeanDeg = 0.0f;
+        CurrentFovDeg = 75.0f;
         ThrottleInput = 0.0f;
         SteerInput = 0.0f;
     }
@@ -710,21 +720,135 @@ float ABikePawn::EvaluateEngineTorqueNm(float Rpm) const
     return CurrentStats.TorqueNm * Factor;
 }
 
-void ABikePawn::ResetFromLowside()
+float ABikePawn::ComputeSlideDecelMps2(ERoadSurface Surface) const
 {
-    bLowside = false;
-    LowsideTimer = 0.0f;
-    GripOverLimitTimer = 0.0f;
-    CurrentSpeedMps = 0.0f;
-    CurrentLeanDeg = 0.0f;
+    constexpr float Gravity = 9.81f;
+    switch (Surface)
+    {
+        case ERoadSurface::WetAsphalt: return Gravity * 0.38f;
+        case ERoadSurface::Gravel:     return Gravity * 0.45f;
+        case ERoadSurface::Grass:      return Gravity * 0.40f;
+        default:                       return Gravity * 0.58f;
+    }
+}
+
+void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& TravelDir)
+{
+    if (CrashState != ECrashState::Riding)
+    {
+        return;
+    }
+    CrashState = ECrashState::Falling;
+    CrashTimer = 0.0f;
+    AtRestTimer = 0.0f;
+    LowsideSide = FMath::Abs(SideSign) > 0.01f ? FMath::Sign(SideSign) : 1.0f;
+    LastImpactKmh = ImpactKmh;
+    CrashSlideSpeedMps = FMath::Max(FMath::Abs(CurrentSpeedMps), ImpactKmh / 3.6f * 0.35f);
+    SlideDir = FVector(TravelDir.X, TravelDir.Y, 0.0f).GetSafeNormal();
+    if (SlideDir.IsNearlyZero())
+    {
+        const FVector Fwd = GetActorForwardVector();
+        SlideDir = FVector(Fwd.X, Fwd.Y, 0.0f).GetSafeNormal();
+        if (SlideDir.IsNearlyZero()) { SlideDir = FVector::ForwardVector; }
+    }
+    CrashLaunchGroundZ = GetActorLocation().Z;
+    bHasSlideGroundZ = true;
     FrontBrakeForce = 0.0f;
     RearBrakeForce = 0.0f;
+    WobbleTimer = 0.0f;
+    bEngineStalled = true; // C18: stall engine on fall
+}
+
+void ABikePawn::HandleImpact(float SpeedKmh, const FVector& MoveDir, const FVector& HitNormal)
+{
+    // C3/C4/C5: surface-normal impact speed decides bump (<10), wobble (10-25), crash (>25).
+    const FVector FlatDir = FVector(MoveDir.X, MoveDir.Y, 0.0f).GetSafeNormal();
+    const FVector FlatNorm = FVector(HitNormal.X, HitNormal.Y, 0.0f).GetSafeNormal();
+    const float NormalAlign = FMath::Max(0.0f, -FVector::DotProduct(FlatDir, FlatNorm));
+    const float NormalImpactKmh = SpeedKmh * NormalAlign;
+    LastImpactKmh = NormalImpactKmh;
+
+    if (NormalImpactKmh < 10.0f)
+    {
+        // C4: never crash under 10 km/h into surface; mild glancing deflection keeps tangential speed.
+        if (NormalImpactKmh >= 2.0f)
+        {
+            BumpFlashTimer = 0.7f;
+            ShakeAmp = FMath::Max(ShakeAmp, 0.18f);
+        }
+        return;
+    }
+
+    if (NormalImpactKmh <= 25.0f)
+    {
+        // C23: recoverable wobble; glancing deflection preserves tangential speed.
+        const float KeepFrac = FMath::Clamp(1.0f - NormalAlign * 0.65f, 0.25f, 0.90f);
+        CurrentSpeedMps *= KeepFrac;
+        WobbleTimer = 1.6f;
+        WobbleAmpDeg = FMath::Clamp((NormalImpactKmh - 8.0f) * 0.55f, 3.0f, 10.0f);
+        BumpFlashTimer = 1.2f;
+        ShakeAmp = FMath::Max(ShakeAmp, 0.55f);
+        return;
+    }
+
+    // >25 km/h normal impact: crash! Head-on stops forward speed (C5); glancing deflects along wall.
+    const FVector Deflect = FVector::VectorPlaneProject(FlatDir, FlatNorm).GetSafeNormal();
+    const FVector LeaveDir = (NormalAlign < 0.70f && !Deflect.IsNearlyZero()) ? Deflect : FlatDir;
+    const float PostImpactMps = NormalAlign >= 0.70f ? 0.0f : (SpeedKmh / 3.6f) * FMath::Clamp(1.0f - NormalAlign, 0.25f, 0.85f);
+    CurrentSpeedMps = PostImpactMps;
+    LongAccelMps2 = -8.0f;
+    const float Side = FVector::CrossProduct(FlatDir, FlatNorm).Z >= 0.0f ? 1.0f : -1.0f;
+    EnterCrashState(FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : Side, NormalImpactKmh, LeaveDir);
+}
+
+void ABikePawn::ApplyResetStateCleanup()
+{
+    CrashState = ECrashState::Riding;
+    CrashTimer = 0.0f;
+    AtRestTimer = 0.0f;
+    CrashSlideSpeedMps = 0.0f;
+    bHasSlideGroundZ = false;
+    bWasAirborne = false;
+    GripOverLimitTimer = 0.0f;
+    WobbleTimer = 0.0f;
+    WobbleAmpDeg = 0.0f;
+    GearCutTimer = 0.0f;
+    ShiftPitchDipDeg = 0.0f;
+    CountersteerTimer = 0.0f;
+    ShakeAmp = 0.0f;
+    bPegScrapeActive = false;
+    CurrentSpeedMps = 0.0f;
+    VerticalVelMps = 0.0f;
+    CurrentLeanDeg = 0.0f;
+    CurrentPitchDeg = 0.0f;
+    VisualSteerYawDeg = 0.0f;
+    FrontBrakeForce = 0.0f;
+    RearBrakeForce = 0.0f;
+    bFrontBraking = false;
+    RampedThrottle = 0.0f;
+    RampedSteer = 0.0f;
     GripUsage = 0.0f;
-    CurrentGear = 1;
-    EngineRpm = 1050.0f;
     LongAccelMps2 = 0.0f;
+    CurrentGear = 1;
+    bEngineStalled = false; // C18: restart engine cleanly on reset
+    EngineRpm = 1050.0f;
+    // C8: ignore held keys after reset until released
+    bRequireInputReleaseAfterReset = (FMath::Abs(ThrottleInput) > 0.05f || FMath::Abs(SteerInput) > 0.05f);
+}
+
+void ABikePawn::ResetFromLowside()
+{
+    CrashState = ECrashState::Resetting;
+    ApplyResetStateCleanup();
     if (UWorld* World = GetWorld())
     {
+        // C7: reset upright on nearest clear road point facing along the road.
+        if (AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(World, AGhatRoadActor::StaticClass())))
+        {
+            const FTransform T = Road->GetClosestRoadTransform(GetActorLocation());
+            SetActorLocationAndRotation(T.GetLocation(), T.GetRotation().Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
+            return;
+        }
         FHitResult Hit;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(LowsideResetTrace), false, this);
         const FVector Cur = GetActorLocation();
@@ -741,21 +865,7 @@ void ABikePawn::ResetFromLowside()
 
 void ABikePawn::ReturnToNearestRoad()
 {
-    bLowside = false;
-    LowsideTimer = 0.0f;
-    GripOverLimitTimer = 0.0f;
-    CurrentSpeedMps = 0.0f;
-    VerticalVelMps = 0.0f;
-    CurrentLeanDeg = 0.0f;
-    CurrentPitchDeg = 0.0f;
-    FrontBrakeForce = 0.0f;
-    RearBrakeForce = 0.0f;
-    RampedThrottle = 0.0f;
-    RampedSteer = 0.0f;
-    GripUsage = 0.0f;
-    LongAccelMps2 = 0.0f;
-    CurrentGear = 1;
-    EngineRpm = 1050.0f;
+    ApplyResetStateCleanup();
 
     UWorld* World = GetWorld();
     if (!World)
@@ -786,29 +896,78 @@ void ABikePawn::Tick(float DeltaTime)
         PhysicsAccumulator -= FixedDt;
     }
 
-    // Terrain-only chase camera clearance probe (#20) vs horizon-stabilized cockpit mouse look (#21).
+    // Terrain-only chase camera clearance probe (#20), subtle lean (F8), FOV (F7), shake/vibration (F10, F17) & crash cam (C15).
+    const float SafeDt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+    if (Camera && !bGarageMode)
+    {
+        const float BaseFov = bFirstPersonView ? 95.0f : 75.0f;
+        const float SpeedFrac = FMath::Clamp(GetSpeedKmh() / 100.0f, 0.0f, 1.0f);
+        const float TargetFov = bDynamicFovEnabled ? (BaseFov + SpeedFrac * 10.0f) : BaseFov;
+        CurrentFovDeg = FMath::FInterpTo(CurrentFovDeg, TargetFov, SafeDt, 6.0f);
+        Camera->SetFieldOfView(CurrentFovDeg);
+    }
+    else if (Camera && bGarageMode)
+    {
+        CurrentFovDeg = 75.0f;
+        Camera->SetFieldOfView(90.0f);
+    }
+
     if (SpringArm && !bGarageMode)
     {
-        if (bFirstPersonView)
+        // F10: subtle idle vibration fades smoothly above idle RPM.
+        float VibOffsetZ = 0.0f;
+        if (bVibrationEnabled && !bEngineStalled && CrashState == ECrashState::Riding)
         {
-            const float StabilizedRoll = FMath::Clamp(CurrentLeanDeg * 0.15f, -6.0f, 6.0f);
+            const float IdleFrac = 1.0f - FMath::Clamp((EngineRpm - 1050.0f) / 1800.0f, 0.0f, 1.0f);
+            IdleVibPhase += SafeDt * 42.0f;
+            VibOffsetZ = FMath::Sin(IdleVibPhase) * 0.45f * IdleFrac;
+        }
+        // F17: gentle camera shake for wobble, bumps, grip warning & peg scrape.
+        float ShakeX = 0.0f, ShakeZ = 0.0f;
+        ShakeAmp = FMath::FInterpTo(ShakeAmp, 0.0f, SafeDt, 4.5f);
+        const float ActiveShake = bCameraShakeEnabled ? FMath::Max(ShakeAmp, (IsGripWarningActive() || bPegScrapeActive) ? 0.14f : 0.0f) : 0.0f;
+        if (ActiveShake > 0.01f)
+        {
+            ShakeX = FMath::Sin(IdleVibPhase * 2.1f) * ActiveShake * 2.2f;
+            ShakeZ = FMath::Cos(IdleVibPhase * 1.7f) * ActiveShake * 2.2f;
+        }
+
+        if (bFirstPersonView && CrashState == ECrashState::Riding)
+        {
+            const float TargetRoll = bCameraLeanEnabled ? FMath::Clamp(CurrentLeanDeg * 0.22f, -9.0f, 9.0f) : 0.0f;
+            CurrentCamLeanDeg = FMath::FInterpTo(CurrentCamLeanDeg, TargetRoll, SafeDt, 8.0f);
             const float TargetPitch = FMath::Clamp(CurrentPitchDeg * 0.50f + FpLookPitchOffset - 12.0f, -45.0f, 18.0f);
             const float TargetYaw = GetActorRotation().Yaw + FpLookYawOffset;
-            SpringArm->SetWorldRotation(FRotator(TargetPitch, TargetYaw, StabilizedRoll));
+            SpringArm->SetRelativeLocation(FVector(-26.0f, ShakeX * 0.35f, 136.0f + VibOffsetZ * 0.5f + ShakeZ * 0.35f));
+            SpringArm->SetWorldRotation(FRotator(TargetPitch, TargetYaw, CurrentCamLeanDeg));
         }
         else if (GetWorld())
         {
+            // C15: during crash, pull chase camera out & slightly higher so it follows without clipping geometry.
+            const bool bCrashing = (CrashState != ECrashState::Riding);
+            const float DesiredArm = bCrashing ? FMath::Max(UserTargetArmLength, 440.0f) : UserTargetArmLength;
+            const FVector BaseSock = FVector(0.0f, ShakeX, (bCrashing ? 115.0f : 72.0f) + VibOffsetZ + ShakeZ);
+            SpringArm->SocketOffset = FMath::VInterpTo(SpringArm->SocketOffset, BaseSock, SafeDt, 8.0f);
+
+            const float TargetCamLean = (bCameraLeanEnabled && !bCrashing) ? FMath::Clamp(CurrentLeanDeg * 0.25f, -10.0f, 10.0f) : 0.0f;
+            CurrentCamLeanDeg = FMath::FInterpTo(CurrentCamLeanDeg, TargetCamLean, SafeDt, 7.0f);
+            if (!bCrashing)
+            {
+                FRotator CamRel = SpringArm->GetRelativeRotation();
+                CamRel.Roll = CurrentCamLeanDeg;
+                SpringArm->SetRelativeRotation(CamRel);
+            }
             const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
             const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
-            const FVector Desired = Pivot + CamDir * UserTargetArmLength;
+            const FVector Desired = Pivot + CamDir * DesiredArm;
             FHitResult CamHit;
             FCollisionQueryParams CamParams(SCENE_QUERY_STAT(ChaseCamTerrain), false, this);
-            float TargetLen = UserTargetArmLength;
+            float TargetLen = DesiredArm;
             if (GetWorld()->LineTraceSingleByChannel(CamHit, Pivot, Desired, ECC_Visibility, CamParams))
             {
-                TargetLen = FMath::Clamp(CamHit.Distance - 25.0f, 130.0f, UserTargetArmLength);
+                TargetLen = FMath::Clamp(CamHit.Distance - 25.0f, 130.0f, DesiredArm);
             }
-            SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetLen, FMath::Clamp(DeltaTime, 0.0f, 0.05f), 12.0f);
+            SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetLen, SafeDt, 12.0f);
         }
     }
 
@@ -869,9 +1028,47 @@ void ABikePawn::StepPhysics(float Dt)
         return;
     }
 
-    // Ramp keyboard throttle & steering over adjustable durations (#16; never 0 -> 100% in one frame).
-    RampedThrottle = FMath::FInterpConstantTo(RampedThrottle, ThrottleInput, Dt, 1.0f / FMath::Max(0.05f, ThrottleRampTimeSec));
-    RampedSteer = FMath::FInterpConstantTo(RampedSteer, FMath::Clamp(SteerInput * SteerSensitivity, -1.0f, 1.0f), Dt, 1.0f / FMath::Max(0.05f, SteerRampTimeSec));
+    // C8: after reset, ignore held throttle/brake/steer inputs until released.
+    if (bRequireInputReleaseAfterReset)
+    {
+        if (FMath::Abs(ThrottleInput) < 0.05f && FMath::Abs(SteerInput) < 0.05f && !bFrontBraking)
+        {
+            bRequireInputReleaseAfterReset = false;
+        }
+    }
+    const float EffThrottleIn = bRequireInputReleaseAfterReset ? 0.0f : ThrottleInput;
+    const float EffSteerIn = bRequireInputReleaseAfterReset ? 0.0f : SteerInput;
+    const bool EffFrontBraking = bRequireInputReleaseAfterReset ? false : bFrontBraking;
+
+    // F1/F3: ramp input smoothly from next fixed step; SteerAssist scales upright self-centering speed.
+    RampedThrottle = FMath::FInterpConstantTo(RampedThrottle, EffThrottleIn, Dt, 1.0f / FMath::Max(0.05f, ThrottleRampTimeSec));
+    const float TargetSteer = FMath::Clamp(EffSteerIn * SteerSensitivity, -1.0f, 1.0f);
+    const float SteerRateMult = FMath::Abs(EffSteerIn) < 0.05f ? SteerAssist : 1.0f;
+    RampedSteer = FMath::FInterpConstantTo(RampedSteer, TargetSteer, Dt, (1.0f / FMath::Max(0.05f, SteerRampTimeSec)) * SteerRateMult);
+
+    // F20: brief countersteer pulse on initial turn-in above 20 km/h.
+    const float CurSteerDir = FMath::Abs(EffSteerIn) > 0.25f ? FMath::Sign(EffSteerIn) : 0.0f;
+    if (CurSteerDir != 0.0f && CurSteerDir != PrevSteerDir && FMath::Abs(CurrentSpeedMps) > 5.5f && CrashState == ECrashState::Riding)
+    {
+        CountersteerTimer = 0.18f;
+        CountersteerSign = -CurSteerDir;
+    }
+    PrevSteerDir = CurSteerDir;
+    if (CountersteerTimer > 0.0f) { CountersteerTimer = FMath::Max(0.0f, CountersteerTimer - Dt); }
+
+    // F9: brief gear-change torque cut & pitch dip.
+    if (GearCutTimer > 0.0f) { GearCutTimer = FMath::Max(0.0f, GearCutTimer - Dt); }
+    ShiftPitchDipDeg = FMath::FInterpTo(ShiftPitchDipDeg, 0.0f, Dt, 12.0f);
+
+    // C23: recoverable wobble disturbance (decays 2x faster when easing off throttle/steer).
+    float WobbleSteerBiasDeg = 0.0f;
+    if (WobbleTimer > 0.0f && CrashState == ECrashState::Riding)
+    {
+        const bool bEasingOff = (FMath::Max(0.0f, EffThrottleIn) < 0.15f && FMath::Abs(EffSteerIn) < 0.20f);
+        WobbleTimer = FMath::Max(0.0f, WobbleTimer - Dt * (bEasingOff ? 2.2f : 0.85f));
+        WobblePhase += Dt * 19.0f;
+        WobbleSteerBiasDeg = FMath::Sin(WobblePhase) * WobbleAmpDeg * FMath::Clamp(WobbleTimer / 1.6f, 0.0f, 1.0f);
+    }
     // Smooth clutch lever travel with 0.30..0.70 biting zone (#12/#13).
     ClutchEngage = FMath::FInterpConstantTo(ClutchEngage, bClutchHeld ? 0.0f : 1.0f, Dt, bClutchHeld ? 8.0f : 3.0f);
     if (DownshiftJudderTimer > 0.0f)
@@ -988,6 +1185,30 @@ void ABikePawn::StepPhysics(float Dt)
     }
 
     const bool bGrounded = bFrontHit || bRearHit;
+    // C22: detect hard landing after airborne crest/ledge drop.
+    if (bWasAirborne && bGrounded && VerticalVelMps < -1.0f && !bGarageMode && CrashState == ECrashState::Riding)
+    {
+        const float LandKmh = FMath::Abs(VerticalVelMps) * 3.6f;
+        LastImpactKmh = LandKmh;
+        if (LandKmh > 25.0f)
+        {
+            EnterCrashState(FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f, LandKmh, HorizForward);
+        }
+        else if (LandKmh >= 10.0f)
+        {
+            WobbleTimer = 1.4f;
+            WobbleAmpDeg = 6.5f;
+            BumpFlashTimer = 1.1f;
+            ShakeAmp = FMath::Max(ShakeAmp, 0.50f);
+        }
+        else if (LandKmh >= 4.0f)
+        {
+            BumpFlashTimer = 0.6f;
+            ShakeAmp = FMath::Max(ShakeAmp, 0.16f);
+        }
+    }
+    bWasAirborne = !bGrounded;
+
     float SlopePitchDeg = CurrentPitchDeg;
     float PitchBiasCm = 0.0f;
     if (bFrontHit && bRearHit)
@@ -1014,6 +1235,11 @@ void ABikePawn::StepPhysics(float Dt)
         // Airborne over a crest: fall under gravity with a safe terminal cap.
         VerticalVelMps = FMath::Clamp(VerticalVelMps - Gravity * Dt, -18.0f, 12.0f);
         Location.Z += VerticalVelMps * 100.0f * Dt;
+    }
+    // C9: prevent any crash from throwing bike > 3 m above launch surface.
+    if (CrashState != ECrashState::Riding && bHasSlideGroundZ)
+    {
+        Location.Z = FMath::Min(Location.Z, CrashLaunchGroundZ + 300.0f);
     }
 
     const float SlopeRad = FMath::DegreesToRadians(SlopePitchDeg);
@@ -1045,28 +1271,62 @@ void ABikePawn::StepPhysics(float Dt)
         LongAccelMps2 = 0.0f;
         EngineRpm = FMath::FInterpTo(EngineRpm, IdleRpm, Dt, 5.0f);
     }
-    else if (bLowside)
+    else if (CrashState != ECrashState::Riding)
     {
-        // Slide to a stop lying flat, then auto-reset upright on the road.
-        LowsideTimer += Dt;
-        const float SlideDecel = Gravity * 0.55f;
-        CurrentSpeedMps = FMath::FInterpConstantTo(CurrentSpeedMps, 0.0f, Dt, SlideDecel);
-        CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, LowsideSide * 78.0f, Dt, 7.0f);
-        EngineRpm = FMath::FInterpTo(EngineRpm, IdleRpm, Dt, 6.0f);
+        // C24/C6/C7/C9: single crash state machine (Falling -> Sliding -> AtRest -> Resetting -> Riding).
+        CrashTimer += Dt;
+        bPegScrapeActive = false;
+        FrontBrakeForce = 0.0f;
+        RearBrakeForce = 0.0f;
+        EngineRpm = FMath::FInterpTo(EngineRpm, 0.0f, Dt, 5.0f);
         GripUsage = 1.0f;
-        if (LowsideTimer >= 2.2f)
+
+        if (CrashState == ECrashState::Falling)
         {
-            ResetFromLowside();
+            CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, LowsideSide * 78.0f, Dt, 8.5f);
+            const float SlideDecel = ComputeSlideDecelMps2(CurrentSurface);
+            CrashSlideSpeedMps = FMath::FInterpConstantTo(CrashSlideSpeedMps, 0.0f, Dt, SlideDecel * 0.65f);
+            CurrentSpeedMps = CrashSlideSpeedMps;
+            if (CrashTimer >= 0.35f)
+            {
+                CrashState = (CrashSlideSpeedMps > 0.15f) ? ECrashState::Sliding : ECrashState::AtRest;
+            }
+        }
+        else if (CrashState == ECrashState::Sliding)
+        {
+            CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, LowsideSide * 78.0f, Dt, 10.0f);
+            const float SlideDecel = ComputeSlideDecelMps2(CurrentSurface);
+            CrashSlideSpeedMps = FMath::FInterpConstantTo(CrashSlideSpeedMps, 0.0f, Dt, SlideDecel);
+            CurrentSpeedMps = CrashSlideSpeedMps;
+            if (CrashSlideSpeedMps <= 0.15f || CrashTimer >= 4.8f)
+            {
+                CrashSlideSpeedMps = 0.0f;
+                CurrentSpeedMps = 0.0f;
+                CrashState = ECrashState::AtRest;
+                AtRestTimer = 0.0f;
+            }
+        }
+        else if (CrashState == ECrashState::AtRest)
+        {
+            CurrentSpeedMps = 0.0f;
+            CrashSlideSpeedMps = 0.0f;
+            CurrentLeanDeg = LowsideSide * 78.0f;
+            AtRestTimer += Dt;
+            // C7: auto-reset after rest within 2.2..6.0 s window.
+            if ((CrashTimer >= 2.2f && AtRestTimer >= 1.2f) || CrashTimer >= 6.0f)
+            {
+                ResetFromLowside();
+            }
         }
     }
     else
     {
         // Separate Front (Space) and Rear (S while moving) brake levers with progressive ramp.
         const bool bRearBrakeInput = (RampedThrottle < -0.05f && CurrentSpeedMps > 0.8f);
-        const bool bWalkBackInput = (RampedThrottle < -0.05f && CurrentSpeedMps <= 0.8f && !bFrontBraking);
+        const bool bWalkBackInput = (RampedThrottle < -0.05f && CurrentSpeedMps <= 0.8f && !EffFrontBraking);
         const float PosThrottle = FMath::Max(0.0f, RampedThrottle);
 
-        FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, bFrontBraking ? 1.0f : 0.0f, Dt, bFrontBraking ? 3.8f : 7.0f);
+        FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, EffFrontBraking ? 1.0f : 0.0f, Dt, EffFrontBraking ? 3.8f : 7.0f);
         RearBrakeForce = FMath::FInterpConstantTo(RearBrakeForce, bRearBrakeInput ? 1.0f : 0.0f, Dt, bRearBrakeInput ? 4.5f : 7.0f);
 
         // Engine RPM from rear wheel speed in active gear (or free-rev when clutch pulled / stalled).
@@ -1105,9 +1365,9 @@ void ABikePawn::StepPhysics(float Dt)
             }
         }
 
-        // Drive & engine braking force at rear tire scaled by clutch biting point (#12).
+        // Drive & engine braking force at rear tire scaled by clutch biting point (#12) & shift torque cut (F9).
         float DriveForceN = 0.0f;
-        if (bGrounded && !bEngineStalled && ClutchTorqueFrac > 0.0f && CurrentGear > 0 && TotalRatio > 0.0f)
+        if (bGrounded && !bEngineStalled && GearCutTimer <= 0.0f && ClutchTorqueFrac > 0.0f && CurrentGear > 0 && TotalRatio > 0.0f)
         {
             if (FuelLiters > 0.0f && PosThrottle > 0.05f && EngineRpm < RedlineRpm - 60.0f)
             {
@@ -1181,7 +1441,12 @@ void ABikePawn::StepPhysics(float Dt)
             {
                 CurrentSpeedMps = 0.0f;
             }
-            CurrentSpeedMps = FMath::Clamp(CurrentSpeedMps, -1.8f, 38.0f);
+            // F22: when stopped on a slope (<18 deg), brake or rider's foot holds the bike without creeping.
+            if (bGrounded && PosThrottle < 0.05f && FMath::Abs(SlopePitchDeg) < 18.0f && FMath::Abs(CurrentSpeedMps) < 0.25f)
+            {
+                CurrentSpeedMps = 0.0f;
+            }
+            CurrentSpeedMps = FMath::Clamp(CurrentSpeedMps, -1.8f, 41.7f);
             LongAccelMps2 = (Dt > KINDA_SMALL_NUMBER) ? FMath::FInterpTo(LongAccelMps2, (CurrentSpeedMps - PrevSpeed) / Dt, Dt, 10.0f) : 0.0f;
         }
 
@@ -1192,9 +1457,11 @@ void ABikePawn::StepPhysics(float Dt)
         else if (BarId == TEXT("hb_cafe_clipon")) { BarLeverage = 1.20f; }
 
         const float SpeedAbs = FMath::Abs(CurrentSpeedMps);
-        const float RollSpeed = 4.6f * MassScale * BarLeverage;
+        const float RollSpeed = 4.6f * MassScale * BarLeverage * (FMath::Abs(EffSteerIn) < 0.05f ? SteerAssist : 1.0f);
         const float TargetLeanDeg = SpeedAbs > 1.2f ? RampedSteer * 40.0f * FMath::Clamp(SpeedAbs / 8.0f, 0.25f, 1.0f) : 0.0f;
         CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, TargetLeanDeg, Dt, RollSpeed);
+        // F21: footpeg scrape warning near lean limit.
+        bPegScrapeActive = (bGrounded && SpeedAbs > 4.0f && FMath::Abs(CurrentLeanDeg) >= 35.0f);
 
         if (SpeedAbs > 3.3f)
         {
@@ -1221,11 +1488,7 @@ void ABikePawn::StepPhysics(float Dt)
             GripOverLimitTimer += Dt;
             if (GripOverLimitTimer > 0.18f)
             {
-                bLowside = true;
-                LowsideTimer = 0.0f;
-                FrontBrakeForce = 0.0f;
-                RearBrakeForce = 0.0f;
-                LowsideSide = FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f;
+                EnterCrashState(FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f, SpeedAbs * 3.6f, HorizForward);
             }
         }
         else
@@ -1242,42 +1505,42 @@ void ABikePawn::StepPhysics(float Dt)
     LastRearTravelM = RearTravelM;
     const float JudderPitch = DownshiftJudderTimer > 0.0f ? FMath::Sin(DownshiftJudderTimer * 60.0f) * 0.55f : 0.0f;
     const float SuspensionPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM)), -1.5f, 1.5f);
-    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch + JudderPitch, Dt, 9.0f);
+    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch + JudderPitch + ShiftPitchDipDeg, Dt, 9.0f);
 
-    // Move first with wall-slide projection before rotating so sweeps never snag on sloped barriers.
+    // Move with swept substeps (<=25 cm per sweep) so 150 km/h hits never tunnel through thin walls (C1).
     SetActorLocation(Location, true);
-    const FVector MoveDelta = HorizForward * CurrentSpeedMps * 100.0f * Dt;
+    const FVector MoveDir = (CrashState == ECrashState::Falling || CrashState == ECrashState::Sliding) ? SlideDir : HorizForward;
+    const FVector MoveDelta = MoveDir * CurrentSpeedMps * 100.0f * Dt;
     if (!MoveDelta.IsNearlyZero())
     {
-        FHitResult MoveHit;
-        AddActorWorldOffset(MoveDelta, true, &MoveHit);
-        if (MoveHit.bBlockingHit)
+        const int32 SubSteps = FMath::Max(1, FMath::CeilToInt(MoveDelta.Size() / 25.0f));
+        const FVector StepDelta = MoveDelta / static_cast<float>(SubSteps);
+        for (int32 s = 0; s < SubSteps; ++s)
         {
-            // Head-on impact kills forward speed with speed-based consequences (#44, #73).
-            const float ImpactDot = FVector::DotProduct(HorizForward, MoveHit.Normal);
-            if (ImpactDot < -0.5f && CurrentSpeedMps > 0.0f)
+            FHitResult MoveHit;
+            AddActorWorldOffset(StepDelta, true, &MoveHit);
+            if (MoveHit.bBlockingHit)
             {
-                const float ImpactKmh = CurrentSpeedMps * 3.6f;
-                LastImpactKmh = ImpactKmh;
-                CurrentSpeedMps = 0.0f;
-                LongAccelMps2 = -8.0f;
-                if (ImpactKmh >= 50.0f)
+                if (CurrentSpeedMps > 0.0f)
                 {
-                    bLowside = true;
-                    LowsideTimer = 0.0f;
-                    FrontBrakeForce = 0.0f;
-                    RearBrakeForce = 0.0f;
-                    LowsideSide = 1.0f;
+                    if (CrashState == ECrashState::Riding)
+                    {
+                        HandleImpact(CurrentSpeedMps * 3.6f, MoveDir, MoveHit.Normal);
+                    }
+                    else
+                    {
+                        const FVector Deflect = FVector::VectorPlaneProject(SlideDir, FVector(MoveHit.Normal.X, MoveHit.Normal.Y, 0.0f).GetSafeNormal()).GetSafeNormal();
+                        if (!Deflect.IsNearlyZero()) { SlideDir = Deflect; }
+                        CrashSlideSpeedMps *= 0.5f;
+                        CurrentSpeedMps = CrashSlideSpeedMps;
+                    }
                 }
-                else if (ImpactKmh >= 20.0f)
+                const FVector Slide = FVector::VectorPlaneProject(StepDelta * (1.0f - MoveHit.Time), MoveHit.Normal);
+                if (!Slide.IsNearlyZero())
                 {
-                    BumpFlashTimer = 1.2f;
+                    AddActorWorldOffset(Slide, true);
                 }
-            }
-            const FVector Slide = FVector::VectorPlaneProject(MoveDelta * (1.0f - MoveHit.Time), MoveHit.Normal);
-            if (!Slide.IsNearlyZero())
-            {
-                AddActorWorldOffset(Slide, true);
+                break;
             }
         }
     }
@@ -1309,8 +1572,12 @@ void ABikePawn::StepPhysics(float Dt)
         // Visible rear shock compression clamped to factory +-45 mm (#34).
         RW->SetRelativeLocation(FVector(0.0f, 0.0f, LastRearTravelM * 100.0f));
     }
-    // Rotate the entire split front fork assembly + wheel + bar + headlamp + screen cleanly (#33).
-    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, (bGarageMode || bLowside) ? 0.0f : RampedSteer * 14.0f, Dt, 8.0f);
+    // F20: visible handlebar angle larger at low speed (26 deg), tiny at speed (3.5 deg), plus brief countersteer pulse.
+    const float SpeedKmhNow = FMath::Abs(CurrentSpeedMps) * 3.6f;
+    const float MaxBarDeg = FMath::Lerp(26.0f, 3.5f, FMath::Clamp((SpeedKmhNow - 8.0f) / 48.0f, 0.0f, 1.0f));
+    const float CounterDeg = CountersteerTimer > 0.0f ? CountersteerSign * 4.5f * (CountersteerTimer / 0.18f) : 0.0f;
+    const float TargetBarYaw = (bGarageMode || CrashState != ECrashState::Riding) ? 0.0f : FMath::Clamp(RampedSteer * MaxBarDeg + CounterDeg + WobbleSteerBiasDeg, -30.0f, 30.0f);
+    VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, TargetBarYaw, Dt, 10.0f);
     if (SteeringPivot)
     {
         SteeringPivot->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
@@ -1318,7 +1585,7 @@ void ABikePawn::StepPhysics(float Dt)
     if (RiderMesh && RiderMesh->IsVisible())
     {
         // Subtle body-english lean into corners relative to chassis roll.
-        RiderMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, bLowside ? 0.0f : CurrentLeanDeg * 0.14f));
+        RiderMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, CrashState != ECrashState::Riding ? 0.0f : CurrentLeanDeg * 0.14f));
     }
 
     if (ExhaustAudio && ExhaustAudio->IsPlaying())
@@ -1440,17 +1707,21 @@ void ABikePawn::StopBrake()
 
 void ABikePawn::ShiftUp()
 {
-    if (!bGarageMode && !bLowside && CurrentGear < 5)
+    if (!bGarageMode && CrashState == ECrashState::Riding && CurrentGear < 5)
     {
         ++CurrentGear;
+        GearCutTimer = 0.11f;
+        ShiftPitchDipDeg = -0.65f;
     }
 }
 
 void ABikePawn::ShiftDown()
 {
-    if (!bGarageMode && !bLowside && CurrentGear > 0)
+    if (!bGarageMode && CrashState == ECrashState::Riding && CurrentGear > 0)
     {
         --CurrentGear;
+        GearCutTimer = 0.09f;
+        ShiftPitchDipDeg = -0.45f;
         // Rough downshift without rev matching triggers brief rear-wheel judder (#14).
         if (!bClutchHeld && CurrentSpeedMps > 5.0f && RampedThrottle < 0.15f && CurrentGear > 0)
         {
@@ -1634,6 +1905,11 @@ void ABikePawn::PersistSettings()
             GI->AmbienceVolume = AmbienceVolume;
             GI->bTutorialSeen = bTutorialSeen;
             GI->BestCheckpointTimeSec = BestCheckpointTimeSec;
+            GI->SteerAssist = SteerAssist;
+            GI->bCameraShakeEnabled = bCameraShakeEnabled;
+            GI->bCameraLeanEnabled = bCameraLeanEnabled;
+            GI->bDynamicFovEnabled = bDynamicFovEnabled;
+            GI->bVibrationEnabled = bVibrationEnabled;
             GI->SaveUserState();
         }
     }
@@ -1761,6 +2037,37 @@ void ABikePawn::RestartEngine()
 void ABikePawn::AdjustSteerSensitivity(float Delta)
 {
     SteerSensitivity = FMath::Clamp(SteerSensitivity + Delta, 0.5f, 2.0f);
+    PersistSettings();
+}
+
+void ABikePawn::AdjustSteerAssist(float Delta)
+{
+    SteerAssist = FMath::Clamp(SteerAssist + Delta, 0.5f, 2.0f);
+    PersistSettings();
+}
+
+void ABikePawn::ToggleCameraShake()
+{
+    bCameraShakeEnabled = !bCameraShakeEnabled;
+    PersistSettings();
+}
+
+void ABikePawn::ToggleCameraLean()
+{
+    bCameraLeanEnabled = !bCameraLeanEnabled;
+    if (!bCameraLeanEnabled) { CurrentCamLeanDeg = 0.0f; }
+    PersistSettings();
+}
+
+void ABikePawn::ToggleDynamicFov()
+{
+    bDynamicFovEnabled = !bDynamicFovEnabled;
+    PersistSettings();
+}
+
+void ABikePawn::ToggleVibration()
+{
+    bVibrationEnabled = !bVibrationEnabled;
     PersistSettings();
 }
 
@@ -1893,7 +2200,8 @@ void ABikePawn::ToggleCameraView()
     }
     if (Camera)
     {
-        Camera->SetFieldOfView(bFirstPersonView ? 95.0f : 90.0f);
+        CurrentFovDeg = bFirstPersonView ? 95.0f : 75.0f;
+        Camera->SetFieldOfView(CurrentFovDeg);
     }
     if (RiderMesh)
     {
@@ -1917,19 +2225,33 @@ void ABikePawn::DismissTutorial()
     }
 }
 
+void ABikePawn::SimulateImpactWithNormalForTest(float SpeedKmh, const FVector& HitNormal)
+{
+    CurrentSpeedMps = SpeedKmh / 3.6f;
+    HandleImpact(SpeedKmh, GetActorForwardVector(), HitNormal);
+}
+
+void ABikePawn::SimulateLedgeLandingForTest(float VerticalSpeedMps)
+{
+    bWasAirborne = true;
+    VerticalVelMps = VerticalSpeedMps;
+    const float LandKmh = FMath::Abs(VerticalSpeedMps) * 3.6f;
+    LastImpactKmh = LandKmh;
+    if (LandKmh > 25.0f)
+    {
+        EnterCrashState(1.0f, LandKmh, GetActorForwardVector());
+    }
+    else if (LandKmh >= 10.0f)
+    {
+        WobbleTimer = 1.4f;
+        WobbleAmpDeg = 6.5f;
+        BumpFlashTimer = 1.1f;
+    }
+}
+
 void ABikePawn::SimulateHeadOnImpactForTest(float SpeedKmh)
 {
-    LastImpactKmh = SpeedKmh;
-    CurrentSpeedMps = 0.0f;
-    if (SpeedKmh >= 50.0f)
-    {
-        bLowside = true;
-        LowsideTimer = 0.0f;
-    }
-    else if (SpeedKmh >= 20.0f)
-    {
-        BumpFlashTimer = 1.2f;
-    }
+    SimulateImpactWithNormalForTest(SpeedKmh, -GetActorForwardVector());
 }
 
 void ABikePawn::ApplyAtmosphere(float Alpha)
@@ -1946,7 +2268,7 @@ void ABikePawn::ApplyAtmosphere(float Alpha)
     FLinearColor SkyColor(1.0f, 0.96f, 0.90f);
     float FogDensity = 0.0055f;
     FLinearColor FogColor(0.55f, 0.46f, 0.34f);
-    float WhiteTemp = 7250.0f, ExposureBias = 0.35f;
+    float WhiteTemp = 7250.0f, ExposureBias = 0.55f;
     FVector4 GainHi(1.10, 1.03, 0.90, 1.0), GainSh(0.91, 0.96, 1.07, 1.0);
     FVector4 Sat(1.08, 1.04, 1.02, 1.0);
     float Wetness = 0.0f;

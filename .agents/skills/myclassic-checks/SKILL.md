@@ -85,3 +85,5 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Log `GhatRoad BeginPlay: segs=... s10_hit=1 actor=GhatRoadActor...` in packaged `MyClassic.exe` after any road or packaging change.
 24. **Steerable front fork pivot sync (`#33`)**
     - `SteeringPivot` sits at `(39, 0, 90) cm` matching `SM_Classic350_FrontFork.fbx` exported origin `(0.39, 0.0, 0.90) m`. Always compute offsets for `Handlebar`, `Mirrors`, `Headlamp`, `Windshield`, and `FrontWheel` dynamically from `BaseBikeMesh->GetSocketTransform(...) - SteeringPivot->GetRelativeLocation()` so mirror combo matrices and wheel compression (`#34`) never drift.
+25. **Guard `les.new_level()` before `save_current_level()` (`C2` incident)**
+    - `LevelEditorSubsystem.new_level(path)` logs an error and **keeps the default startup map (`L_Garage`) open** if `path` already exists. Always check `does_asset_exist(path)` first (reuse & clear actors) and assert `get_editor_world().get_name() == expected_name` right before `save_current_level()`.
