@@ -1402,7 +1402,8 @@ void ABikePawn::AddLookPitch(float Value)
     }
     if (bFirstPersonView && !bGarageMode)
     {
-        FpLookPitchOffset = FMath::Clamp(FpLookPitchOffset + Value * 1.6f, -32.0f, 18.0f);
+        // UE MouseY is +1 moving up, and LookPitch Scale=-1.0 -> flip sign so mouse up raises FRotator::Pitch.
+        FpLookPitchOffset = FMath::Clamp(FpLookPitchOffset - Value * 1.6f, -32.0f, 18.0f);
         return;
     }
     AddControllerPitchInput(Value);
