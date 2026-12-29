@@ -471,8 +471,10 @@ private:
     float EngineVolume = 1.0f;
     float EffectsVolume = 1.0f;
     float AmbienceVolume = 1.0f;
-    // #21 first-person cockpit camera
+    // #21 first-person cockpit camera (horizon-stabilized + mouse head look)
     bool bFirstPersonView = false;
+    float FpLookYawOffset = 0.0f;
+    float FpLookPitchOffset = 0.0f;
     // #14 downshift rear-wheel judder without rev matching
     float DownshiftJudderTimer = 0.0f;
     // #73 speed-based collision feedback

@@ -573,6 +573,7 @@ void ABikePawn::SetGarageMode(bool bEnabled)
             {
                 SpringArm->bUsePawnControlRotation = true;
                 SpringArm->bEnableCameraLag = true;
+                SpringArm->bInheritRoll = true;
                 SpringArm->SetRelativeLocation(FVector::ZeroVector);
                 SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
                 SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
@@ -785,20 +786,30 @@ void ABikePawn::Tick(float DeltaTime)
         PhysicsAccumulator -= FixedDt;
     }
 
-    // Terrain-only chase camera clearance probe (#20): skipped in first-person cockpit mode (#21).
-    if (SpringArm && !bGarageMode && !bFirstPersonView && GetWorld())
+    // Terrain-only chase camera clearance probe (#20) vs horizon-stabilized cockpit mouse look (#21).
+    if (SpringArm && !bGarageMode)
     {
-        const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
-        const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
-        const FVector Desired = Pivot + CamDir * UserTargetArmLength;
-        FHitResult CamHit;
-        FCollisionQueryParams CamParams(SCENE_QUERY_STAT(ChaseCamTerrain), false, this);
-        float TargetLen = UserTargetArmLength;
-        if (GetWorld()->LineTraceSingleByChannel(CamHit, Pivot, Desired, ECC_Visibility, CamParams))
+        if (bFirstPersonView)
         {
-            TargetLen = FMath::Clamp(CamHit.Distance - 25.0f, 130.0f, UserTargetArmLength);
+            const float StabilizedRoll = FMath::Clamp(CurrentLeanDeg * 0.15f, -6.0f, 6.0f);
+            const float TargetPitch = FMath::Clamp(CurrentPitchDeg * 0.50f + FpLookPitchOffset - 12.0f, -45.0f, 18.0f);
+            const float TargetYaw = GetActorRotation().Yaw + FpLookYawOffset;
+            SpringArm->SetWorldRotation(FRotator(TargetPitch, TargetYaw, StabilizedRoll));
         }
-        SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetLen, FMath::Clamp(DeltaTime, 0.0f, 0.05f), 12.0f);
+        else if (GetWorld())
+        {
+            const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
+            const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
+            const FVector Desired = Pivot + CamDir * UserTargetArmLength;
+            FHitResult CamHit;
+            FCollisionQueryParams CamParams(SCENE_QUERY_STAT(ChaseCamTerrain), false, this);
+            float TargetLen = UserTargetArmLength;
+            if (GetWorld()->LineTraceSingleByChannel(CamHit, Pivot, Desired, ECC_Visibility, CamParams))
+            {
+                TargetLen = FMath::Clamp(CamHit.Distance - 25.0f, 130.0f, UserTargetArmLength);
+            }
+            SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetLen, FMath::Clamp(DeltaTime, 0.0f, 0.05f), 12.0f);
+        }
     }
 
     // Smooth time-of-day & monsoon atmosphere transitions (#53).
@@ -1017,6 +1028,7 @@ void ABikePawn::StepPhysics(float Dt)
             {
                 SpringArm->bUsePawnControlRotation = true;
                 SpringArm->bEnableCameraLag = true;
+                SpringArm->bInheritRoll = true;
                 SpringArm->SetRelativeLocation(FVector::ZeroVector);
                 SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
                 SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
@@ -1370,6 +1382,11 @@ void ABikePawn::AddLookYaw(float Value)
             return;
         }
     }
+    if (bFirstPersonView && !bGarageMode)
+    {
+        FpLookYawOffset = FMath::Clamp(FpLookYawOffset + Value * 1.8f, -65.0f, 65.0f);
+        return;
+    }
     AddControllerYawInput(Value);
 }
 
@@ -1382,6 +1399,11 @@ void ABikePawn::AddLookPitch(float Value)
         {
             return;
         }
+    }
+    if (bFirstPersonView && !bGarageMode)
+    {
+        FpLookPitchOffset = FMath::Clamp(FpLookPitchOffset + Value * 1.6f, -32.0f, 18.0f);
+        return;
     }
     AddControllerPitchInput(Value);
 }
@@ -1842,22 +1864,26 @@ void ABikePawn::ToggleCameraView()
         return;
     }
     bFirstPersonView = !bFirstPersonView;
+    FpLookYawOffset = 0.0f;
+    FpLookPitchOffset = 0.0f;
     if (SpringArm)
     {
         if (bFirstPersonView)
         {
-            // Place cockpit camera at rider eye point looking slightly down across tank, bars, mirrors & headlamp (#21).
+            // Place cockpit camera at rider eye point; Tick() keeps horizon level + applies mouse head look (#21).
             SpringArm->bUsePawnControlRotation = false;
             SpringArm->bEnableCameraLag = false;
+            SpringArm->bInheritRoll = false;
             SpringArm->TargetArmLength = 0.0f;
             SpringArm->SocketOffset = FVector::ZeroVector;
             SpringArm->SetRelativeLocation(FVector(-26.0f, 0.0f, 136.0f));
-            SpringArm->SetRelativeRotation(FRotator(-14.0f, 0.0f, 0.0f));
+            SpringArm->SetWorldRotation(FRotator(-12.0f, GetActorRotation().Yaw, 0.0f));
         }
         else
         {
             SpringArm->bUsePawnControlRotation = true;
             SpringArm->bEnableCameraLag = true;
+            SpringArm->bInheritRoll = true;
             SpringArm->SetRelativeLocation(FVector::ZeroVector);
             SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
             SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
