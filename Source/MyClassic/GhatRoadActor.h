@@ -31,6 +31,9 @@ public:
     /** Closest road deck transform (+Z raised safely above asphalt) for recover-to-road (#19). */
     FTransform GetClosestRoadTransform(const FVector& WorldPos) const;
 
+    /** Sampled world-XY centerline points for the lightweight UCanvas minimap (#82). */
+    void GetRoadPoints2D(TArray<FVector2D>& OutPoints, int32 NumSamples = 32) const;
+
     /** Dynamically adjusts M_Asphalt roughness range for dry (0) vs monsoon wet tarmac (1). */
     UFUNCTION(BlueprintCallable, Category = "Road|Weather")
     void SetWetness(float Wetness);

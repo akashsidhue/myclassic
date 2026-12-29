@@ -3,6 +3,8 @@
 #include "BikePawn.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "GhatRoadActor.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 
 namespace
@@ -275,6 +277,44 @@ void AGarageHUD::DrawHUD()
         if (bInGhats)
         {
             DrawButton(PX + 182.0f * UIScale, PY + 170.0f * UIScale, 172.0f * UIScale, 28.0f * UIScale, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            // Lightweight top-right UCanvas minimap showing ghat spline road & bike position (#82).
+            if (const AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AGhatRoadActor::StaticClass())))
+            {
+                TArray<FVector2D> Pts;
+                Road->GetRoadPoints2D(Pts, 32);
+                if (Pts.Num() >= 2)
+                {
+                    FVector2D MinP = Pts[0], MaxP = Pts[0];
+                    for (const FVector2D& P : Pts)
+                    {
+                        MinP.X = FMath::Min(MinP.X, P.X); MinP.Y = FMath::Min(MinP.Y, P.Y);
+                        MaxP.X = FMath::Max(MaxP.X, P.X); MaxP.Y = FMath::Max(MaxP.Y, P.Y);
+                    }
+                    const float Span = FMath::Max(1000.0f, FMath::Max(MaxP.X - MinP.X, MaxP.Y - MinP.Y));
+                    const float MW = 148.0f * UIScale;
+                    const float Pad = 14.0f * UIScale;
+                    const float MX = Canvas->SizeX - MW - 24.0f * UIScale;
+                    const float MY = 24.0f * UIScale;
+                    DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.86f), MX, MY, MW, MW);
+                    DrawRect(Gold, MX, MY, MW, 2.0f * UIScale);
+                    auto ToMap = [&](const FVector2D& W)
+                    {
+                        const float Scale = (MW - Pad * 2.0f) / Span;
+                        return FVector2D(MX + Pad + (W.X - MinP.X) * Scale, MY + MW - Pad - (W.Y - MinP.Y) * Scale);
+                    };
+                    for (int32 i = 1; i < Pts.Num(); ++i)
+                    {
+                        const FVector2D A = ToMap(Pts[i - 1]);
+                        const FVector2D B = ToMap(Pts[i]);
+                        DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.76f, 0.80f, 0.86f, 0.90f), 2.5f * UIScale);
+                    }
+                    const FVector BLoc = Bike->GetActorLocation();
+                    const FVector2D PlayerPt = ToMap(FVector2D(BLoc.X, BLoc.Y));
+                    const FVector Fwd = Bike->GetActorForwardVector();
+                    DrawLine(PlayerPt.X, PlayerPt.Y, PlayerPt.X + Fwd.X * 10.0f * UIScale, PlayerPt.Y - Fwd.Y * 10.0f * UIScale, Gold, 2.0f * UIScale);
+                    DrawRect(Gold, PlayerPt.X - 3.5f * UIScale, PlayerPt.Y - 3.5f * UIScale, 7.0f * UIScale, 7.0f * UIScale);
+                }
+            }
         }
 
         if (Bike->ShouldShowRefuelToast() || Bike->IsNearChaiTapri())

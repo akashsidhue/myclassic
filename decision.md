@@ -445,3 +445,10 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **`#36/#89` Settings & graphics presets (`GarageHUD`, `MyClassicGameInstance`):** Pause → `SETTINGS` panel with `km/h / mph`, steering sensitivity (`0.5–2.0x`), camera distance (`180–650 cm`), clutch mode, graphics preset (`LOW/MED/HIGH` via `UGameUserSettings::SetOverallScalabilityLevel`), and HUD extras toggle — all persisted in `Saved/MyClassicUser.ini`.
   - **`#100` `CONTRIBUTING.md`:** Setup (UE 5.4.4, MSVC `14.38`), test commands, adding bikes/mods, licensing & audio hygiene; linked from `README.md`.
 - **Verified:** `Build.bat MyClassicEditor` **11/11** (`10.66 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; UE automation suite (`MyClassic_P2AutoTests.log`): **6/6 `Result={Success}`** (including new `MyClassic.Physics.P2DriveSystems` verifying `#3, #4, #9, #10, #11, #12, #13, #35, #36, #49, #54, #89`).
+
+## D-054: Kilometre stones, speedbreaker warning signs (`#47`), spline minimap (`#82`), importer idempotency (`#94`)
+- **Decision:**
+  - **`#47` (`GhatRoadActor.cpp`):** Spawned Indian-highway kilometre stones every `100 m` (white base + yellow crown, `+4.75 m` shoulder) and yellow diamond warning signs (`Roll=45°`) `14 m` ahead of each speedbreaker (`s = 81, 221, 351 m`), reusing `/Engine/BasicShapes/Cube` + `M_EdgeWhite`/`M_CenterYellow` with zero new binary assets.
+  - **`#82` (`GhatRoadActor::GetRoadPoints2D`, `GarageHUD.cpp`):** Added top-right `148×148 px` `UCanvas` minimap in `L_WesternGhats` drawing the 32-point road spline polyline, gold player dot, and heading tick (zero VRAM/render target cost).
+  - **`#94`:** Verified `scripts/import_catalog_ue.py` twice headlessly against `/Game/Bikes/classic_350/Parts` (`AUDIT_94 before=27 after1=27 after2=27`, `AUDIT_94_PASS idempotent=True`).
+- **Verified:** `Build.bat MyClassicEditor` **7/7** (`6.76 s`, 0 errors/warnings); `MyClassic_Audit94.log`: `AUDIT_94_PASS`.

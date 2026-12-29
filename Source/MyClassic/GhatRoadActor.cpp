@@ -129,8 +129,69 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
             Bump->RegisterComponent();
             SpeedBreakers.Add(Bump);
         }
+
+        // Roadside kilometre stones (every 100 m) and speedbreaker warning signs (#47) on outer shoulder (+4.7 m).
+        UMaterialInterface* WhiteMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_EdgeWhite.M_EdgeWhite"));
+        auto SpawnProp = [&](const FVector& LocalPos, const FRotator& LocalRot, const FVector& Scale, UMaterialInterface* Mat)
+        {
+            UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+            Comp->SetMobility(EComponentMobility::Movable);
+            Comp->SetupAttachment(RoadSpline);
+            Comp->SetStaticMesh(CubeMesh);
+            Comp->SetRelativeLocation(LocalPos);
+            Comp->SetRelativeRotation(LocalRot);
+            Comp->SetRelativeScale3D(Scale);
+            Comp->SetCollisionProfileName(TEXT("BlockAll"));
+            Comp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+            if (Mat)
+            {
+                Comp->SetMaterial(0, Mat);
+            }
+            Comp->RegisterComponent();
+            SpeedBreakers.Add(Comp);
+        };
+
+        for (float D = 10000.0f; D < SplineLen - 2000.0f; D += 10000.0f)
+        {
+            const FVector Pos = RoadSpline->GetLocationAtDistanceAlongSpline(D, ESplineCoordinateSpace::Local);
+            const FRotator Rot = RoadSpline->GetRotationAtDistanceAlongSpline(D, ESplineCoordinateSpace::Local);
+            const FVector Right = FRotationMatrix(Rot).GetUnitAxis(EAxis::Y);
+            const FVector Base = Pos + Right * 475.0f;
+            SpawnProp(Base + FVector(0.0f, 0.0f, 22.0f), Rot, FVector(0.24f, 0.42f, 0.56f), WhiteMat);
+            SpawnProp(Base + FVector(0.0f, 0.0f, 58.0f), Rot, FVector(0.26f, 0.44f, 0.22f), YellowMat);
+        }
+        for (float D : BumpDists)
+        {
+            const float SignD = D - 1400.0f;
+            if (SignD <= 1000.0f || SignD >= SplineLen - 2000.0f)
+            {
+                continue;
+            }
+            const FVector Pos = RoadSpline->GetLocationAtDistanceAlongSpline(SignD, ESplineCoordinateSpace::Local);
+            const FRotator Rot = RoadSpline->GetRotationAtDistanceAlongSpline(SignD, ESplineCoordinateSpace::Local);
+            const FVector Right = FRotationMatrix(Rot).GetUnitAxis(EAxis::Y);
+            const FVector Base = Pos + Right * 465.0f;
+            SpawnProp(Base + FVector(0.0f, 0.0f, 90.0f), Rot, FVector(0.09f, 0.09f, 1.90f), WhiteMat);
+            SpawnProp(Base + FVector(0.0f, 0.0f, 185.0f), FRotator(0.0f, Rot.Yaw, 45.0f), FVector(0.06f, 0.58f, 0.58f), YellowMat);
+        }
     }
     WetAsphaltMID = nullptr;
+}
+
+void AGhatRoadActor::GetRoadPoints2D(TArray<FVector2D>& OutPoints, int32 NumSamples) const
+{
+    OutPoints.Reset();
+    if (!RoadSpline || NumSamples < 2)
+    {
+        return;
+    }
+    const float Len = RoadSpline->GetSplineLength();
+    for (int32 i = 0; i < NumSamples; ++i)
+    {
+        const float D = (Len * i) / (NumSamples - 1);
+        const FVector P = RoadSpline->GetLocationAtDistanceAlongSpline(D, ESplineCoordinateSpace::World);
+        OutPoints.Add(FVector2D(P.X, P.Y));
+    }
 }
 
 bool AGhatRoadActor::IsPointOnShoulder(const FVector& WorldPos) const
