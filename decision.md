@@ -416,3 +416,20 @@ Every technical and design decision is recorded here with the **reason** it was 
   - `#42` (`MyClassic_P1_42_43_90.log`): `spawn_z=190.0 deck_z=89.5 clearance_cm=100.5`.
   - `#43` (`MyClassic_P1_42_43_90.log`, `MyClassic_SpikeScan.log`): `242` samples, `len_m=485.9`, `gaps=0`, zero spikes on rideable road (`s=2.0..484 m`; single `56.5 cm` step is behind start edge `s=0.0->2.0 m`).
   - `#90`: `round_trips=10/10`, 0 errors.
+
+## D-052: `#24` mesh fixes recooked, `#62` idle FFT check, and `#84–86/#91` standalone 1080p baseline harness
+- **Context:** User requested completing all remaining P1 items (`#45, #62, #84, #85, #86, #91, #98`).
+- **Decision:**
+  - Recooked `MyClassic.exe` (`23.33 s`, `ExitCode=0`, `587` packages, `155.68 MB` Oodle pak) to include commit `8f210fd` (`#24` seat piping + bash plate lugs).
+  - Added `scripts/run_p1_perf_check.ps1` (launches packaged `MyClassic.exe`, samples `nvidia-smi` VRAM + game process RAM every second, parses UE CSV `FrameTime` without failing on duplicate columns).
+  - **`#45` proposed targets (awaiting user sign-off; baseline from `D-046`):**
+    - `0–60 km/h`: **5.93 s** (target `5.5–6.5 s`)
+    - `0–100 km/h`: **18.03 s** (target `17–19 s`)
+    - Top speed: **112.9 km/h** (target `110–115 km/h`)
+    - `60–0 km/h` braking: **20.47 m** ABS ON / **19.34 m** ABS OFF (target `<= 22 m`)
+- **Verified (RTX 4060 Laptop 8 GB, 1920×1080 DX12 SM6 Lumen, `L_WesternGhats`, windowed):**
+  - 45 s run (`Profile(20261229_163429).csv`, `4,754` steady frames): **`118.9 FPS` avg** (`8.41 ms`), **`103.3 FPS` 1% low** (`9.68 ms`), `PhysicalUsedMB`: `1,491.5 / 1,494.1 MB` (`+2.6 MB`), `GameThread`: `1.47 ms`, `RenderThread`: `8.14 ms`.
+  - 20 s run (`Profile(20261229_163654).csv`, `1,939` steady frames): **`117.9 FPS` avg**, **`100.2 FPS` 1% low**, **Peak VRAM: `2,869 MB`** (`< 7,168 MB`), `Crashed: False`.
+  - Standalone log: `Audio ApplyBikeSpec: sound=SFX_Classic350_Idle playing=1`, 0 crashes / 0 missing assets / 0 shader compile errors.
+  - `#62` WAV/FFT audit (`SFX_Classic350_Idle.wav`): `44.1 kHz, 5.95 s, peak=-2.5 dBFS, rms=-16.7 dBFS, DC=0.00000, clipped=0, seam_jump=0.0009, 2–6 kHz harshness=0.0%` (`99.2%` energy `< 250 Hz`).
+  - Kept `#45, #62, #84, #85, #86, #91, #98` **unticked** honestly until user confirms ears, targets, full 5/30-min ridden runs, standalone check, and trademark decision.
