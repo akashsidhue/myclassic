@@ -85,7 +85,8 @@ void AGarageHUD::DrawHUD()
                 TEXT("F                     Horn"),
                 TEXT("P                     Refuel & Rest at Chai Tapri"),
                 TEXT("G                     Toggle Garage / Ride Mode"),
-                TEXT("H / N / R             Headlamp / Time of Day / Monsoon"),
+                TEXT("H / N / R             Headlamp (Off/Lo/Hi) / Time / Monsoon"),
+                TEXT("Z / X / I             Left / Right Indicator / Restart (Stall)"),
                 TEXT("M                     Toggle Motion Blur"),
                 TEXT("Backspace             Recover Bike to Nearest Road"),
                 TEXT("Esc                   Pause / Resume"),
@@ -99,6 +100,48 @@ void AGarageHUD::DrawHUD()
             }
             DrawButton(X + 22.0f * UIScale, Y + H - 48.0f * UIScale, 160.0f * UIScale, 32.0f * UIScale, TEXT("BACK"), TEXT("PauseBack"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
         }
+        else if (bShowSettings)
+        {
+            const float W = 430.0f * UIScale;
+            const float H = 370.0f * UIScale;
+            const float X = (Canvas->SizeX - W) * 0.5f;
+            const float Y = (Canvas->SizeY - H) * 0.5f;
+            DrawRect(FLinearColor(0.04f, 0.045f, 0.055f, 0.96f), X, Y, W, H);
+            DrawRect(Gold, X, Y, W, 3.0f * UIScale);
+            DrawText(TEXT("SETTINGS"), Gold, X + 22.0f * UIScale, Y + 18.0f * UIScale, Font, 1.25f * UIScale);
+            float SY = Y + 60.0f * UIScale;
+            const float RowH = 42.0f * UIScale;
+            // Units (#36)
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+                Bike->IsUsingMph() ? TEXT("SPEED UNITS: mph") : TEXT("SPEED UNITS: km/h"),
+                TEXT("SetUnits"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
+            SY += RowH;
+            // Steering sensitivity (#36)
+            DrawText(FString::Printf(TEXT("STEER SENS: %.1fx"), Bike->GetSteerSensitivity()), FLinearColor::White, X + 22.0f * UIScale, SY + 7.0f * UIScale, Font, 0.96f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("-"), TEXT("SetSteerDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("+"), TEXT("SetSteerInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            SY += RowH;
+            // Camera distance (#36)
+            DrawText(FString::Printf(TEXT("CAM DIST: %.0f cm"), Bike->GetCameraDistanceCm()), FLinearColor::White, X + 22.0f * UIScale, SY + 7.0f * UIScale, Font, 0.96f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("-"), TEXT("SetCamDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("+"), TEXT("SetCamInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            SY += RowH;
+            // Manual clutch (#12/#13)
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+                Bike->IsManualClutchEnabled() ? TEXT("CLUTCH MODE: MANUAL (I=Restart)") : TEXT("CLUTCH MODE: AUTO (Beginner)"),
+                TEXT("SetClutch"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
+            SY += RowH;
+            // Graphics preset (#89)
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+                FString::Printf(TEXT("GRAPHICS PRESET: %s"), *Bike->GetGraphicsPresetLabel()),
+                TEXT("SetGraphics"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
+            SY += RowH;
+            // HUD extras (#77)
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+                Bike->IsShowingTelemetryExtras() ? TEXT("HUD EXTRAS: ON") : TEXT("HUD EXTRAS: OFF"),
+                TEXT("PauseHudExtras"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
+            DrawButton(X + 22.0f * UIScale, Y + H - 46.0f * UIScale, 160.0f * UIScale, 32.0f * UIScale, TEXT("BACK"), TEXT("PauseBack"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
+        }
         else
         {
             const float W = 340.0f * UIScale;
@@ -110,15 +153,14 @@ void AGarageHUD::DrawHUD()
             DrawText(TEXT("PAUSED"), Gold, X + 24.0f * UIScale, Y + 18.0f * UIScale, Font, 1.35f * UIScale);
             DrawButton(X + 24.0f * UIScale, Y + 64.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("RESUME  (Esc)"), TEXT("PauseResume"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
             DrawButton(X + 24.0f * UIScale, Y + 114.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("CONTROLS"), TEXT("PauseControls"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
-            DrawButton(X + 24.0f * UIScale, Y + 164.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale,
-                Bike->IsShowingTelemetryExtras() ? TEXT("HUD EXTRAS: ON") : TEXT("HUD EXTRAS: OFF"),
-                TEXT("PauseHudExtras"), FLinearColor(0.28f, 0.32f, 0.38f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 164.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("SETTINGS"), TEXT("PauseSettings"), FLinearColor(0.28f, 0.32f, 0.38f, 0.96f));
             DrawButton(X + 24.0f * UIScale, Y + 214.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, bInGhats ? TEXT("GARAGE MAP") : TEXT("RIDE GHATS"), bInGhats ? TEXT("GoGarage") : TEXT("GoGhats"), FLinearColor(0.45f, 0.28f, 0.14f, 0.96f));
             DrawButton(X + 24.0f * UIScale, Y + 264.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("QUIT GAME"), TEXT("PauseQuit"), FLinearColor(0.62f, 0.12f, 0.10f, 0.96f));
         }
         return;
     }
     bShowControls = false;
+    bShowSettings = false;
 
     if (!Bike->IsGarageMode())
     {
@@ -148,13 +190,28 @@ void AGarageHUD::DrawHUD()
 
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
-        const FString ClutchTag = Bike->IsClutchHeld() ? TEXT(" CL") : TEXT("");
+        const FString ClutchTag = Bike->IsEngineStalled() ? TEXT(" STALL(I)") : (Bike->IsClutchHeld() ? TEXT(" CL") : TEXT(""));
         const bool bShowExtras = Bike->IsShowingTelemetryExtras();
+        const float DispSpeed = Bike->IsUsingMph() ? Bike->GetSpeedKmh() * 0.621371f : Bike->GetSpeedKmh();
+        const TCHAR* UnitStr = Bike->IsUsingMph() ? TEXT("mph") : TEXT("km/h");
         const FString LeanStr = bShowExtras ? FString::Printf(TEXT("  |  R%.0f° P%.0f°"), Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()) : TEXT("");
         DrawText(
-            FString::Printf(TEXT("%.0f km/h  |  G%s%s%s%s"),
-                Bike->GetSpeedKmh(), *GearStr, *AutoTag, *ClutchTag, *LeanStr),
+            FString::Printf(TEXT("%.0f %s  |  G%s%s%s%s"),
+                DispSpeed, UnitStr, *GearStr, *AutoTag, *ClutchTag, *LeanStr),
             Gold, PX + 14.0f * UIScale, PY + 12.0f * UIScale, Font, 1.08f * UIScale);
+        // Blinking turn indicator arrows (#35)
+        if (Bike->GetIndicatorState() != 0 && Bike->IsIndicatorBlinkOn())
+        {
+            const FLinearColor Amber(1.0f, 0.65f, 0.08f, 1.0f);
+            if (Bike->GetIndicatorState() < 0)
+            {
+                DrawText(TEXT("<<<"), Amber, PX + PW - 68.0f * UIScale, PY + 12.0f * UIScale, Font, 1.1f * UIScale);
+            }
+            else
+            {
+                DrawText(TEXT(">>>"), Amber, PX + PW - 68.0f * UIScale, PY + 12.0f * UIScale, Font, 1.1f * UIScale);
+            }
+        }
 
         // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
         const float RpmFrac = FMath::Clamp(0.05f + 0.95f * ((Bike->GetEngineRpm() - 1050.0f) / 5450.0f), 0.05f, 1.0f);
@@ -201,15 +258,18 @@ void AGarageHUD::DrawHUD()
             case ERoadSurface::Grass:      SurfTag = TEXT("GRS"); break;
             default: break;
         }
+        const TCHAR* HlTag = TEXT("OFF");
+        if (Bike->GetHeadlampMode() == 1) { HlTag = TEXT("LO"); }
+        else if (Bike->GetHeadlampMode() == 2) { HlTag = TEXT("HI"); }
         DrawText(
             FString::Printf(TEXT("%s  |  %s  |  HL:%s  |  MB:%s"),
                 *Bike->GetTimeOfDayLabel(),
                 SurfTag,
-                Bike->IsHeadlampEnabled() ? TEXT("ON") : TEXT("OFF"),
+                HlTag,
                 Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
             FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f * UIScale, PY + 110.0f * UIScale, Font, 0.86f * UIScale);
         DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 128.0f * UIScale, Font, 0.72f * UIScale);
-        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Lt | F Horn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.72f * UIScale);
+        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Beam | Z/X Ind | F Horn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.72f * UIScale);
 
         DrawButton(PX + 14.0f * UIScale, PY + 170.0f * UIScale, 156.0f * UIScale, 28.0f * UIScale, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
@@ -301,19 +361,35 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
     if (BoxName == TEXT("PauseResume"))
     {
         bShowControls = false;
+        bShowSettings = false;
         Bike->SetPaused(false);
         return;
     }
     if (BoxName == TEXT("PauseControls"))
     {
         bShowControls = true;
+        bShowSettings = false;
+        return;
+    }
+    if (BoxName == TEXT("PauseSettings"))
+    {
+        bShowSettings = true;
+        bShowControls = false;
         return;
     }
     if (BoxName == TEXT("PauseBack"))
     {
         bShowControls = false;
+        bShowSettings = false;
         return;
     }
+    if (BoxName == TEXT("SetUnits")) { Bike->ToggleSpeedUnits(); return; }
+    if (BoxName == TEXT("SetSteerDec")) { Bike->AdjustSteerSensitivity(-0.1f); return; }
+    if (BoxName == TEXT("SetSteerInc")) { Bike->AdjustSteerSensitivity(0.1f); return; }
+    if (BoxName == TEXT("SetCamDec")) { Bike->AdjustCameraDistance(-25.0f); return; }
+    if (BoxName == TEXT("SetCamInc")) { Bike->AdjustCameraDistance(25.0f); return; }
+    if (BoxName == TEXT("SetClutch")) { Bike->ToggleManualClutch(); return; }
+    if (BoxName == TEXT("SetGraphics")) { Bike->CycleGraphicsPreset(); return; }
     if (BoxName == TEXT("PauseHudExtras"))
     {
         Bike->ToggleTelemetryExtras();

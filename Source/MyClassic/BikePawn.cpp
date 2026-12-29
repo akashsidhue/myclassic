@@ -13,6 +13,7 @@
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GhatRoadActor.h"
@@ -109,14 +110,23 @@ void ABikePawn::BeginPlay()
         TimeOfDayIndex = FMath::Clamp(GI->TimeOfDayIndex, 0, 4);
         bMonsoonEnabled = GI->bMonsoonEnabled;
         bHeadlampEnabled = GI->bHeadlampEnabled;
+        HeadlampMode = FMath::Clamp(GI->HeadlampMode, 0, 2);
+        bHeadlampEnabled = (HeadlampMode > 0);
         bShowTelemetryExtras = GI->bShowTelemetryExtras;
+        SteerSensitivity = FMath::Clamp(GI->SteerSensitivity, 0.5f, 2.0f);
+        UserTargetArmLength = FMath::Clamp(GI->CameraDistanceCm, 180.0f, 650.0f);
+        if (SpringArm)
+        {
+            SpringArm->TargetArmLength = UserTargetArmLength;
+        }
+        bUseMph = GI->bUseMph;
+        GraphicsPreset = FMath::Clamp(GI->GraphicsPreset, 0, 2);
+        bManualClutch = GI->bManualClutch;
+        ApplyGraphicsPreset();
     }
 
     // Never leave headlamp beam lit while inspecting inside the Garage.
-    if (HeadlampLight)
-    {
-        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
-    }
+    UpdateHeadlampBeam();
     UpdateVehicleLights();
     ApplyAtmosphere();
 
@@ -159,6 +169,9 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("InteractTapri"), IE_Pressed, this, &ABikePawn::InteractTapri);
     PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Pressed, this, &ABikePawn::StartClutch);
     PlayerInputComponent->BindAction(TEXT("Clutch"), IE_Released, this, &ABikePawn::StopClutch);
+    PlayerInputComponent->BindAction(TEXT("IndicatorLeft"), IE_Pressed, this, &ABikePawn::ToggleIndicatorLeft);
+    PlayerInputComponent->BindAction(TEXT("IndicatorRight"), IE_Pressed, this, &ABikePawn::ToggleIndicatorRight);
+    PlayerInputComponent->BindAction(TEXT("Starter"), IE_Pressed, this, &ABikePawn::RestartEngine);
     PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
     PlayerInputComponent->BindAction(TEXT("PauseMenu"), IE_Pressed, this, &ABikePawn::TogglePauseMenu).bExecuteWhenPaused = true;
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
@@ -597,10 +610,7 @@ void ABikePawn::ApplyInputMode()
             PC->SetInputMode(FInputModeGameOnly());
         }
     }
-    if (HeadlampLight)
-    {
-        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
-    }
+    UpdateHeadlampBeam();
     UpdateVehicleLights();
     UpdateMotionBlur();
 }
@@ -745,7 +755,23 @@ void ABikePawn::StepPhysics(float Dt)
 
     // Ramp keyboard throttle & steering over adjustable durations (#16; never 0 -> 100% in one frame).
     RampedThrottle = FMath::FInterpConstantTo(RampedThrottle, ThrottleInput, Dt, 1.0f / FMath::Max(0.05f, ThrottleRampTimeSec));
-    RampedSteer = FMath::FInterpConstantTo(RampedSteer, SteerInput, Dt, 1.0f / FMath::Max(0.05f, SteerRampTimeSec));
+    RampedSteer = FMath::FInterpConstantTo(RampedSteer, FMath::Clamp(SteerInput * SteerSensitivity, -1.0f, 1.0f), Dt, 1.0f / FMath::Max(0.05f, SteerRampTimeSec));
+    // Smooth clutch lever travel with 0.30..0.70 biting zone (#12/#13).
+    ClutchEngage = FMath::FInterpConstantTo(ClutchEngage, bClutchHeld ? 0.0f : 1.0f, Dt, bClutchHeld ? 8.0f : 3.0f);
+    if (IndicatorState != 0)
+    {
+        IndicatorBlinkTimer += Dt;
+        if (IndicatorBlinkTimer >= 0.42f)
+        {
+            IndicatorBlinkTimer = 0.0f;
+            IndicatorBlinkOn = !IndicatorBlinkOn;
+        }
+    }
+    else
+    {
+        IndicatorBlinkTimer = 0.0f;
+        IndicatorBlinkOn = false;
+    }
 
     constexpr float Gravity = 9.81f;
     constexpr float WheelbaseM = 1.39f;
@@ -887,9 +913,18 @@ void ABikePawn::StepPhysics(float Dt)
         FrontBrakeForce = FMath::FInterpConstantTo(FrontBrakeForce, bFrontBraking ? 1.0f : 0.0f, Dt, bFrontBraking ? 3.8f : 7.0f);
         RearBrakeForce = FMath::FInterpConstantTo(RearBrakeForce, bRearBrakeInput ? 1.0f : 0.0f, Dt, bRearBrakeInput ? 4.5f : 7.0f);
 
-        // Engine RPM from rear wheel speed in active gear (or free-rev when clutch is pulled).
+        // Engine RPM from rear wheel speed in active gear (or free-rev when clutch pulled / stalled).
         const float TotalRatio = GearRatios[FMath::Clamp(CurrentGear, 0, 5)] * PrimaryFinalRatio;
-        if (!bClutchHeld && CurrentGear > 0 && TotalRatio > 0.0f)
+        const float ClutchTorqueFrac = FMath::Clamp((ClutchEngage - 0.25f) / 0.45f, 0.0f, 1.0f);
+        if (bManualClutch && !bEngineStalled && ClutchEngage > 0.72f && CurrentGear > 0 && CurrentSpeedMps < 1.8f && PosThrottle < 0.08f)
+        {
+            bEngineStalled = true;
+        }
+        if (bEngineStalled || FuelLiters <= 0.0f)
+        {
+            EngineRpm = FMath::FInterpTo(EngineRpm, 0.0f, Dt, 4.5f);
+        }
+        else if (ClutchTorqueFrac > 0.5f && CurrentGear > 0 && TotalRatio > 0.0f)
         {
             const float WheelRpm = (FMath::Max(0.0f, CurrentSpeedMps) / (TWO_PI * RearWheelRadiusM)) * 60.0f;
             const float TargetRpm = FMath::Clamp(WheelRpm * TotalRatio, IdleRpm, RedlineRpm);
@@ -902,7 +937,7 @@ void ABikePawn::StepPhysics(float Dt)
         }
 
         // Optional auto-shift (toggle with T).
-        if (bAutoShift && !bClutchHeld && CurrentGear > 0)
+        if (bAutoShift && !bEngineStalled && ClutchTorqueFrac > 0.5f && CurrentGear > 0)
         {
             if (EngineRpm > 5400.0f && CurrentGear < 5 && PosThrottle > 0.2f)
             {
@@ -914,19 +949,19 @@ void ABikePawn::StepPhysics(float Dt)
             }
         }
 
-        // Drive & engine braking force at rear tire (disengaged on clutch hold or empty tank).
+        // Drive & engine braking force at rear tire scaled by clutch biting point (#12).
         float DriveForceN = 0.0f;
-        if (bGrounded && !bClutchHeld && CurrentGear > 0 && TotalRatio > 0.0f)
+        if (bGrounded && !bEngineStalled && ClutchTorqueFrac > 0.0f && CurrentGear > 0 && TotalRatio > 0.0f)
         {
             if (FuelLiters > 0.0f && PosThrottle > 0.05f && EngineRpm < RedlineRpm - 60.0f)
             {
-                const float WheelTorque = EvaluateEngineTorqueNm(EngineRpm) * TotalRatio * DrivetrainEff * PosThrottle;
+                const float WheelTorque = EvaluateEngineTorqueNm(EngineRpm) * TotalRatio * DrivetrainEff * PosThrottle * ClutchTorqueFrac;
                 DriveForceN = WheelTorque / RearWheelRadiusM;
             }
             else if (CurrentSpeedMps > 1.2f)
             {
                 // Authentic single-cylinder engine braking when rolling off throttle.
-                const float EngBrakeTorque = (2.2f + 0.0022f * EngineRpm) * TotalRatio * 0.65f;
+                const float EngBrakeTorque = (2.2f + 0.0022f * EngineRpm) * TotalRatio * 0.65f * ClutchTorqueFrac;
                 DriveForceN = -EngBrakeTorque / RearWheelRadiusM;
             }
         }
@@ -1047,6 +1082,8 @@ void ABikePawn::StepPhysics(float Dt)
     // Nose-dive on braking: RearTravelM < FrontTravelM gives negative Pitch (front drops, rear rises).
     const float FrontTravelM = FMath::Clamp(-LongAccelMps2 * 0.0085f, -0.065f, 0.065f);
     const float RearTravelM = FMath::Clamp(LongAccelMps2 * 0.0060f, -0.045f, 0.045f);
+    LastFrontTravelM = FrontTravelM;
+    LastRearTravelM = RearTravelM;
     const float SuspensionPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM)), -1.5f, 1.5f);
     CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch, Dt, 9.0f);
 
@@ -1250,10 +1287,7 @@ void ABikePawn::ToggleMotionBlur()
         GI->bMotionBlurEnabled = bMotionBlurEnabled;
         GI->SaveUserState();
     }
-    if (HeadlampLight)
-    {
-        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
-    }
+    UpdateHeadlampBeam();
     UpdateVehicleLights();
     UpdateMotionBlur();
 }
@@ -1341,21 +1375,80 @@ void ABikePawn::UpdateRiderMeshForBar()
     }
 }
 
+void ABikePawn::UpdateHeadlampBeam()
+{
+    if (!HeadlampLight)
+    {
+        return;
+    }
+    const bool bOn = !bGarageMode && HeadlampMode > 0;
+    HeadlampLight->SetVisibility(bOn);
+    if (HeadlampMode == 2) // High beam (#54)
+    {
+        HeadlampLight->SetIntensity(3800.0f);
+        HeadlampLight->SetAttenuationRadius(11000.0f);
+        HeadlampLight->SetInnerConeAngle(18.0f);
+        HeadlampLight->SetOuterConeAngle(42.0f);
+        HeadlampLight->SetRelativeRotation(FRotator(-2.5f, 0.0f, 0.0f));
+    }
+    else // Low beam (#54)
+    {
+        HeadlampLight->SetIntensity(1600.0f);
+        HeadlampLight->SetAttenuationRadius(4500.0f);
+        HeadlampLight->SetInnerConeAngle(16.0f);
+        HeadlampLight->SetOuterConeAngle(32.0f);
+        HeadlampLight->SetRelativeRotation(FRotator(-8.0f, 0.0f, 0.0f));
+    }
+}
+
 void ABikePawn::UpdateVehicleLights()
 {
-    const bool bLightsOn = !bGarageMode && bHeadlampEnabled;
+    const bool bLightsOn = !bGarageMode && HeadlampMode > 0;
     const bool bBraking = !bGarageMode && (FrontBrakeForce > 0.05f || RearBrakeForce > 0.05f);
     if (HeadlampLensMID)
     {
-        HeadlampLensMID->SetScalarParameterValue(TEXT("EmissiveScale"), bLightsOn ? 1.0f : 0.0f);
+        HeadlampLensMID->SetScalarParameterValue(TEXT("EmissiveScale"), bLightsOn ? (HeadlampMode == 2 ? 2.2f : 1.0f) : 0.0f);
     }
     if (SignalAmberMID)
     {
-        SignalAmberMID->SetScalarParameterValue(TEXT("EmissiveScale"), bLightsOn ? 0.45f : 0.0f);
+        const float AmberVal = (IndicatorState != 0)
+            ? (IndicatorBlinkOn ? 2.8f : 0.0f)
+            : (bLightsOn ? 0.45f : 0.0f);
+        SignalAmberMID->SetScalarParameterValue(TEXT("EmissiveScale"), AmberVal);
     }
     if (TailLampMID)
     {
         TailLampMID->SetScalarParameterValue(TEXT("EmissiveScale"), bBraking ? 4.5f : (bLightsOn ? 0.9f : 0.25f));
+    }
+}
+
+void ABikePawn::PersistSettings()
+{
+    if (UWorld* World = GetWorld())
+    {
+        if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
+        {
+            GI->HeadlampMode = HeadlampMode;
+            GI->bHeadlampEnabled = (HeadlampMode > 0);
+            GI->SteerSensitivity = SteerSensitivity;
+            GI->CameraDistanceCm = UserTargetArmLength;
+            GI->bUseMph = bUseMph;
+            GI->GraphicsPreset = GraphicsPreset;
+            GI->bManualClutch = bManualClutch;
+            GI->SaveUserState();
+        }
+    }
+}
+
+void ABikePawn::ApplyGraphicsPreset()
+{
+    if (GEngine)
+    {
+        if (UGameUserSettings* Settings = GEngine->GetGameUserSettings())
+        {
+            Settings->SetOverallScalabilityLevel(FMath::Clamp(GraphicsPreset, 0, 2));
+            Settings->ApplySettings(false);
+        }
     }
 }
 
@@ -1369,21 +1462,21 @@ void ABikePawn::CycleTimeOfDay()
     if (TimeOfDayIndex == 1 || TimeOfDayIndex == 2)
     {
         bHeadlampEnabled = true;
+        if (HeadlampMode == 0) { HeadlampMode = 1; }
     }
     else if (TimeOfDayIndex == 0 || TimeOfDayIndex == 4)
     {
         bHeadlampEnabled = bMonsoonEnabled;
+        HeadlampMode = bMonsoonEnabled ? FMath::Max(1, HeadlampMode) : 0;
     }
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
         GI->TimeOfDayIndex = TimeOfDayIndex;
         GI->bHeadlampEnabled = bHeadlampEnabled;
+        GI->HeadlampMode = HeadlampMode;
         GI->SaveUserState();
     }
-    if (HeadlampLight)
-    {
-        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
-    }
+    UpdateHeadlampBeam();
     UpdateVehicleLights();
     ApplyAtmosphere();
 }
@@ -1399,21 +1492,21 @@ void ABikePawn::ToggleMonsoon()
     {
         bHeadlampBeforeMonsoon = bHeadlampEnabled;
         bHeadlampEnabled = true;
+        if (HeadlampMode == 0) { HeadlampMode = 1; }
     }
     else
     {
         bHeadlampEnabled = bHeadlampBeforeMonsoon;
+        HeadlampMode = bHeadlampEnabled ? FMath::Max(1, HeadlampMode) : 0;
     }
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
         GI->bMonsoonEnabled = bMonsoonEnabled;
         GI->bHeadlampEnabled = bHeadlampEnabled;
+        GI->HeadlampMode = HeadlampMode;
         GI->SaveUserState();
     }
-    if (HeadlampLight)
-    {
-        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
-    }
+    UpdateHeadlampBeam();
     UpdateVehicleLights();
     ApplyAtmosphere();
 }
@@ -1424,17 +1517,85 @@ void ABikePawn::ToggleHeadlamp()
     {
         return;
     }
-    bHeadlampEnabled = !bHeadlampEnabled;
-    if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
-    {
-        GI->bHeadlampEnabled = bHeadlampEnabled;
-        GI->SaveUserState();
-    }
-    if (HeadlampLight)
-    {
-        HeadlampLight->SetVisibility(!bGarageMode && bHeadlampEnabled);
-    }
+    HeadlampMode = (HeadlampMode + 1) % 3; // OFF -> LOW -> HIGH -> OFF (#54)
+    bHeadlampEnabled = (HeadlampMode > 0);
+    PersistSettings();
+    UpdateHeadlampBeam();
     UpdateVehicleLights();
+}
+
+void ABikePawn::ToggleIndicatorLeft()
+{
+    IndicatorState = (IndicatorState == -1) ? 0 : -1;
+    IndicatorBlinkTimer = 0.0f;
+    IndicatorBlinkOn = (IndicatorState != 0);
+    UpdateVehicleLights();
+}
+
+void ABikePawn::ToggleIndicatorRight()
+{
+    IndicatorState = (IndicatorState == 1) ? 0 : 1;
+    IndicatorBlinkTimer = 0.0f;
+    IndicatorBlinkOn = (IndicatorState != 0);
+    UpdateVehicleLights();
+}
+
+void ABikePawn::ToggleManualClutch()
+{
+    bManualClutch = !bManualClutch;
+    if (!bManualClutch)
+    {
+        bEngineStalled = false;
+    }
+    PersistSettings();
+}
+
+void ABikePawn::RestartEngine()
+{
+    if (FuelLiters > 0.0f && (bClutchHeld || CurrentGear == 0 || CurrentSpeedMps < 0.2f))
+    {
+        bEngineStalled = false;
+        EngineRpm = FMath::Max(EngineRpm, 1050.0f);
+    }
+}
+
+void ABikePawn::AdjustSteerSensitivity(float Delta)
+{
+    SteerSensitivity = FMath::Clamp(SteerSensitivity + Delta, 0.5f, 2.0f);
+    PersistSettings();
+}
+
+void ABikePawn::AdjustCameraDistance(float DeltaCm)
+{
+    UserTargetArmLength = FMath::Clamp(UserTargetArmLength + DeltaCm, 180.0f, 650.0f);
+    if (SpringArm)
+    {
+        SpringArm->TargetArmLength = UserTargetArmLength;
+    }
+    PersistSettings();
+}
+
+void ABikePawn::ToggleSpeedUnits()
+{
+    bUseMph = !bUseMph;
+    PersistSettings();
+}
+
+void ABikePawn::CycleGraphicsPreset()
+{
+    GraphicsPreset = (GraphicsPreset + 1) % 3;
+    ApplyGraphicsPreset();
+    PersistSettings();
+}
+
+FString ABikePawn::GetGraphicsPresetLabel() const
+{
+    switch (GraphicsPreset)
+    {
+        case 0: return TEXT("LOW");
+        case 1: return TEXT("MED");
+        default: return TEXT("HIGH");
+    }
 }
 
 void ABikePawn::SoundHorn()

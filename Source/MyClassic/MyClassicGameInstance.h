@@ -40,7 +40,29 @@ public:
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Lights")
     bool bHeadlampEnabled = false;
 
+    /** 0=OFF, 1=LOW, 2=HIGH (#54). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Lights")
+    int32 HeadlampMode = 0;
+
     /** Toggle grip, lean, brake & ABS extras on the Ride HUD (#77). */
     UPROPERTY(BlueprintReadWrite, Category = "Bike|HUD")
     bool bShowTelemetryExtras = true;
+
+    /** Settings persisted across restarts (#36, #89, #12). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    float SteerSensitivity = 1.0f;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    float CameraDistanceCm = 340.0f;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bUseMph = false;
+
+    /** 0=LOW, 1=MED, 2=HIGH overall scalability (#89). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    int32 GraphicsPreset = 2;
+
+    /** Optional manual clutch mode with biting point & stalling (#12/#13). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bManualClutch = false;
 };

@@ -34,6 +34,8 @@ Open-source, non-commercial **open-world** 3D motorcycle riding and real-world m
 python tests/validate_catalog.py
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for MSVC `14.38` setup, running UE automation tests, and adding bikes or mods.
+
 ## Roadmap
 
 1. **Garage + real 3D Classic 350 base** (free CC0/CC-BY `.glb`/`.fbx` split to the 12 sockets, Poly Haven workshop HDRI, exhaust audio loops).

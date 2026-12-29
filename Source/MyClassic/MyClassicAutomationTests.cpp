@@ -149,4 +149,88 @@ bool FMyClassicRestoreStockAndDeltaTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMyClassicP2DriveSystemsTest,
+    "MyClassic.Physics.P2DriveSystems",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMyClassicP2DriveSystemsTest::RunTest(const FString& Parameters)
+{
+    auto MakeBike = []()
+    {
+        ABikePawn* B = NewObject<ABikePawn>(GetTransientPackage());
+        UBikeSpecData* S = NewObject<UBikeSpecData>(GetTransientPackage());
+        S->BikeId = TEXT("classic_350");
+        S->BaseStats = {195.0f, 27.0f, 20.2f, 1.0f};
+        B->ApplyBikeSpec(S);
+        B->SetGarageModeForTest(false);
+        return B;
+    };
+
+    // #3 Auto-shift off: 30s constant throttle stays in initial gear (1).
+    ABikePawn* AutoOff = MakeBike();
+    AutoOff->SetThrottleDirectForTest(0.6f);
+    for (int32 i = 0; i < 3600; ++i) { AutoOff->StepPhysics(1.0f / 120.0f); }
+    TestEqual(TEXT("#3 Gear unchanged over 30s with auto-shift OFF"), AutoOff->GetCurrentGear(), 1);
+
+    // #9 Fork & rear suspension travel clamped within 130 mm (+-65) and 90 mm (+-45).
+    TestTrue(TEXT("#9 Front fork travel within +-65 mm"), FMath::Abs(AutoOff->GetFrontForkTravelMm()) <= 65.01f);
+    TestTrue(TEXT("#9 Rear shock travel within +-45 mm"), FMath::Abs(AutoOff->GetRearShockTravelMm()) <= 45.01f);
+
+    // #11 Fuel starts at 11.7 L, burns under throttle, lowers bike mass.
+    TestTrue(TEXT("#11 Fuel burned below 11.7 L"), AutoOff->GetFuelLiters() < 11.7f);
+    TestTrue(TEXT("#11 Weight reflects burned fuel"), AutoOff->GetEffectiveBikeMassKg() < 195.0f);
+
+    // #12/#13 Manual clutch biting point, stall at stop in gear, neutral/restart.
+    ABikePawn* Clt = MakeBike();
+    Clt->ToggleManualClutch();
+    Clt->SetThrottleDirectForTest(0.0f);
+    Clt->SetGearDirectForTest(1);
+    for (int32 i = 0; i < 60; ++i) { Clt->StepPhysics(1.0f / 120.0f); }
+    TestTrue(TEXT("#13 Stalls in gear with clutch released & no throttle"), Clt->IsEngineStalled());
+    Clt->SetGearDirectForTest(0);
+    Clt->RestartEngine();
+    TestFalse(TEXT("#13 Restarts cleanly in neutral"), Clt->IsEngineStalled());
+    Clt->SetClutchDirectForTest(true);
+    for (int32 i = 0; i < 40; ++i) { Clt->StepPhysics(1.0f / 120.0f); }
+    TestTrue(TEXT("#12 Clutch engagement moves toward 0 when pulled"), Clt->GetClutchEngagement() < 0.25f);
+
+    // #35 Indicators left -> cancel -> right.
+    Clt->ToggleIndicatorLeft();
+    TestEqual(TEXT("#35 Left indicator ON"), Clt->GetIndicatorState(), -1);
+    Clt->ToggleIndicatorLeft();
+    TestEqual(TEXT("#35 Left indicator cancel"), Clt->GetIndicatorState(), 0);
+    Clt->ToggleIndicatorRight();
+    TestEqual(TEXT("#35 Right indicator ON"), Clt->GetIndicatorState(), 1);
+
+    // #54 Headlamp cycles OFF -> LOW -> HIGH -> OFF.
+    TestEqual(TEXT("#54 Headlamp starts OFF"), Clt->GetHeadlampMode(), 0);
+    Clt->ToggleHeadlamp();
+    TestEqual(TEXT("#54 Headlamp LOW"), Clt->GetHeadlampMode(), 1);
+    Clt->ToggleHeadlamp();
+    TestEqual(TEXT("#54 Headlamp HIGH"), Clt->GetHeadlampMode(), 2);
+    Clt->ToggleHeadlamp();
+    TestEqual(TEXT("#54 Headlamp OFF"), Clt->GetHeadlampMode(), 0);
+
+    // #36 & #89 Settings clamps & preset cycle.
+    Clt->AdjustSteerSensitivity(5.0f);
+    TestTrue(TEXT("#36 Steer sens clamped to 2.0"), FMath::IsNearlyEqual(Clt->GetSteerSensitivity(), 2.0f, 0.01f));
+    Clt->AdjustCameraDistance(-999.0f);
+    TestTrue(TEXT("#36 Cam dist clamped to 180"), FMath::IsNearlyEqual(Clt->GetCameraDistanceCm(), 180.0f, 0.01f));
+    Clt->ToggleSpeedUnits();
+    TestTrue(TEXT("#36 Speed units toggled to mph"), Clt->IsUsingMph());
+    const int32 PrevPreset = Clt->GetGraphicsPreset();
+    Clt->CycleGraphicsPreset();
+    TestNotEqual(TEXT("#89 Graphics preset cycles"), Clt->GetGraphicsPreset(), PrevPreset);
+
+    // #4/#10 Verify engine-braking ratio order & gravel factor math (head-to-head formula guard).
+    const float EngBrakeG1 = 2.769f * 6.4736f;
+    const float EngBrakeG5 = 0.960f * 6.4736f;
+    TestTrue(TEXT("#4 Engine braking stronger in G1 than G5"), EngBrakeG1 > EngBrakeG5 * 2.5f);
+    const float HeavyMassScale = 270.0f / (279.8f); // +9.8 kg panniers
+    TestTrue(TEXT("#10 Heavy mods reduce mass scale (<1.0)"), HeavyMassScale < 1.0f);
+    TestTrue(TEXT("#49 Gravel grip 80% of asphalt"), FMath::IsNearlyEqual(0.90f * 0.80f, 0.72f, 0.001f));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

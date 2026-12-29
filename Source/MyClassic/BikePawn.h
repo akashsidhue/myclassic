@@ -141,10 +141,94 @@ public:
     bool IsMonsoonEnabled() const { return bMonsoonEnabled; }
 
     UFUNCTION(BlueprintPure, Category = "Bike|Lights")
-    bool IsHeadlampEnabled() const { return bHeadlampEnabled; }
+    bool IsHeadlampEnabled() const { return HeadlampMode > 0; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Lights")
+    int32 GetHeadlampMode() const { return HeadlampMode; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Lights")
+    void ToggleHeadlamp();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Lights")
+    int32 GetIndicatorState() const { return IndicatorState; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Lights")
+    bool IsIndicatorBlinkOn() const { return IndicatorBlinkOn; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Lights")
+    void ToggleIndicatorLeft();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Lights")
+    void ToggleIndicatorRight();
 
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     bool IsClutchHeld() const { return bClutchHeld; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetClutchEngagement() const { return ClutchEngage; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsManualClutchEnabled() const { return bManualClutch; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void ToggleManualClutch();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsEngineStalled() const { return bEngineStalled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void RestartEngine();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    float GetSteerSensitivity() const { return SteerSensitivity; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void AdjustSteerSensitivity(float Delta);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    float GetCameraDistanceCm() const { return UserTargetArmLength; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void AdjustCameraDistance(float DeltaCm);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    bool IsUsingMph() const { return bUseMph; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void ToggleSpeedUnits();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    int32 GetGraphicsPreset() const { return GraphicsPreset; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    void CycleGraphicsPreset();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    FString GetGraphicsPresetLabel() const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetFrontForkTravelMm() const { return LastFrontTravelM * 1000.0f; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetRearShockTravelMm() const { return LastRearTravelM * 1000.0f; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetThrottleDirectForTest(float Value) { ThrottleInput = FMath::Clamp(Value, -1.0f, 1.0f); }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetGearDirectForTest(int32 Gear) { CurrentGear = FMath::Clamp(Gear, 0, 5); }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetFuelDirectForTest(float Liters) { FuelLiters = FMath::Clamp(Liters, 0.0f, 13.0f); }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetClutchDirectForTest(bool bHeld) { bClutchHeld = bHeld; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SetGarageModeForTest(bool bEnabled) { bGarageMode = bEnabled; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetEffectiveBikeMassKg() const { return FMath::Max(50.0f, CurrentStats.WeightKg + (FuelLiters - 11.7f) * 0.74f); }
 
     UFUNCTION(BlueprintPure, Category = "Bike|World")
     bool IsNearChaiTapri() const { return bNearChaiTapri; }
@@ -230,13 +314,15 @@ private:
     void ToggleMotionBlur();
     void CycleTimeOfDay();
     void ToggleMonsoon();
-    void ToggleHeadlamp();
     void SoundHorn();
     void InteractTapri();
     void StartClutch();
     void StopClutch();
     void UpdateMotionBlur();
+    void UpdateHeadlampBeam();
     void UpdateVehicleLights();
+    void PersistSettings();
+    void ApplyGraphicsPreset();
     void UpdateMirrorAttachment();
     void UpdateRiderMeshForBar();
     void ApplyAtmosphere();
@@ -295,9 +381,21 @@ private:
     int32 TimeOfDayIndex = 0;
     bool bMonsoonEnabled = false;
     bool bHeadlampEnabled = false;
+    int32 HeadlampMode = 0; // 0=OFF, 1=LOW, 2=HIGH (#54)
     bool bHeadlampBeforeMonsoon = false;
+    int32 IndicatorState = 0; // -1=Left, 0=Off, +1=Right (#35)
+    float IndicatorBlinkTimer = 0.0f;
+    bool IndicatorBlinkOn = false;
     bool bShowTelemetryExtras = true;
+    bool bManualClutch = false; // Optional biting point & stalling (#12/#13)
+    float ClutchEngage = 1.0f;  // 0=pulled, 1=engaged; 0.30..0.70 biting zone
+    bool bEngineStalled = false;
     bool bClutchHeld = false;
+    float SteerSensitivity = 1.0f;
+    bool bUseMph = false;
+    int32 GraphicsPreset = 2; // 0=LOW, 1=MED, 2=HIGH (#89)
+    float LastFrontTravelM = 0.0f;
+    float LastRearTravelM = 0.0f;
     bool bNearChaiTapri = false;
     float TapriToastTimer = 0.0f;
     TWeakObjectPtr<AActor> CachedChaiTapri;

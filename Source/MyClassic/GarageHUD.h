@@ -16,4 +16,5 @@ public:
 
 private:
     bool bShowControls = false;
+    bool bShowSettings = false;
 };

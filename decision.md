@@ -435,3 +435,13 @@ Every technical and design decision is recorded here with the **reason** it was 
   - Standalone log: `Audio ApplyBikeSpec: sound=SFX_Classic350_Idle playing=1`, 0 crashes / 0 missing assets / 0 shader compile errors.
   - `#62` WAV/FFT audit (`SFX_Classic350_Idle.wav`): `44.1 kHz, 5.95 s, peak=-2.5 dBFS, rms=-16.7 dBFS, DC=0.00000, clipped=0, seam_jump=0.0009, 2–6 kHz harshness=0.0%` (`99.2%` energy `< 250 Hz`).
   - Kept `#45, #62, #84, #85, #86, #91, #98` **unticked** honestly until user confirms ears, targets, full 5/30-min ridden runs, standalone check, and trademark decision.
+
+## D-053: P2 batch — manual clutch/stall/restart, gamepad, turn indicators, high/low beam, settings, graphics presets, `CONTRIBUTING.md`
+- **Decision:**
+  - **`#12/#13` Manual clutch biting point & stall/restart (`BikePawn.h/.cpp`):** Smooth `ClutchEngage` (`0.25..0.70` biting zone) scaling drive & engine braking; optional `CLUTCH MODE: AUTO/MANUAL` persisted in `MyClassicUser.ini`; stalls below `1.8 m/s` in gear with clutch released and no throttle; restart with `I` (`Starter`) in neutral/clutch-in.
+  - **`#17` Analog gamepad (`Config/DefaultInput.ini`):** Right/Left triggers for throttle/rear brake, Left stick X for steering, Right stick for camera, `A`/Cross front brake, bumpers shift, Menu pause.
+  - **`#35` Turn indicators (`Z`/`X`):** `0.42 s` blink pulsing `SignalAmberMID` + Ride HUD `<<<` / `>>>` arrows.
+  - **`#54` Headlamp High/Low beam (`H`):** 3-state `OFF -> LOW (1600 lm, -8°, 45 m) -> HIGH (3800 lm, -2.5°, 110 m)`.
+  - **`#36/#89` Settings & graphics presets (`GarageHUD`, `MyClassicGameInstance`):** Pause → `SETTINGS` panel with `km/h / mph`, steering sensitivity (`0.5–2.0x`), camera distance (`180–650 cm`), clutch mode, graphics preset (`LOW/MED/HIGH` via `UGameUserSettings::SetOverallScalabilityLevel`), and HUD extras toggle — all persisted in `Saved/MyClassicUser.ini`.
+  - **`#100` `CONTRIBUTING.md`:** Setup (UE 5.4.4, MSVC `14.38`), test commands, adding bikes/mods, licensing & audio hygiene; linked from `README.md`.
+- **Verified:** `Build.bat MyClassicEditor` **11/11** (`10.66 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; UE automation suite (`MyClassic_P2AutoTests.log`): **6/6 `Result={Success}`** (including new `MyClassic.Physics.P2DriveSystems` verifying `#3, #4, #9, #10, #11, #12, #13, #35, #36, #49, #54, #89`).

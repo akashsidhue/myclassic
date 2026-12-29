@@ -34,7 +34,13 @@ void UMyClassicGameInstance::SaveUserState() const
     GConfig->SetInt(TEXT("Settings"), TEXT("TimeOfDay"), TimeOfDayIndex, Path);
     GConfig->SetBool(TEXT("Settings"), TEXT("Monsoon"), bMonsoonEnabled, Path);
     GConfig->SetBool(TEXT("Settings"), TEXT("Headlamp"), bHeadlampEnabled, Path);
+    GConfig->SetInt(TEXT("Settings"), TEXT("HeadlampMode"), HeadlampMode, Path);
     GConfig->SetBool(TEXT("Settings"), TEXT("ShowTelemetryExtras"), bShowTelemetryExtras, Path);
+    GConfig->SetFloat(TEXT("Settings"), TEXT("SteerSensitivity"), SteerSensitivity, Path);
+    GConfig->SetFloat(TEXT("Settings"), TEXT("CameraDistanceCm"), CameraDistanceCm, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("UseMph"), bUseMph, Path);
+    GConfig->SetInt(TEXT("Settings"), TEXT("GraphicsPreset"), GraphicsPreset, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("ManualClutch"), bManualClutch, Path);
     GConfig->Flush(false, Path);
 }
 
@@ -61,5 +67,19 @@ void UMyClassicGameInstance::LoadUserState()
     TimeOfDayIndex = FMath::Clamp(TimeOfDayIndex, 0, 4);
     GConfig->GetBool(TEXT("Settings"), TEXT("Monsoon"), bMonsoonEnabled, Path);
     GConfig->GetBool(TEXT("Settings"), TEXT("Headlamp"), bHeadlampEnabled, Path);
+    if (!GConfig->GetInt(TEXT("Settings"), TEXT("HeadlampMode"), HeadlampMode, Path))
+    {
+        HeadlampMode = bHeadlampEnabled ? 1 : 0;
+    }
+    HeadlampMode = FMath::Clamp(HeadlampMode, 0, 2);
+    bHeadlampEnabled = (HeadlampMode > 0);
     GConfig->GetBool(TEXT("Settings"), TEXT("ShowTelemetryExtras"), bShowTelemetryExtras, Path);
+    GConfig->GetFloat(TEXT("Settings"), TEXT("SteerSensitivity"), SteerSensitivity, Path);
+    SteerSensitivity = FMath::Clamp(SteerSensitivity, 0.5f, 2.0f);
+    GConfig->GetFloat(TEXT("Settings"), TEXT("CameraDistanceCm"), CameraDistanceCm, Path);
+    CameraDistanceCm = FMath::Clamp(CameraDistanceCm, 180.0f, 650.0f);
+    GConfig->GetBool(TEXT("Settings"), TEXT("UseMph"), bUseMph, Path);
+    GConfig->GetInt(TEXT("Settings"), TEXT("GraphicsPreset"), GraphicsPreset, Path);
+    GraphicsPreset = FMath::Clamp(GraphicsPreset, 0, 2);
+    GConfig->GetBool(TEXT("Settings"), TEXT("ManualClutch"), bManualClutch, Path);
 }
