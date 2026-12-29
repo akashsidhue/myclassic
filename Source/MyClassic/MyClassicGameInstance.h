@@ -75,4 +75,11 @@ public:
 
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Audio")
     float AmbienceVolume = 1.0f;
+
+    /** First-ride tutorial dismissed flag (#80) & best ghat checkpoint run (#74). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Gameplay")
+    bool bTutorialSeen = false;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Gameplay")
+    float BestCheckpointTimeSec = 0.0f;
 };

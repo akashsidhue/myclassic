@@ -125,6 +125,8 @@ void ABikePawn::BeginPlay()
         EngineVolume = FMath::Clamp(GI->EngineVolume, 0.0f, 1.0f);
         EffectsVolume = FMath::Clamp(GI->EffectsVolume, 0.0f, 1.0f);
         AmbienceVolume = FMath::Clamp(GI->AmbienceVolume, 0.0f, 1.0f);
+        bTutorialSeen = GI->bTutorialSeen;
+        BestCheckpointTimeSec = FMath::Max(0.0f, GI->BestCheckpointTimeSec);
         if (ExhaustAudio)
         {
             ExhaustAudio->SetVolumeMultiplier(EngineVolume);
@@ -179,6 +181,9 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("IndicatorLeft"), IE_Pressed, this, &ABikePawn::ToggleIndicatorLeft);
     PlayerInputComponent->BindAction(TEXT("IndicatorRight"), IE_Pressed, this, &ABikePawn::ToggleIndicatorRight);
     PlayerInputComponent->BindAction(TEXT("Starter"), IE_Pressed, this, &ABikePawn::RestartEngine);
+    PlayerInputComponent->BindAction(TEXT("ToggleCameraView"), IE_Pressed, this, &ABikePawn::ToggleCameraView);
+    PlayerInputComponent->BindAction(TEXT("ResetCheckpointRun"), IE_Pressed, this, &ABikePawn::ResetCheckpointRun);
+    PlayerInputComponent->BindAction(TEXT("DismissTutorial"), IE_Pressed, this, &ABikePawn::DismissTutorial);
     PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
     PlayerInputComponent->BindAction(TEXT("PauseMenu"), IE_Pressed, this, &ABikePawn::TogglePauseMenu).bExecuteWhenPaused = true;
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
@@ -599,8 +604,8 @@ void ABikePawn::ApplyInputMode()
 {
     if (RiderMesh)
     {
-        // Hide rider in Garage Mode so mods remain fully visible; show seated rider while riding.
-        RiderMesh->SetVisibility(!bGarageMode);
+        // Hide rider in Garage or First-Person cockpit view so mods/bars stay unobstructed (#21).
+        RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
     }
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
@@ -734,8 +739,8 @@ void ABikePawn::Tick(float DeltaTime)
         PhysicsAccumulator -= FixedDt;
     }
 
-    // Terrain-only chase camera clearance probe (#20): pulls arm inward over hills without collapsing on bike mesh.
-    if (SpringArm && !bGarageMode && GetWorld())
+    // Terrain-only chase camera clearance probe (#20): skipped in first-person cockpit mode (#21).
+    if (SpringArm && !bGarageMode && !bFirstPersonView && GetWorld())
     {
         const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
         const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
@@ -748,6 +753,53 @@ void ABikePawn::Tick(float DeltaTime)
             TargetLen = FMath::Clamp(CamHit.Distance - 25.0f, 130.0f, UserTargetArmLength);
         }
         SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetLen, FMath::Clamp(DeltaTime, 0.0f, 0.05f), 12.0f);
+    }
+
+    // Smooth time-of-day & monsoon atmosphere transitions (#53).
+    if (GetWorld() && GetWorld()->GetMapName().Contains(TEXT("WesternGhats")))
+    {
+        ApplyAtmosphere(FMath::Clamp(DeltaTime * 1.4f, 0.0f, 1.0f));
+    }
+
+    // #74 Timed ghat checkpoint progression (s = 100, 200, 300, 400 m) & #80 auto-dismiss tutorial after 30 m.
+    if (!bGarageMode && !bPaused)
+    {
+        RideDistanceM += FMath::Abs(CurrentSpeedMps) * FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+        if (!bTutorialSeen && RideDistanceM > 30.0f)
+        {
+            DismissTutorial();
+        }
+        if (GetWorld() && GetWorld()->GetMapName().Contains(TEXT("WesternGhats")))
+        {
+            if (const AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AGhatRoadActor::StaticClass())))
+            {
+                const float DistM = Road->GetDistanceAlongRoadM(GetActorLocation());
+                if (!bCheckpointRunActive && DistM > 20.0f && DistM < 90.0f && CheckpointIndex < 4)
+                {
+                    bCheckpointRunActive = true;
+                    CheckpointElapsedSec = 0.0f;
+                    CheckpointIndex = 0;
+                }
+                if (bCheckpointRunActive)
+                {
+                    CheckpointElapsedSec += FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+                    static const float TargetsM[4] = {100.0f, 200.0f, 300.0f, 400.0f};
+                    if (CheckpointIndex < 4 && DistM >= TargetsM[CheckpointIndex])
+                    {
+                        ++CheckpointIndex;
+                        if (CheckpointIndex >= 4)
+                        {
+                            bCheckpointRunActive = false;
+                            if (BestCheckpointTimeSec <= 0.0f || CheckpointElapsedSec < BestCheckpointTimeSec)
+                            {
+                                BestCheckpointTimeSec = CheckpointElapsedSec;
+                                PersistSettings();
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -765,6 +817,15 @@ void ABikePawn::StepPhysics(float Dt)
     RampedSteer = FMath::FInterpConstantTo(RampedSteer, FMath::Clamp(SteerInput * SteerSensitivity, -1.0f, 1.0f), Dt, 1.0f / FMath::Max(0.05f, SteerRampTimeSec));
     // Smooth clutch lever travel with 0.30..0.70 biting zone (#12/#13).
     ClutchEngage = FMath::FInterpConstantTo(ClutchEngage, bClutchHeld ? 0.0f : 1.0f, Dt, bClutchHeld ? 8.0f : 3.0f);
+    if (DownshiftJudderTimer > 0.0f)
+    {
+        DownshiftJudderTimer = FMath::Max(0.0f, DownshiftJudderTimer - Dt);
+        CurrentSpeedMps = FMath::Max(0.0f, CurrentSpeedMps - (0.9f + 0.6f * FMath::Sin(DownshiftJudderTimer * 55.0f)) * Dt);
+    }
+    if (BumpFlashTimer > 0.0f)
+    {
+        BumpFlashTimer = FMath::Max(0.0f, BumpFlashTimer - Dt);
+    }
     if (IndicatorState != 0)
     {
         IndicatorBlinkTimer += Dt;
@@ -1107,8 +1168,9 @@ void ABikePawn::StepPhysics(float Dt)
     const float RearTravelM = FMath::Clamp(LongAccelMps2 * 0.0060f, -0.045f, 0.045f);
     LastFrontTravelM = FrontTravelM;
     LastRearTravelM = RearTravelM;
+    const float JudderPitch = DownshiftJudderTimer > 0.0f ? FMath::Sin(DownshiftJudderTimer * 60.0f) * 0.55f : 0.0f;
     const float SuspensionPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM)), -1.5f, 1.5f);
-    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch, Dt, 9.0f);
+    CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch + JudderPitch, Dt, 9.0f);
 
     // Move first with wall-slide projection before rotating so sweeps never snag on sloped barriers.
     SetActorLocation(Location, true);
@@ -1119,12 +1181,26 @@ void ABikePawn::StepPhysics(float Dt)
         AddActorWorldOffset(MoveDelta, true, &MoveHit);
         if (MoveHit.bBlockingHit)
         {
-            // Head-on impact kills forward speed so top-speed hits never tunnel or grind through barriers/tapri (#44).
+            // Head-on impact kills forward speed with speed-based consequences (#44, #73).
             const float ImpactDot = FVector::DotProduct(HorizForward, MoveHit.Normal);
             if (ImpactDot < -0.5f && CurrentSpeedMps > 0.0f)
             {
+                const float ImpactKmh = CurrentSpeedMps * 3.6f;
+                LastImpactKmh = ImpactKmh;
                 CurrentSpeedMps = 0.0f;
-                LongAccelMps2 = 0.0f;
+                LongAccelMps2 = -8.0f;
+                if (ImpactKmh >= 50.0f)
+                {
+                    bLowside = true;
+                    LowsideTimer = 0.0f;
+                    FrontBrakeForce = 0.0f;
+                    RearBrakeForce = 0.0f;
+                    LowsideSide = 1.0f;
+                }
+                else if (ImpactKmh >= 20.0f)
+                {
+                    BumpFlashTimer = 1.2f;
+                }
             }
             const FVector Slide = FVector::VectorPlaneProject(MoveDelta * (1.0f - MoveHit.Time), MoveHit.Normal);
             if (!Slide.IsNearlyZero())
@@ -1293,6 +1369,11 @@ void ABikePawn::ShiftDown()
     if (!bGarageMode && !bLowside && CurrentGear > 0)
     {
         --CurrentGear;
+        // Rough downshift without rev matching triggers brief rear-wheel judder (#14).
+        if (!bClutchHeld && CurrentSpeedMps > 5.0f && RampedThrottle < 0.15f && CurrentGear > 0)
+        {
+            DownshiftJudderTimer = 0.35f;
+        }
     }
 }
 
@@ -1465,6 +1546,8 @@ void ABikePawn::PersistSettings()
             GI->EngineVolume = EngineVolume;
             GI->EffectsVolume = EffectsVolume;
             GI->AmbienceVolume = AmbienceVolume;
+            GI->bTutorialSeen = bTutorialSeen;
+            GI->BestCheckpointTimeSec = BestCheckpointTimeSec;
             GI->SaveUserState();
         }
     }
@@ -1689,7 +1772,64 @@ void ABikePawn::StopClutch()
     bClutchHeld = false;
 }
 
-void ABikePawn::ApplyAtmosphere()
+void ABikePawn::ToggleCameraView()
+{
+    if (bGarageMode)
+    {
+        return;
+    }
+    bFirstPersonView = !bFirstPersonView;
+    if (SpringArm)
+    {
+        if (bFirstPersonView)
+        {
+            SpringArm->TargetArmLength = 0.0f;
+            SpringArm->SocketOffset = FVector(6.0f, 0.0f, 134.0f);
+        }
+        else
+        {
+            SpringArm->TargetArmLength = UserTargetArmLength;
+            SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
+        }
+    }
+    if (RiderMesh)
+    {
+        RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
+    }
+}
+
+void ABikePawn::ResetCheckpointRun()
+{
+    CheckpointIndex = 0;
+    CheckpointElapsedSec = 0.0f;
+    bCheckpointRunActive = false;
+}
+
+void ABikePawn::DismissTutorial()
+{
+    if (!bTutorialSeen)
+    {
+        bTutorialSeen = true;
+        PersistSettings();
+    }
+}
+
+void ABikePawn::SimulateHeadOnImpactForTest(float SpeedKmh)
+{
+    LastImpactKmh = SpeedKmh;
+    CurrentSpeedMps = 0.0f;
+    if (SpeedKmh >= 50.0f)
+    {
+        bLowside = true;
+        LowsideTimer = 0.0f;
+    }
+    else if (SpeedKmh >= 20.0f)
+    {
+        BumpFlashTimer = 1.2f;
+    }
+}
+
+void ABikePawn::ApplyAtmosphere(float Alpha)
 {
     UWorld* World = GetWorld();
     if (!World || !World->GetMapName().Contains(TEXT("WesternGhats")))
@@ -1762,47 +1902,64 @@ void ABikePawn::ApplyAtmosphere()
         GainSh = FVector4(0.96, 0.98, 1.03, 1.0);
     }
 
+    const float A = bAtmosphereInit ? FMath::Clamp(Alpha, 0.0f, 1.0f) : 1.0f;
+    bAtmosphereInit = true;
+    CurSunPitch = FMath::Lerp(CurSunPitch, SunPitch, A);
+    CurSunYaw = FMath::Lerp(CurSunYaw, SunYaw, A);
+    CurSunIntensity = FMath::Lerp(CurSunIntensity, SunIntensity, A);
+    CurSkyIntensity = FMath::Lerp(CurSkyIntensity, SkyIntensity, A);
+    CurSunColor = FMath::Lerp(CurSunColor, SunColor, A);
+    CurSkyColor = FMath::Lerp(CurSkyColor, SkyColor, A);
+    CurFogDensity = FMath::Lerp(CurFogDensity, FogDensity, A);
+    CurFogColor = FMath::Lerp(CurFogColor, FogColor, A);
+    CurWhiteTemp = FMath::Lerp(CurWhiteTemp, WhiteTemp, A);
+    CurExposureBias = FMath::Lerp(CurExposureBias, ExposureBias, A);
+    CurGainHi = FMath::Lerp(CurGainHi, GainHi, A);
+    CurGainSh = FMath::Lerp(CurGainSh, GainSh, A);
+    CurSat = FMath::Lerp(CurSat, Sat, A);
+    CurWetness = FMath::Lerp(CurWetness, Wetness, A);
+
     if (AActor* SunActor = UGameplayStatics::GetActorOfClass(World, ADirectionalLight::StaticClass()))
     {
-        SunActor->SetActorRotation(FRotator(SunPitch, SunYaw, 0.0f));
+        SunActor->SetActorRotation(FRotator(CurSunPitch, CurSunYaw, 0.0f));
         if (UDirectionalLightComponent* LC = Cast<UDirectionalLightComponent>(SunActor->GetComponentByClass(UDirectionalLightComponent::StaticClass())))
         {
-            LC->SetIntensity(SunIntensity);
-            LC->SetLightColor(SunColor);
+            LC->SetIntensity(CurSunIntensity);
+            LC->SetLightColor(CurSunColor);
         }
     }
     if (AActor* SkyActor = UGameplayStatics::GetActorOfClass(World, ASkyLight::StaticClass()))
     {
         if (USkyLightComponent* SLC = Cast<USkyLightComponent>(SkyActor->GetComponentByClass(USkyLightComponent::StaticClass())))
         {
-            SLC->SetIntensity(SkyIntensity);
-            SLC->SetLightColor(SkyColor);
+            SLC->SetIntensity(CurSkyIntensity);
+            SLC->SetLightColor(CurSkyColor);
         }
     }
     if (AActor* FogActor = UGameplayStatics::GetActorOfClass(World, AExponentialHeightFog::StaticClass()))
     {
         if (UExponentialHeightFogComponent* FC = Cast<UExponentialHeightFogComponent>(FogActor->GetComponentByClass(UExponentialHeightFogComponent::StaticClass())))
         {
-            FC->SetFogDensity(FogDensity);
-            FC->SetFogInscatteringColor(FogColor);
+            FC->SetFogDensity(CurFogDensity);
+            FC->SetFogInscatteringColor(CurFogColor);
         }
     }
     if (APostProcessVolume* PPV = Cast<APostProcessVolume>(UGameplayStatics::GetActorOfClass(World, APostProcessVolume::StaticClass())))
     {
         FPostProcessSettings& PPS = PPV->Settings;
         PPS.bOverride_WhiteTemp = true;
-        PPS.WhiteTemp = WhiteTemp;
+        PPS.WhiteTemp = CurWhiteTemp;
         PPS.bOverride_AutoExposureBias = true;
-        PPS.AutoExposureBias = ExposureBias;
+        PPS.AutoExposureBias = CurExposureBias;
         PPS.bOverride_ColorGainHighlights = true;
-        PPS.ColorGainHighlights = GainHi;
+        PPS.ColorGainHighlights = CurGainHi;
         PPS.bOverride_ColorGainShadows = true;
-        PPS.ColorGainShadows = GainSh;
+        PPS.ColorGainShadows = CurGainSh;
         PPS.bOverride_ColorSaturation = true;
-        PPS.ColorSaturation = Sat;
+        PPS.ColorSaturation = CurSat;
     }
     if (AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(World, AGhatRoadActor::StaticClass())))
     {
-        Road->SetWetness(Wetness);
+        Road->SetWetness(CurWetness);
     }
 }

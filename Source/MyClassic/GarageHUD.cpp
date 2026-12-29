@@ -89,6 +89,7 @@ void AGarageHUD::DrawHUD()
                 TEXT("G                     Toggle Garage / Ride Mode"),
                 TEXT("H / N / R             Headlamp (Off/Lo/Hi) / Time / Monsoon"),
                 TEXT("Z / X / I             Left / Right Indicator / Restart (Stall)"),
+                TEXT("V / K                 Cockpit View / Reset Checkpoint Timer"),
                 TEXT("M                     Toggle Motion Blur"),
                 TEXT("Backspace             Recover Bike to Nearest Road"),
                 TEXT("Esc                   Pause / Resume"),
@@ -343,14 +344,46 @@ void AGarageHUD::DrawHUD()
             DrawText(Prompt, Gold, BX, BY, Font, 1.0f);
         }
 
-        if (Bike->IsLowsideActive())
+        if (Bike->IsLowsideActive() || Bike->IsBumpFlashActive())
         {
-            const FString Banner = TEXT("LOWSIDE!  RESETTING...");
+            const FString Banner = Bike->IsLowsideActive()
+                ? (Bike->GetLastImpactKmh() >= 50.0f
+                    ? FString::Printf(TEXT("CRASH @ %.0f km/h!  RESETTING..."), Bike->GetLastImpactKmh())
+                    : TEXT("LOWSIDE!  RESETTING..."))
+                : FString::Printf(TEXT("BUMP @ %.0f km/h"), Bike->GetLastImpactKmh());
             float BW = 0.0f, BH = 0.0f;
             Canvas->StrLen(Font, Banner, BW, BH);
             const float BX = (Canvas->SizeX - BW) * 0.5f;
-            DrawRect(FLinearColor(0.75f, 0.10f, 0.08f, 0.88f), BX - 22.0f, 80.0f, BW + 44.0f, BH + 22.0f);
+            DrawRect(Bike->IsLowsideActive() ? FLinearColor(0.75f, 0.10f, 0.08f, 0.88f) : FLinearColor(0.82f, 0.45f, 0.05f, 0.86f), BX - 22.0f, 80.0f, BW + 44.0f, BH + 22.0f);
             DrawText(Banner, FLinearColor::White, BX, 91.0f, Font, 1.15f);
+        }
+
+        // #74 Timed ghat checkpoint run pill (top-center in WesternGhats)
+        if (bInGhats && (Bike->IsCheckpointRunActive() || Bike->GetCheckpointIndex() >= 4 || Bike->GetBestCheckpointTimeSec() > 0.0f))
+        {
+            const FString BestStr = Bike->GetBestCheckpointTimeSec() > 0.0f
+                ? FString::Printf(TEXT(" | BEST %.1fs"), Bike->GetBestCheckpointTimeSec())
+                : TEXT("");
+            const FString CpStr = Bike->GetCheckpointIndex() >= 4
+                ? FString::Printf(TEXT("FINISH %.1fs%s  (K=Retry)"), Bike->GetCheckpointElapsedSec(), *BestStr)
+                : FString::Printf(TEXT("CP %d/4  |  %.1fs%s"), Bike->GetCheckpointIndex(), Bike->GetCheckpointElapsedSec(), *BestStr);
+            float CW = 0.0f, CH = 0.0f;
+            Canvas->StrLen(Font, CpStr, CW, CH);
+            const float CX = (Canvas->SizeX - CW) * 0.5f;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), CX - 16.0f * UIScale, 24.0f * UIScale, CW + 32.0f * UIScale, 28.0f * UIScale);
+            DrawText(CpStr, Gold, CX, 31.0f * UIScale, Font, 1.0f * UIScale);
+        }
+
+        // #80 Short dismissible first-ride tutorial bar
+        if (Bike->ShouldShowTutorial())
+        {
+            const FString Tut = TEXT("FIRST RIDE:  W/S Gas & Rear Brk  |  A/D Lean  |  Space Front Brk  |  E/Q Gears  |  V Cockpit   [Enter to hide]");
+            float TWt = 0.0f, THt = 0.0f;
+            Canvas->StrLen(Font, Tut, TWt, THt);
+            const float TX = (Canvas->SizeX - TWt) * 0.5f;
+            const float TY = Canvas->SizeY - 40.0f * UIScale;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), TX - 16.0f * UIScale, TY - 8.0f * UIScale, TWt + 32.0f * UIScale, THt + 16.0f * UIScale);
+            DrawText(Tut, FLinearColor(0.92f, 0.95f, 1.0f), TX, TY, Font, 0.92f * UIScale);
         }
         return;
     }

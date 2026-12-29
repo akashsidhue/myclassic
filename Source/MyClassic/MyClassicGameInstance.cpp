@@ -44,6 +44,8 @@ void UMyClassicGameInstance::SaveUserState() const
     GConfig->SetFloat(TEXT("Audio"), TEXT("EngineVolume"), EngineVolume, Path);
     GConfig->SetFloat(TEXT("Audio"), TEXT("EffectsVolume"), EffectsVolume, Path);
     GConfig->SetFloat(TEXT("Audio"), TEXT("AmbienceVolume"), AmbienceVolume, Path);
+    GConfig->SetBool(TEXT("Gameplay"), TEXT("TutorialSeen"), bTutorialSeen, Path);
+    GConfig->SetFloat(TEXT("Gameplay"), TEXT("BestCheckpointTimeSec"), BestCheckpointTimeSec, Path);
     GConfig->Flush(false, Path);
 }
 
@@ -91,4 +93,7 @@ void UMyClassicGameInstance::LoadUserState()
     EffectsVolume = FMath::Clamp(EffectsVolume, 0.0f, 1.0f);
     GConfig->GetFloat(TEXT("Audio"), TEXT("AmbienceVolume"), AmbienceVolume, Path);
     AmbienceVolume = FMath::Clamp(AmbienceVolume, 0.0f, 1.0f);
+    GConfig->GetBool(TEXT("Gameplay"), TEXT("TutorialSeen"), bTutorialSeen, Path);
+    GConfig->GetFloat(TEXT("Gameplay"), TEXT("BestCheckpointTimeSec"), BestCheckpointTimeSec, Path);
+    BestCheckpointTimeSec = FMath::Max(0.0f, BestCheckpointTimeSec);
 }

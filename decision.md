@@ -470,3 +470,15 @@ Every technical and design decision is recorded here with the **reason** it was 
     - `#60`: EV locked `0.80–1.40` (ghats) & `1.00–1.00` (garage).
     - `#66`: `SFX_Classic350_Horn` valid (`0.55 s`), bound to `F`.
     - `#88`: `ism_components=4`, `total_instances=1178`.
+
+## D-056: P2/P3 polish slice — smooth time-of-day lerp (`#53`), cockpit view (`#21`), downshift judder (`#14`), crash feedback (`#73`), checkpoints (`#74`), tutorial (`#80`), spec audit (`#31`)
+- **Decision:**
+  - **`#53` (`BikePawn::ApplyAtmosphere(Alpha)`):** Replaced instant sun/sky/fog/exposure/grading/wetness snaps with smooth per-frame lerp (`Alpha = DeltaTime * 1.4f`).
+  - **`#21` (`V` key, `ToggleCameraView`):** Switches between chase cam and cockpit view (`TargetArmLength = 0`, `SocketOffset = (6, 0, 134)`), hiding `RiderMesh` so handlebar/mirrors stay clear.
+  - **`#14` (`ShiftDown`):** Rough downshift without clutch/rev-match (`Speed > 5 m/s`, `RampedThrottle < 0.15`) triggers `0.35 s` rear-wheel drag pulse & `±0.55°` pitch chatter.
+  - **`#73` (`StepPhysics`):** Speed-based head-on impact consequences (`< 20 km/h` soft stop; `20–50 km/h` `BUMP @ XX km/h` flash + kick; `>= 50 km/h` `CRASH @ XX km/h` lowside reset).
+  - **`#74` (`K` key, `GhatRoadActor::GetDistanceAlongRoadM`):** Auto-timed 4-checkpoint ghat run (`s = 100, 200, 300, 400 m`) with persisted `BestCheckpointTimeSec`.
+  - **`#80` (`Enter` key or `30 m` ridden):** Dismissible first-ride hint bar persisted via `bTutorialSeen`.
+  - **`#31` Classic 350 dimensions vs factory spec (Blender FBX audit):** Length `2,162 mm` (`2,145`, `+0.8%`), width `796 mm` (`785`, `+1.4%`), height no-mirrors `1,159 mm` (`1,090`), wheelbase `1,390 mm` (`1,390`, exact), seat dip/lip `826 / 840 mm` (`805`), base clearance `203 mm` (`170`).
+  - **`#52` / `#59` / `#61`:** Verified Chai Tapri refuel (`P` -> `13.0 L`), Virtual Shadow Maps (`r.Shadow.Virtual.Enable=1`), and Motion Blur (`0.3`, `Max 2%`, `Target 60`, off in garage, `M` toggle).
+- **Verified:** `Build.bat MyClassicEditor` **13/13** (`23.66 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; UE automation suite (`MyClassic_P3AutoTests.log`): **6/6 `Result={Success}`**.
