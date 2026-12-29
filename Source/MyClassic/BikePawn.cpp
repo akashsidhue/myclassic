@@ -534,6 +534,20 @@ void ABikePawn::SetGarageMode(bool bEnabled)
     bGarageMode = bEnabled;
     if (bGarageMode)
     {
+        if (bFirstPersonView)
+        {
+            bFirstPersonView = false;
+            if (SpringArm)
+            {
+                SpringArm->bUsePawnControlRotation = true;
+                SpringArm->bEnableCameraLag = true;
+                SpringArm->SetRelativeLocation(FVector::ZeroVector);
+                SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
+                SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
+                SpringArm->TargetArmLength = UserTargetArmLength;
+            }
+            if (Camera) { Camera->SetFieldOfView(90.0f); }
+        }
         CurrentSpeedMps = 0.0f;
         VerticalVelMps = 0.0f;
         CurrentLeanDeg = 0.0f;
@@ -964,6 +978,20 @@ void ABikePawn::StepPhysics(float Dt)
 
     if (bGarageMode)
     {
+        if (bFirstPersonView)
+        {
+            bFirstPersonView = false;
+            if (SpringArm)
+            {
+                SpringArm->bUsePawnControlRotation = true;
+                SpringArm->bEnableCameraLag = true;
+                SpringArm->SetRelativeLocation(FVector::ZeroVector);
+                SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
+                SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
+                SpringArm->TargetArmLength = UserTargetArmLength;
+            }
+            if (Camera) { Camera->SetFieldOfView(90.0f); }
+        }
         CurrentSpeedMps = 0.0f;
         CurrentLeanDeg = 0.0f;
         FrontBrakeForce = 0.0f;
@@ -1783,14 +1811,27 @@ void ABikePawn::ToggleCameraView()
     {
         if (bFirstPersonView)
         {
+            // Place cockpit camera at rider eye point looking slightly down across tank, bars, mirrors & headlamp (#21).
+            SpringArm->bUsePawnControlRotation = false;
+            SpringArm->bEnableCameraLag = false;
             SpringArm->TargetArmLength = 0.0f;
-            SpringArm->SocketOffset = FVector(6.0f, 0.0f, 134.0f);
+            SpringArm->SocketOffset = FVector::ZeroVector;
+            SpringArm->SetRelativeLocation(FVector(-26.0f, 0.0f, 136.0f));
+            SpringArm->SetRelativeRotation(FRotator(-14.0f, 0.0f, 0.0f));
         }
         else
         {
-            SpringArm->TargetArmLength = UserTargetArmLength;
+            SpringArm->bUsePawnControlRotation = true;
+            SpringArm->bEnableCameraLag = true;
+            SpringArm->SetRelativeLocation(FVector::ZeroVector);
+            SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
             SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
+            SpringArm->TargetArmLength = UserTargetArmLength;
         }
+    }
+    if (Camera)
+    {
+        Camera->SetFieldOfView(bFirstPersonView ? 95.0f : 90.0f);
     }
     if (RiderMesh)
     {

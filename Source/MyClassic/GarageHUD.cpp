@@ -358,7 +358,7 @@ void AGarageHUD::DrawHUD()
             DrawText(Banner, FLinearColor::White, BX, 91.0f, Font, 1.15f);
         }
 
-        // #74 Timed ghat checkpoint run pill (top-center in WesternGhats)
+        // #74 Timed ghat checkpoint run pill (top-center in WesternGhats, scaled text width so BEST never overflows)
         if (bInGhats && (Bike->IsCheckpointRunActive() || Bike->GetCheckpointIndex() >= 4 || Bike->GetBestCheckpointTimeSec() > 0.0f))
         {
             const FString BestStr = Bike->GetBestCheckpointTimeSec() > 0.0f
@@ -369,8 +369,10 @@ void AGarageHUD::DrawHUD()
                 : FString::Printf(TEXT("CP %d/4  |  %.1fs%s"), Bike->GetCheckpointIndex(), Bike->GetCheckpointElapsedSec(), *BestStr);
             float CW = 0.0f, CH = 0.0f;
             Canvas->StrLen(Font, CpStr, CW, CH);
-            const float CX = (Canvas->SizeX - CW) * 0.5f;
-            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), CX - 16.0f * UIScale, 24.0f * UIScale, CW + 32.0f * UIScale, 28.0f * UIScale);
+            const float ScW = CW * UIScale;
+            const float ScH = CH * UIScale;
+            const float CX = (Canvas->SizeX - ScW) * 0.5f;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), CX - 16.0f * UIScale, 24.0f * UIScale, ScW + 32.0f * UIScale, ScH + 14.0f * UIScale);
             DrawText(CpStr, Gold, CX, 31.0f * UIScale, Font, 1.0f * UIScale);
         }
 
@@ -380,9 +382,11 @@ void AGarageHUD::DrawHUD()
             const FString Tut = TEXT("FIRST RIDE:  W/S Gas & Rear Brk  |  A/D Lean  |  Space Front Brk  |  E/Q Gears  |  V Cockpit   [Enter to hide]");
             float TWt = 0.0f, THt = 0.0f;
             Canvas->StrLen(Font, Tut, TWt, THt);
-            const float TX = (Canvas->SizeX - TWt) * 0.5f;
+            const float ScW = TWt * 0.92f * UIScale;
+            const float ScH = THt * 0.92f * UIScale;
+            const float TX = (Canvas->SizeX - ScW) * 0.5f;
             const float TY = Canvas->SizeY - 40.0f * UIScale;
-            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), TX - 16.0f * UIScale, TY - 8.0f * UIScale, TWt + 32.0f * UIScale, THt + 16.0f * UIScale);
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), TX - 16.0f * UIScale, TY - 8.0f * UIScale, ScW + 32.0f * UIScale, ScH + 16.0f * UIScale);
             DrawText(Tut, FLinearColor(0.92f, 0.95f, 1.0f), TX, TY, Font, 0.92f * UIScale);
         }
         return;
