@@ -102,7 +102,7 @@ void AGarageHUD::DrawHUD()
         else
         {
             const float W = 340.0f * UIScale;
-            const float H = 290.0f * UIScale;
+            const float H = 340.0f * UIScale;
             const float X = (Canvas->SizeX - W) * 0.5f;
             const float Y = (Canvas->SizeY - H) * 0.5f;
             DrawRect(FLinearColor(0.04f, 0.045f, 0.055f, 0.96f), X, Y, W, H);
@@ -110,8 +110,11 @@ void AGarageHUD::DrawHUD()
             DrawText(TEXT("PAUSED"), Gold, X + 24.0f * UIScale, Y + 18.0f * UIScale, Font, 1.35f * UIScale);
             DrawButton(X + 24.0f * UIScale, Y + 64.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("RESUME  (Esc)"), TEXT("PauseResume"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
             DrawButton(X + 24.0f * UIScale, Y + 114.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("CONTROLS"), TEXT("PauseControls"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
-            DrawButton(X + 24.0f * UIScale, Y + 164.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, bInGhats ? TEXT("GARAGE MAP") : TEXT("RIDE GHATS"), bInGhats ? TEXT("GoGarage") : TEXT("GoGhats"), FLinearColor(0.45f, 0.28f, 0.14f, 0.96f));
-            DrawButton(X + 24.0f * UIScale, Y + 214.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("QUIT GAME"), TEXT("PauseQuit"), FLinearColor(0.62f, 0.12f, 0.10f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 164.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale,
+                Bike->IsShowingTelemetryExtras() ? TEXT("HUD EXTRAS: ON") : TEXT("HUD EXTRAS: OFF"),
+                TEXT("PauseHudExtras"), FLinearColor(0.28f, 0.32f, 0.38f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 214.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, bInGhats ? TEXT("GARAGE MAP") : TEXT("RIDE GHATS"), bInGhats ? TEXT("GoGarage") : TEXT("GoGhats"), FLinearColor(0.45f, 0.28f, 0.14f, 0.96f));
+            DrawButton(X + 24.0f * UIScale, Y + 264.0f * UIScale, W - 48.0f * UIScale, 38.0f * UIScale, TEXT("QUIT GAME"), TEXT("PauseQuit"), FLinearColor(0.62f, 0.12f, 0.10f, 0.96f));
         }
         return;
     }
@@ -146,9 +149,11 @@ void AGarageHUD::DrawHUD()
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
         const FString ClutchTag = Bike->IsClutchHeld() ? TEXT(" CL") : TEXT("");
+        const bool bShowExtras = Bike->IsShowingTelemetryExtras();
+        const FString LeanStr = bShowExtras ? FString::Printf(TEXT("  |  R%.0f° P%.0f°"), Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()) : TEXT("");
         DrawText(
-            FString::Printf(TEXT("%.0f km/h  |  G%s%s%s  |  R%.0f° P%.0f°"),
-                Bike->GetSpeedKmh(), *GearStr, *AutoTag, *ClutchTag, Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()),
+            FString::Printf(TEXT("%.0f km/h  |  G%s%s%s%s"),
+                Bike->GetSpeedKmh(), *GearStr, *AutoTag, *ClutchTag, *LeanStr),
             Gold, PX + 14.0f * UIScale, PY + 12.0f * UIScale, Font, 1.08f * UIScale);
 
         // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
@@ -158,22 +163,31 @@ void AGarageHUD::DrawHUD()
         DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 40.0f * UIScale, PW - 28.0f * UIScale, 8.0f * UIScale);
         DrawRect(RpmColor, PX + 14.0f * UIScale, PY + 40.0f * UIScale, (PW - 28.0f * UIScale) * RpmFrac, 8.0f * UIScale);
 
-        // Tire grip bar
+        // Tire grip, brake & ABS extras (toggleable from Pause -> HUD EXTRAS #77)
         const float GripPct = Bike->GetGripUsage();
         const FLinearColor GripColor = GripPct > 0.90f ? FLinearColor(0.95f, 0.22f, 0.18f)
             : (GripPct > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.32f, 0.72f, 0.96f));
-        const FString AbsTag = Bike->IsAbsEnabled() ? (Bike->IsAbsActive() ? TEXT(" ABS*") : TEXT(" ABS")) : TEXT(" NO-ABS");
-        DrawText(
-            FString::Printf(TEXT("RPM: %.0f  |  GRIP: %.0f%%  |  B:%s%s%s  |  %.1fL"),
-                Bike->GetEngineRpm(),
-                GripPct * 100.0f,
-                Bike->GetFrontBrakeForce() > 0.05f ? TEXT("F") : TEXT("-"),
-                Bike->GetRearBrakeForce() > 0.05f ? TEXT("R") : TEXT("-"),
-                *AbsTag,
-                Bike->GetFuelLiters()),
-            GripColor, PX + 14.0f * UIScale, PY + 56.0f * UIScale, Font, 0.90f * UIScale);
-        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 76.0f * UIScale, PW - 28.0f * UIScale, 6.0f * UIScale);
-        DrawRect(GripColor, PX + 14.0f * UIScale, PY + 76.0f * UIScale, (PW - 28.0f * UIScale) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f * UIScale);
+        if (bShowExtras)
+        {
+            const FString AbsTag = Bike->IsAbsEnabled() ? (Bike->IsAbsActive() ? TEXT(" ABS*") : TEXT(" ABS")) : TEXT(" NO-ABS");
+            DrawText(
+                FString::Printf(TEXT("RPM: %.0f  |  GRIP: %.0f%%  |  B:%s%s%s  |  %.1fL"),
+                    Bike->GetEngineRpm(),
+                    GripPct * 100.0f,
+                    Bike->GetFrontBrakeForce() > 0.05f ? TEXT("F") : TEXT("-"),
+                    Bike->GetRearBrakeForce() > 0.05f ? TEXT("R") : TEXT("-"),
+                    *AbsTag,
+                    Bike->GetFuelLiters()),
+                GripColor, PX + 14.0f * UIScale, PY + 56.0f * UIScale, Font, 0.90f * UIScale);
+            DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 76.0f * UIScale, PW - 28.0f * UIScale, 6.0f * UIScale);
+            DrawRect(GripColor, PX + 14.0f * UIScale, PY + 76.0f * UIScale, (PW - 28.0f * UIScale) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f * UIScale);
+        }
+        else
+        {
+            DrawText(
+                FString::Printf(TEXT("RPM: %.0f  |  FUEL: %.1fL"), Bike->GetEngineRpm(), Bike->GetFuelLiters()),
+                FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 58.0f * UIScale, Font, 0.92f * UIScale);
+        }
 
         DrawText(
             FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx"),
@@ -230,9 +244,9 @@ void AGarageHUD::DrawHUD()
 
     const float PanelX = 20.0f * UIScale;
     const float PanelY = 20.0f * UIScale;
-    const float PanelW = 420.0f * UIScale;
+    const float PanelW = 468.0f * UIScale;
     const float RowH = 26.0f * UIScale;
-    const float PanelH = 192.0f * UIScale + UE_ARRAY_COUNT(GModSlots) * RowH;
+    const float PanelH = 228.0f * UIScale + UE_ARRAY_COUNT(GModSlots) * RowH;
 
     DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.82f), PanelX, PanelY, PanelW, PanelH);
     DrawRect(Gold, PanelX, PanelY, PanelW, 3.0f * UIScale);
@@ -252,13 +266,18 @@ void AGarageHUD::DrawHUD()
         const FName PrevName(*FString::Printf(TEXT("Prev_%d"), i));
         const FName NextName(*FString::Printf(TEXT("Next_%d"), i));
         DrawButton(PanelX + 128.0f * UIScale, Y, 26.0f * UIScale, 22.0f * UIScale, TEXT("<"), PrevName, FLinearColor(0.20f, 0.22f, 0.27f, 0.95f));
-        DrawText(Bike->GetEquippedPartDisplayName(Row.Slot).ToString(), FLinearColor::White, PanelX + 164.0f * UIScale, Y + 4.0f * UIScale, Font, 0.95f * UIScale);
+        const FString DeltaTxt = Bike->GetEquippedPartDeltaText(Row.Slot);
+        const FString PartLine = DeltaTxt.IsEmpty()
+            ? Bike->GetEquippedPartDisplayName(Row.Slot).ToString()
+            : FString::Printf(TEXT("%s  [%s]"), *Bike->GetEquippedPartDisplayName(Row.Slot).ToString(), *DeltaTxt);
+        DrawText(PartLine, FLinearColor::White, PanelX + 162.0f * UIScale, Y + 4.0f * UIScale, Font, 0.88f * UIScale);
         DrawButton(PanelX + PanelW - 42.0f * UIScale, Y, 26.0f * UIScale, 22.0f * UIScale, TEXT(">"), NextName, FLinearColor(0.20f, 0.22f, 0.27f, 0.95f));
         Y += RowH;
     }
 
     DrawButton(PanelX + 16.0f * UIScale, Y + 12.0f * UIScale, PanelW - 32.0f * UIScale, 34.0f * UIScale, TEXT("RIDE WESTERN GHATS"), TEXT("GoGhats"), FLinearColor(0.13f, 0.56f, 0.30f, 0.96f));
-    DrawButton(PanelX + 16.0f * UIScale, Y + 52.0f * UIScale, PanelW - 32.0f * UIScale, 28.0f * UIScale, TEXT("TEST RIDE HERE  (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.94f));
+    DrawButton(PanelX + 16.0f * UIScale, Y + 52.0f * UIScale, (PanelW - 42.0f * UIScale) * 0.5f, 28.0f * UIScale, TEXT("TEST RIDE (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.94f));
+    DrawButton(PanelX + 26.0f * UIScale + (PanelW - 42.0f * UIScale) * 0.5f, Y + 52.0f * UIScale, (PanelW - 42.0f * UIScale) * 0.5f, 28.0f * UIScale, TEXT("RESTORE STOCK"), TEXT("RestoreStock"), FLinearColor(0.45f, 0.26f, 0.14f, 0.94f));
 
     const FString Hint = TEXT("Drag mouse to orbit   |   Scroll to zoom   |   G = Ride");
     float HW = 0.0f, HH = 0.0f;
@@ -293,6 +312,16 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
     if (BoxName == TEXT("PauseBack"))
     {
         bShowControls = false;
+        return;
+    }
+    if (BoxName == TEXT("PauseHudExtras"))
+    {
+        Bike->ToggleTelemetryExtras();
+        return;
+    }
+    if (BoxName == TEXT("RestoreStock"))
+    {
+        Bike->RestoreStockBuild();
         return;
     }
     if (BoxName == TEXT("PauseQuit"))

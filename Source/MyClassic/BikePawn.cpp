@@ -109,6 +109,7 @@ void ABikePawn::BeginPlay()
         TimeOfDayIndex = FMath::Clamp(GI->TimeOfDayIndex, 0, 4);
         bMonsoonEnabled = GI->bMonsoonEnabled;
         bHeadlampEnabled = GI->bHeadlampEnabled;
+        bShowTelemetryExtras = GI->bShowTelemetryExtras;
     }
 
     // Never leave headlamp beam lit while inspecting inside the Garage.
@@ -329,6 +330,7 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
         if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
         {
             GI->SavedPartIds.Add(Part->Slot, Part->PartId);
+            GI->SaveUserState();
         }
     }
     RecomputeStats();
@@ -367,9 +369,62 @@ void ABikePawn::RemovePart(EBikePartSlot Slot)
         if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
         {
             GI->SavedPartIds.Add(Slot, NAME_None);
+            GI->SaveUserState();
         }
     }
     RecomputeStats();
+}
+
+void ABikePawn::RestoreStockBuild()
+{
+    if (!ActiveSpec)
+    {
+        return;
+    }
+    ApplyBikeSpec(ActiveSpec);
+    if (UWorld* World = GetWorld())
+    {
+        if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
+        {
+            GI->SavedPartIds.Empty();
+            for (const auto& Pair : EquippedParts)
+            {
+                if (Pair.Value)
+                {
+                    GI->SavedPartIds.Add(Pair.Key, Pair.Value->PartId);
+                }
+            }
+            GI->SaveUserState();
+        }
+    }
+}
+
+FString ABikePawn::GetEquippedPartDeltaText(EBikePartSlot Slot) const
+{
+    const TObjectPtr<UBikePartData>* Found = EquippedParts.Find(Slot);
+    if (!Found || !(*Found))
+    {
+        return FString();
+    }
+    const FBikeStats& D = (*Found)->StatDelta;
+    TArray<FString> Bits;
+    if (FMath::Abs(D.WeightKg) >= 0.05f) { Bits.Add(FString::Printf(TEXT("%+.1fkg"), D.WeightKg)); }
+    if (FMath::Abs(D.TorqueNm) >= 0.05f) { Bits.Add(FString::Printf(TEXT("%+.1fNm"), D.TorqueNm)); }
+    if (FMath::Abs(D.PeakPowerBhp) >= 0.05f) { Bits.Add(FString::Printf(TEXT("%+.1fbhp"), D.PeakPowerBhp)); }
+    return FString::Join(Bits, TEXT(" "));
+}
+
+void ABikePawn::ToggleTelemetryExtras()
+{
+    bShowTelemetryExtras = !bShowTelemetryExtras;
+    if (UWorld* World = GetWorld())
+    {
+        if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(World->GetGameInstance()))
+        {
+            GI->bShowTelemetryExtras = bShowTelemetryExtras;
+            GI->SaveUserState();
+        }
+    }
 }
 
 FName ABikePawn::GetEquippedPartId(EBikePartSlot Slot) const
@@ -1193,6 +1248,7 @@ void ABikePawn::ToggleMotionBlur()
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
         GI->bMotionBlurEnabled = bMotionBlurEnabled;
+        GI->SaveUserState();
     }
     if (HeadlampLight)
     {
@@ -1322,6 +1378,7 @@ void ABikePawn::CycleTimeOfDay()
     {
         GI->TimeOfDayIndex = TimeOfDayIndex;
         GI->bHeadlampEnabled = bHeadlampEnabled;
+        GI->SaveUserState();
     }
     if (HeadlampLight)
     {
@@ -1351,6 +1408,7 @@ void ABikePawn::ToggleMonsoon()
     {
         GI->bMonsoonEnabled = bMonsoonEnabled;
         GI->bHeadlampEnabled = bHeadlampEnabled;
+        GI->SaveUserState();
     }
     if (HeadlampLight)
     {
@@ -1370,6 +1428,7 @@ void ABikePawn::ToggleHeadlamp()
     if (UMyClassicGameInstance* GI = Cast<UMyClassicGameInstance>(GetGameInstance()))
     {
         GI->bHeadlampEnabled = bHeadlampEnabled;
+        GI->SaveUserState();
     }
     if (HeadlampLight)
     {

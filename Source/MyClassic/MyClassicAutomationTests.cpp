@@ -117,4 +117,36 @@ bool FMyClassicBrakesAbsAndWheelSpinTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMyClassicRestoreStockAndDeltaTest,
+    "MyClassic.Mods.RestoreStockAndDelta",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMyClassicRestoreStockAndDeltaTest::RunTest(const FString& Parameters)
+{
+    ABikePawn* Bike = NewObject<ABikePawn>(GetTransientPackage());
+    UBikeSpecData* Spec = NewObject<UBikeSpecData>(GetTransientPackage());
+    Spec->BikeId = TEXT("classic_350");
+    Spec->BaseStats = {195.0f, 27.0f, 20.2f, 1.0f};
+
+    UBikePartData* StockExh = NewObject<UBikePartData>(GetTransientPackage());
+    StockExh->PartId = TEXT("exh_stock");
+    StockExh->Slot = EBikePartSlot::Exhaust;
+    StockExh->StatDelta = {0.0f, 0.0f, 0.0f, 0.0f};
+    Spec->DefaultParts.Add(StockExh);
+    Bike->ApplyBikeSpec(Spec);
+
+    UBikePartData* ModExh = NewObject<UBikePartData>(GetTransientPackage());
+    ModExh->PartId = TEXT("exh_mod");
+    ModExh->Slot = EBikePartSlot::Exhaust;
+    ModExh->StatDelta = {-1.8f, 1.2f, 1.1f, -0.18f};
+    TestTrue(TEXT("Mod equips"), Bike->EquipPart(ModExh));
+    TestTrue(TEXT("Delta text shows weight/torque"), Bike->GetEquippedPartDeltaText(EBikePartSlot::Exhaust).Contains(TEXT("-1.8kg")));
+
+    Bike->RestoreStockBuild();
+    TestEqual(TEXT("Restored stock exhaust"), Bike->GetEquippedPartId(EBikePartSlot::Exhaust), FName(TEXT("exh_stock")));
+    TestTrue(TEXT("Restored stock weight"), FMath::IsNearlyEqual(Bike->GetTotalStats().WeightKg, 195.0f, 0.01f));
+    return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

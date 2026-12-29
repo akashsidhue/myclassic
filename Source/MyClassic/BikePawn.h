@@ -45,6 +45,18 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
     bool CyclePartInSlot(EBikePartSlot Slot, int32 Direction = 1);
 
+    UFUNCTION(BlueprintCallable, Category = "Bike|Mods")
+    void RestoreStockBuild();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Mods")
+    FString GetEquippedPartDeltaText(EBikePartSlot Slot) const;
+
+    UFUNCTION(BlueprintPure, Category = "Bike|HUD")
+    bool IsShowingTelemetryExtras() const { return bShowTelemetryExtras; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|HUD")
+    void ToggleTelemetryExtras();
+
     UFUNCTION(BlueprintCallable, Category = "Bike|Garage")
     void ToggleGarageMode();
 
@@ -284,6 +296,7 @@ private:
     bool bMonsoonEnabled = false;
     bool bHeadlampEnabled = false;
     bool bHeadlampBeforeMonsoon = false;
+    bool bShowTelemetryExtras = true;
     bool bClutchHeld = false;
     bool bNearChaiTapri = false;
     float TapriToastTimer = 0.0f;

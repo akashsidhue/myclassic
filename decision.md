@@ -399,3 +399,11 @@ Every technical and design decision is recorded here with the **reason** it was 
     3. Tank crest script: uses original `"MYCLASSIC 350"` (no RE winged logo), but photo-traced silhouette in `preview_overlay.png` closely matches the J-series Classic 350 (keep `preview_*.png` gitignored).
     4. Audio source: `SFX_Classic350_Idle.wav` is CC BY 4.0 (attribution kept in `CREDITS.md`).
 - **Verified:** `Build.bat` `6/6` (`6.22 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; `MyClassic_P1Batch2.log`: **4/4 `Result={Success}`**; `MyClassic_Audit2326.log`: `parts=27 slots=12 missing_assets=[]`.
+
+## D-050: Tree trunk collisions (`#44`), INI persistence (`#27`), stock reset (`#28`), part deltas (`#29`), HUD extras toggle (`#77`)
+- **Decision:**
+  - **`#44`:** Added `ensure_tree_trunk_collisions()` to `scripts/apply_ghats_landscape_ue.py` spawning `23` slim hidden `BlockAll` cylinders (`GhatTreeTrunkCol_*`, scale `0.55 × 0.55 × 3.6`) around near-road `GhatTree_*` actors in `L_WesternGhats` (no canopy box).
+  - **`#27`:** Added `Source/MyClassic/MyClassicGameInstance.cpp` using `GConfig` (`Saved/MyClassicUser.ini`) to persist `SavedPartIds`, `MotionBlur`, `TimeOfDay`, `Monsoon`, `Headlamp`, and `ShowTelemetryExtras` across restarts (auto-loaded in `Init()`).
+  - **`#28/#29`:** Added `ABikePawn::RestoreStockBuild()` (`RESTORE STOCK` button in Garage Builder) and `GetEquippedPartDeltaText()` (inline `[+X.XNm -X.Xkg]` per row).
+  - **`#77`:** Added `ABikePawn::ToggleTelemetryExtras()` (`HUD EXTRAS: ON/OFF` in Pause Menu) hiding grip bar, lean/pitch, brake & ABS tags while keeping speed, gear `N`, RPM, and fuel visible.
+- **Verified:** `Build.bat` `10/10` (`9.20 s`, 0 errors/warnings); `tests/validate_catalog.py` passed (`6 C++ pairs`); `MyClassic_P2Batch.log`: **5/5 `Result={Success}`**; `MyClassic_TreeCols.log`: `TREE_TRUNK_COLS created=23`.

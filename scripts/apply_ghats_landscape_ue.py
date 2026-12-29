@@ -126,10 +126,37 @@ def apply_ghats_landscape():
     unreal.log(f"LAND_BOUNDS z=[{min_z:.0f} .. {max_z:.0f}] cm")
 
     remove_stale_hlods(unreal, eas, world, proxies)
+    ensure_tree_trunk_collisions(unreal, eas, trees)
 
     les.save_current_level()
     assert road_check_ok, "Terrain poked too close to the road deck!"
     unreal.log("LAND_DONE: 2x2 km Western Ghats World Partition hills applied cleanly.")
+
+
+def ensure_tree_trunk_collisions(unreal, eas, trees=None):
+    """Add slim hidden BlockAll trunk cylinders around near-road GhatTree_* actors (#44, no canopy box)."""
+    for a in list(eas.get_all_level_actors()):
+        if a and a.get_actor_label().startswith("GhatTreeTrunkCol_"):
+            eas.destroy_actor(a)
+    if trees is None:
+        trees = [a for a in eas.get_all_level_actors() if a and a.get_actor_label().startswith("GhatTree_")]
+    cyl = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cylinder")
+    if not cyl:
+        return 0
+    count = 0
+    for tree in trees:
+        loc = tree.get_actor_location()
+        col = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(loc.x, loc.y, loc.z + 180.0))
+        col.set_actor_label(f"GhatTreeTrunkCol_{tree.get_actor_label()}")
+        smc = col.static_mesh_component
+        smc.set_static_mesh(cyl)
+        smc.set_world_scale3d(unreal.Vector(0.55, 0.55, 3.6))
+        smc.set_collision_profile_name("BlockAll")
+        col.set_actor_hidden_in_game(True)
+        col.set_is_temporarily_hidden_in_editor(True)
+        count += 1
+    unreal.log(f"TREE_TRUNK_COLS created={count}")
+    return count
 
 
 def remove_stale_hlods(unreal, eas, world, proxies=None):

@@ -12,6 +12,14 @@ class MYCLASSIC_API UMyClassicGameInstance : public UGameInstance
     GENERATED_BODY()
 
 public:
+    virtual void Init() override;
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Save")
+    void SaveUserState() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Save")
+    void LoadUserState();
+
     /** Saved part ID per slot (NAME_None means optional slot explicitly removed). */
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Mods")
     TMap<EBikePartSlot, FName> SavedPartIds;
@@ -31,4 +39,8 @@ public:
 
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Lights")
     bool bHeadlampEnabled = false;
+
+    /** Toggle grip, lean, brake & ABS extras on the Ride HUD (#77). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|HUD")
+    bool bShowTelemetryExtras = true;
 };
