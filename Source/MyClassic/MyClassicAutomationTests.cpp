@@ -229,7 +229,25 @@ bool FMyClassicP2DriveSystemsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("#4 Engine braking stronger in G1 than G5"), EngBrakeG1 > EngBrakeG5 * 2.5f);
     const float HeavyMassScale = 270.0f / (279.8f); // +9.8 kg panniers
     TestTrue(TEXT("#10 Heavy mods reduce mass scale (<1.0)"), HeavyMassScale < 1.0f);
-    TestTrue(TEXT("#49 Gravel grip 80% of asphalt"), FMath::IsNearlyEqual(0.90f * 0.80f, 0.72f, 0.001f));
+    // #57 Rain strictly lowers grip on asphalt, gravel, and grass.
+    const float DryAsp = Clt->ComputeSurfaceGripMu(ERoadSurface::Asphalt, false);
+    const float WetAsp = Clt->ComputeSurfaceGripMu(ERoadSurface::Asphalt, true);
+    const float DryGrv = Clt->ComputeSurfaceGripMu(ERoadSurface::Gravel, false);
+    const float WetGrv = Clt->ComputeSurfaceGripMu(ERoadSurface::Gravel, true);
+    const float DryGrs = Clt->ComputeSurfaceGripMu(ERoadSurface::Grass, false);
+    const float WetGrs = Clt->ComputeSurfaceGripMu(ERoadSurface::Grass, true);
+    TestTrue(TEXT("#57 Wet asphalt < dry asphalt"), WetAsp < DryAsp);
+    TestTrue(TEXT("#57 Wet gravel < dry gravel"), WetGrv < DryGrv);
+    TestTrue(TEXT("#57 Wet grass < dry grass"), WetGrs < DryGrs);
+    TestTrue(TEXT("#49 Dry gravel < dry asphalt"), DryGrv < DryAsp);
+
+    // #69 Volume controls clamp cleanly to [0, 1].
+    Clt->AdjustEngineVolume(-0.4f);
+    TestTrue(TEXT("#69 Engine volume decrements"), FMath::IsNearlyEqual(Clt->GetEngineVolume(), 0.6f, 0.01f));
+    Clt->AdjustEffectsVolume(-5.0f);
+    TestTrue(TEXT("#69 Effects volume clamps to 0"), FMath::IsNearlyEqual(Clt->GetEffectsVolume(), 0.0f, 0.01f));
+    Clt->AdjustAmbienceVolume(5.0f);
+    TestTrue(TEXT("#69 Ambience volume clamps to 1"), FMath::IsNearlyEqual(Clt->GetAmbienceVolume(), 1.0f, 0.01f));
     return true;
 }
 

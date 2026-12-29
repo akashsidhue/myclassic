@@ -77,3 +77,5 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
 21. **Seat piping & bolt-on contact clearance (`#24`)**
     - Compute seat piping coordinates from the exact saddle ellipse (`hy * sy`, `0.5*(top+bot) + hz * cz`) plus outward normal offset (`~0.0014 m`), never a fixed `top - const` Z drop (which buries piping along the contour).
     - Verify bash plate / accessory brackets touch the frame cradle/tubes (`min_dist_to_base_mm <= 2.5`) after any socket or geometry change.
+22. **Surface grip in monsoon rain (`#57`)**
+    - Every drivable surface (`Asphalt`, `Gravel`, `Grass`) must strictly lose grip when `bMonsoonEnabled` is true via `ABikePawn::ComputeSurfaceGripMu()` — do not apply wetness only to tarmac. Keep the check green inside `MyClassic.Physics.P2DriveSystems`.

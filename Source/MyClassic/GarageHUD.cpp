@@ -105,41 +105,54 @@ void AGarageHUD::DrawHUD()
         else if (bShowSettings)
         {
             const float W = 430.0f * UIScale;
-            const float H = 370.0f * UIScale;
+            const float H = 490.0f * UIScale;
             const float X = (Canvas->SizeX - W) * 0.5f;
             const float Y = (Canvas->SizeY - H) * 0.5f;
             DrawRect(FLinearColor(0.04f, 0.045f, 0.055f, 0.96f), X, Y, W, H);
             DrawRect(Gold, X, Y, W, 3.0f * UIScale);
             DrawText(TEXT("SETTINGS"), Gold, X + 22.0f * UIScale, Y + 18.0f * UIScale, Font, 1.25f * UIScale);
-            float SY = Y + 60.0f * UIScale;
-            const float RowH = 42.0f * UIScale;
+            float SY = Y + 58.0f * UIScale;
+            const float RowH = 40.0f * UIScale;
             // Units (#36)
-            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 30.0f * UIScale,
                 Bike->IsUsingMph() ? TEXT("SPEED UNITS: mph") : TEXT("SPEED UNITS: km/h"),
                 TEXT("SetUnits"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
             SY += RowH;
             // Steering sensitivity (#36)
-            DrawText(FString::Printf(TEXT("STEER SENS: %.1fx"), Bike->GetSteerSensitivity()), FLinearColor::White, X + 22.0f * UIScale, SY + 7.0f * UIScale, Font, 0.96f * UIScale);
-            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("-"), TEXT("SetSteerDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
-            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("+"), TEXT("SetSteerInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawText(FString::Printf(TEXT("STEER SENS: %.1fx"), Bike->GetSteerSensitivity()), FLinearColor::White, X + 22.0f * UIScale, SY + 6.0f * UIScale, Font, 0.94f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("-"), TEXT("SetSteerDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("+"), TEXT("SetSteerInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
             SY += RowH;
             // Camera distance (#36)
-            DrawText(FString::Printf(TEXT("CAM DIST: %.0f cm"), Bike->GetCameraDistanceCm()), FLinearColor::White, X + 22.0f * UIScale, SY + 7.0f * UIScale, Font, 0.96f * UIScale);
-            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("-"), TEXT("SetCamDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
-            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 30.0f * UIScale, TEXT("+"), TEXT("SetCamInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawText(FString::Printf(TEXT("CAM DIST: %.0f cm"), Bike->GetCameraDistanceCm()), FLinearColor::White, X + 22.0f * UIScale, SY + 6.0f * UIScale, Font, 0.94f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("-"), TEXT("SetCamDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("+"), TEXT("SetCamInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            SY += RowH;
+            // Audio volume sliders (#69)
+            DrawText(FString::Printf(TEXT("ENGINE VOL: %.0f%%"), Bike->GetEngineVolume() * 100.0f), FLinearColor::White, X + 22.0f * UIScale, SY + 6.0f * UIScale, Font, 0.94f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("-"), TEXT("SetEngVolDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("+"), TEXT("SetEngVolInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            SY += RowH;
+            DrawText(FString::Printf(TEXT("EFFECTS VOL: %.0f%%"), Bike->GetEffectsVolume() * 100.0f), FLinearColor::White, X + 22.0f * UIScale, SY + 6.0f * UIScale, Font, 0.94f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("-"), TEXT("SetSfxVolDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("+"), TEXT("SetSfxVolInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            SY += RowH;
+            DrawText(FString::Printf(TEXT("AMBIENCE VOL: %.0f%%"), Bike->GetAmbienceVolume() * 100.0f), FLinearColor::White, X + 22.0f * UIScale, SY + 6.0f * UIScale, Font, 0.94f * UIScale);
+            DrawButton(X + W - 122.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("-"), TEXT("SetAmbVolDec"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
+            DrawButton(X + W - 68.0f * UIScale, SY, 46.0f * UIScale, 28.0f * UIScale, TEXT("+"), TEXT("SetAmbVolInc"), FLinearColor(0.22f, 0.24f, 0.29f, 0.96f));
             SY += RowH;
             // Manual clutch (#12/#13)
-            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 30.0f * UIScale,
                 Bike->IsManualClutchEnabled() ? TEXT("CLUTCH MODE: MANUAL (I=Restart)") : TEXT("CLUTCH MODE: AUTO (Beginner)"),
                 TEXT("SetClutch"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
             SY += RowH;
             // Graphics preset (#89)
-            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 30.0f * UIScale,
                 FString::Printf(TEXT("GRAPHICS PRESET: %s"), *Bike->GetGraphicsPresetLabel()),
                 TEXT("SetGraphics"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
             SY += RowH;
             // HUD extras (#77)
-            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 32.0f * UIScale,
+            DrawButton(X + 22.0f * UIScale, SY, W - 44.0f * UIScale, 30.0f * UIScale,
                 Bike->IsShowingTelemetryExtras() ? TEXT("HUD EXTRAS: ON") : TEXT("HUD EXTRAS: OFF"),
                 TEXT("PauseHudExtras"), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
             DrawButton(X + 22.0f * UIScale, Y + H - 46.0f * UIScale, 160.0f * UIScale, 32.0f * UIScale, TEXT("BACK"), TEXT("PauseBack"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
@@ -428,6 +441,12 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
     if (BoxName == TEXT("SetSteerInc")) { Bike->AdjustSteerSensitivity(0.1f); return; }
     if (BoxName == TEXT("SetCamDec")) { Bike->AdjustCameraDistance(-25.0f); return; }
     if (BoxName == TEXT("SetCamInc")) { Bike->AdjustCameraDistance(25.0f); return; }
+    if (BoxName == TEXT("SetEngVolDec")) { Bike->AdjustEngineVolume(-0.1f); return; }
+    if (BoxName == TEXT("SetEngVolInc")) { Bike->AdjustEngineVolume(0.1f); return; }
+    if (BoxName == TEXT("SetSfxVolDec")) { Bike->AdjustEffectsVolume(-0.1f); return; }
+    if (BoxName == TEXT("SetSfxVolInc")) { Bike->AdjustEffectsVolume(0.1f); return; }
+    if (BoxName == TEXT("SetAmbVolDec")) { Bike->AdjustAmbienceVolume(-0.1f); return; }
+    if (BoxName == TEXT("SetAmbVolInc")) { Bike->AdjustAmbienceVolume(0.1f); return; }
     if (BoxName == TEXT("SetClutch")) { Bike->ToggleManualClutch(); return; }
     if (BoxName == TEXT("SetGraphics")) { Bike->CycleGraphicsPreset(); return; }
     if (BoxName == TEXT("PauseHudExtras"))

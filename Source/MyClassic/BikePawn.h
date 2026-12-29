@@ -230,6 +230,27 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetEffectiveBikeMassKg() const { return FMath::Max(50.0f, CurrentStats.WeightKg + (FuelLiters - 11.7f) * 0.74f); }
 
+    UFUNCTION(BlueprintPure, Category = "Bike|Audio")
+    float GetEngineVolume() const { return EngineVolume; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Audio")
+    float GetEffectsVolume() const { return EffectsVolume; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Audio")
+    float GetAmbienceVolume() const { return AmbienceVolume; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Audio")
+    void AdjustEngineVolume(float Delta);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Audio")
+    void AdjustEffectsVolume(float Delta);
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Audio")
+    void AdjustAmbienceVolume(float Delta);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float ComputeSurfaceGripMu(ERoadSurface Surface, bool bWet) const;
+
     UFUNCTION(BlueprintPure, Category = "Bike|World")
     bool IsNearChaiTapri() const { return bNearChaiTapri; }
 
@@ -396,6 +417,11 @@ private:
     int32 GraphicsPreset = 2; // 0=LOW, 1=MED, 2=HIGH (#89)
     float LastFrontTravelM = 0.0f;
     float LastRearTravelM = 0.0f;
+    float PrevFrontGroundZ = 0.0f;
+    bool bHasPrevGroundZ = false;
+    float EngineVolume = 1.0f;
+    float EffectsVolume = 1.0f;
+    float AmbienceVolume = 1.0f;
     bool bNearChaiTapri = false;
     float TapriToastTimer = 0.0f;
     TWeakObjectPtr<AActor> CachedChaiTapri;

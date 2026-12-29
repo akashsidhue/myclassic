@@ -122,6 +122,13 @@ void ABikePawn::BeginPlay()
         bUseMph = GI->bUseMph;
         GraphicsPreset = FMath::Clamp(GI->GraphicsPreset, 0, 2);
         bManualClutch = GI->bManualClutch;
+        EngineVolume = FMath::Clamp(GI->EngineVolume, 0.0f, 1.0f);
+        EffectsVolume = FMath::Clamp(GI->EffectsVolume, 0.0f, 1.0f);
+        AmbienceVolume = FMath::Clamp(GI->AmbienceVolume, 0.0f, 1.0f);
+        if (ExhaustAudio)
+        {
+            ExhaustAudio->SetVolumeMultiplier(EngineVolume);
+        }
         ApplyGraphicsPreset();
     }
 
@@ -226,7 +233,7 @@ void ABikePawn::ApplyBikeSpec(UBikeSpecData* Spec)
         {
             ExhaustAudio->SetSound(DefaultExhaustSound);
         }
-        ExhaustAudio->SetVolumeMultiplier(1.0f);
+        ExhaustAudio->SetVolumeMultiplier(EngineVolume);
         if (!ExhaustAudio->IsPlaying())
         {
             ExhaustAudio->Play();
@@ -834,17 +841,33 @@ void ABikePawn::StepPhysics(float Dt)
         }
     }
     CurrentSurface = TargetSurface;
-    float TargetMu = TireGripMu;
+    float TargetMu = ComputeSurfaceGripMu(CurrentSurface, bMonsoonEnabled);
     float TargetRoll = 0.015f;
     switch (CurrentSurface)
     {
-        case ERoadSurface::WetAsphalt: TargetMu = TireGripMu * 0.69f; TargetRoll = 0.018f; break;
-        case ERoadSurface::Gravel:     TargetMu = TireGripMu * 0.80f; TargetRoll = 0.032f; break;
-        case ERoadSurface::Grass:      TargetMu = TireGripMu * 0.64f; TargetRoll = 0.055f; break;
+        case ERoadSurface::WetAsphalt: TargetRoll = 0.018f; break;
+        case ERoadSurface::Gravel:     TargetRoll = bMonsoonEnabled ? 0.037f : 0.032f; break;
+        case ERoadSurface::Grass:      TargetRoll = bMonsoonEnabled ? 0.065f : 0.055f; break;
         default: break;
     }
     ActiveGripMu = FMath::FInterpTo(ActiveGripMu, TargetMu, Dt, 8.0f);
     ActiveRollCoeff = FMath::FInterpTo(ActiveRollCoeff, TargetRoll, Dt, 8.0f);
+
+    // Speedbreaker/pothole kick & mild speed scrub on abrupt road step (#48).
+    if (bFrontHit && bHasPrevGroundZ && CurrentSpeedMps > 4.0f)
+    {
+        const float StepZ = FrontZ - PrevFrontGroundZ;
+        if (FMath::Abs(StepZ) > 2.5f && FMath::Abs(StepZ) < 18.0f)
+        {
+            LongAccelMps2 = FMath::Clamp(LongAccelMps2 - FMath::Sign(StepZ) * 2.8f, -12.0f, 12.0f);
+            CurrentSpeedMps *= 0.965f;
+        }
+    }
+    if (bFrontHit)
+    {
+        PrevFrontGroundZ = FrontZ;
+        bHasPrevGroundZ = true;
+    }
 
     const bool bGrounded = bFrontHit || bRearHit;
     float SlopePitchDeg = CurrentPitchDeg;
@@ -1126,10 +1149,14 @@ void ABikePawn::StepPhysics(float Dt)
     if (UStaticMeshComponent* FW = EquippedPartMeshes.FindRef(EBikePartSlot::FrontWheel))
     {
         FW->SetRelativeRotation(FRotator(-FrontWheelAngleDeg, 0.0f, 0.0f));
+        // Visible front fork compression clamped to factory +-65 mm (#34).
+        FW->SetRelativeLocation(FVector(0.0f, 0.0f, LastFrontTravelM * 100.0f));
     }
     if (UStaticMeshComponent* RW = EquippedPartMeshes.FindRef(EBikePartSlot::RearWheel))
     {
         RW->SetRelativeRotation(FRotator(-RearWheelAngleDeg, 0.0f, 0.0f));
+        // Visible rear shock compression clamped to factory +-45 mm (#34).
+        RW->SetRelativeLocation(FVector(0.0f, 0.0f, LastRearTravelM * 100.0f));
     }
     // shortcut: rotate handlebar/mirror socket meshes directly; split fork lowers off BaseBikeMesh to steer forks too.
     VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, (bGarageMode || bLowside) ? 0.0f : RampedSteer * 14.0f, Dt, 8.0f);
@@ -1435,6 +1462,9 @@ void ABikePawn::PersistSettings()
             GI->bUseMph = bUseMph;
             GI->GraphicsPreset = GraphicsPreset;
             GI->bManualClutch = bManualClutch;
+            GI->EngineVolume = EngineVolume;
+            GI->EffectsVolume = EffectsVolume;
+            GI->AmbienceVolume = AmbienceVolume;
             GI->SaveUserState();
         }
     }
@@ -1602,8 +1632,41 @@ void ABikePawn::SoundHorn()
 {
     if (!bGarageMode && HornSound)
     {
-        UGameplayStatics::PlaySound2D(this, HornSound, 0.85f);
-        UE_LOG(LogTemp, Log, TEXT("Audio SoundHorn: played %s"), *HornSound->GetName());
+        UGameplayStatics::PlaySound2D(this, HornSound, 0.85f * EffectsVolume);
+        UE_LOG(LogTemp, Log, TEXT("Audio SoundHorn: played %s vol=%.2f"), *HornSound->GetName(), 0.85f * EffectsVolume);
+    }
+}
+
+void ABikePawn::AdjustEngineVolume(float Delta)
+{
+    EngineVolume = FMath::Clamp(EngineVolume + Delta, 0.0f, 1.0f);
+    if (ExhaustAudio)
+    {
+        ExhaustAudio->SetVolumeMultiplier(EngineVolume);
+    }
+    PersistSettings();
+}
+
+void ABikePawn::AdjustEffectsVolume(float Delta)
+{
+    EffectsVolume = FMath::Clamp(EffectsVolume + Delta, 0.0f, 1.0f);
+    PersistSettings();
+}
+
+void ABikePawn::AdjustAmbienceVolume(float Delta)
+{
+    AmbienceVolume = FMath::Clamp(AmbienceVolume + Delta, 0.0f, 1.0f);
+    PersistSettings();
+}
+
+float ABikePawn::ComputeSurfaceGripMu(ERoadSurface Surface, bool bWet) const
+{
+    switch (Surface)
+    {
+        case ERoadSurface::WetAsphalt: return TireGripMu * 0.69f;
+        case ERoadSurface::Gravel:     return TireGripMu * (bWet ? 0.65f : 0.80f);
+        case ERoadSurface::Grass:      return TireGripMu * (bWet ? 0.51f : 0.64f);
+        default:                       return bWet ? TireGripMu * 0.69f : TireGripMu;
     }
 }
 

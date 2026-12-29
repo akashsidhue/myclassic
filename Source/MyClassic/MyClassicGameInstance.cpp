@@ -41,6 +41,9 @@ void UMyClassicGameInstance::SaveUserState() const
     GConfig->SetBool(TEXT("Settings"), TEXT("UseMph"), bUseMph, Path);
     GConfig->SetInt(TEXT("Settings"), TEXT("GraphicsPreset"), GraphicsPreset, Path);
     GConfig->SetBool(TEXT("Settings"), TEXT("ManualClutch"), bManualClutch, Path);
+    GConfig->SetFloat(TEXT("Audio"), TEXT("EngineVolume"), EngineVolume, Path);
+    GConfig->SetFloat(TEXT("Audio"), TEXT("EffectsVolume"), EffectsVolume, Path);
+    GConfig->SetFloat(TEXT("Audio"), TEXT("AmbienceVolume"), AmbienceVolume, Path);
     GConfig->Flush(false, Path);
 }
 
@@ -82,4 +85,10 @@ void UMyClassicGameInstance::LoadUserState()
     GConfig->GetInt(TEXT("Settings"), TEXT("GraphicsPreset"), GraphicsPreset, Path);
     GraphicsPreset = FMath::Clamp(GraphicsPreset, 0, 2);
     GConfig->GetBool(TEXT("Settings"), TEXT("ManualClutch"), bManualClutch, Path);
+    GConfig->GetFloat(TEXT("Audio"), TEXT("EngineVolume"), EngineVolume, Path);
+    EngineVolume = FMath::Clamp(EngineVolume, 0.0f, 1.0f);
+    GConfig->GetFloat(TEXT("Audio"), TEXT("EffectsVolume"), EffectsVolume, Path);
+    EffectsVolume = FMath::Clamp(EffectsVolume, 0.0f, 1.0f);
+    GConfig->GetFloat(TEXT("Audio"), TEXT("AmbienceVolume"), AmbienceVolume, Path);
+    AmbienceVolume = FMath::Clamp(AmbienceVolume, 0.0f, 1.0f);
 }

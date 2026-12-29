@@ -452,3 +452,21 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **`#82` (`GhatRoadActor::GetRoadPoints2D`, `GarageHUD.cpp`):** Added top-right `148×148 px` `UCanvas` minimap in `L_WesternGhats` drawing the 32-point road spline polyline, gold player dot, and heading tick (zero VRAM/render target cost).
   - **`#94`:** Verified `scripts/import_catalog_ue.py` twice headlessly against `/Game/Bikes/classic_350/Parts` (`AUDIT_94 before=27 after1=27 after2=27`, `AUDIT_94_PASS idempotent=True`).
 - **Verified:** `Build.bat MyClassicEditor` **7/7** (`6.76 s`, 0 errors/warnings); `MyClassic_Audit94.log`: `AUDIT_94_PASS`.
+
+## D-055: P2 Batch A & B — volume sliders, wet gravel/grass grip, speedbreaker kick, wheel suspension travel & world audits
+- **Decision:**
+  - **`#69` Audio volumes (`MyClassicGameInstance`, `BikePawn`, `GarageHUD`):** Added `EngineVolume`, `EffectsVolume`, and `AmbienceVolume` (`0.0–1.0`, persisted in `MyClassicUser.ini`) wired to `ExhaustAudio->SetVolumeMultiplier()`, `SoundHorn()`, and Pause → `SETTINGS` `-/+` rows.
+  - **`#57` Wet gravel & grass grip bug fix (`BikePawn::ComputeSurfaceGripMu`):** Previously only asphalt lost grip in monsoon rain. Now rain strictly lowers grip on **all** surfaces: asphalt `0.90 → 0.621`, gravel `0.72 → 0.585`, grass `0.576 → 0.459`.
+  - **`#48` Speedbreaker kick (`BikePawn::StepPhysics`):** Detects abrupt road steps (`2.5–18 cm`) at `> 4 m/s`, applying suspension pitch kick and mild `0.965×` speed scrub.
+  - **`#34` Visible wheel travel (`BikePawn::StepPhysics`):** Applies `LastFrontTravelM` (`±65 mm`) and `LastRearTravelM` (`±45 mm`) directly to `FrontWheel`/`RearWheel` relative Z.
+- **Verified:**
+  - `Build.bat MyClassicEditor` **10/10** (`12.12 s`, 0 errors/warnings); `tests/validate_catalog.py` passed.
+  - UE automation suite (`MyClassic_BatchAAutoTests.log`): **6/6 `Result={Success}`** (extended `P2DriveSystems` with `#57` & `#69`).
+  - Headless world/material audits (`MyClassic_BatchBAudit.log`, `MyClassic_Audit4050b.log`):
+    - `#40`: `M_Tank_HalcyonBlack` (roughness LERP), `M_SeatBlack` & `M_EngineBlack` (normal + roughness), `M_Asphalt` (normal + clamped roughness).
+    - `#46`: `road_len_m=485.9`, `samples=61`, `pokes=0`, `holes=0`, `has_landscape=True`.
+    - `#50`: `trees=23`, `blocked_lt_4_2m=0`, `min_dist_m=5.41 m`.
+    - `#58`: Fog transmittance at 80 m = `0.468–0.738` across all 5 time-of-day presets.
+    - `#60`: EV locked `0.80–1.40` (ghats) & `1.00–1.00` (garage).
+    - `#66`: `SFX_Classic350_Horn` valid (`0.55 s`), bound to `F`.
+    - `#88`: `ism_components=4`, `total_instances=1178`.

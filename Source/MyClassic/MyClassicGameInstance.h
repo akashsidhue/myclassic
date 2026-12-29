@@ -65,4 +65,14 @@ public:
     /** Optional manual clutch mode with biting point & stalling (#12/#13). */
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
     bool bManualClutch = false;
+
+    /** Separate audio volume levels (#69). */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Audio")
+    float EngineVolume = 1.0f;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Audio")
+    float EffectsVolume = 1.0f;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Audio")
+    float AmbienceVolume = 1.0f;
 };
