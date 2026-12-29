@@ -52,6 +52,11 @@ ABikePawn::ABikePawn()
     ExhaustAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("ExhaustAudio"));
     ExhaustAudio->SetupAttachment(RootComponent);
     ExhaustAudio->bAutoActivate = false;
+    // Play engine loop non-spatialized so mono exhaust is audible at every camera distance without an attenuation asset.
+    ExhaustAudio->bAllowSpatialization = false;
+    ExhaustAudio->bOverridePriority = true;
+    ExhaustAudio->Priority = 10.0f;
+    ExhaustAudio->VolumeMultiplier = 1.0f;
 
     HeadlampLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("HeadlampLight"));
     HeadlampLight->SetupAttachment(RootComponent);
@@ -201,13 +206,18 @@ void ABikePawn::ApplyBikeSpec(UBikeSpecData* Spec)
         }
     }
 
-    if (DefaultExhaustSound)
+    if (DefaultExhaustSound && ExhaustAudio)
     {
-        ExhaustAudio->SetSound(DefaultExhaustSound);
+        if (ExhaustAudio->GetSound() != DefaultExhaustSound)
+        {
+            ExhaustAudio->SetSound(DefaultExhaustSound);
+        }
+        ExhaustAudio->SetVolumeMultiplier(1.0f);
         if (!ExhaustAudio->IsPlaying())
         {
             ExhaustAudio->Play();
         }
+        UE_LOG(LogTemp, Log, TEXT("Audio ApplyBikeSpec: sound=%s playing=%d"), *DefaultExhaustSound->GetName(), ExhaustAudio->IsPlaying() ? 1 : 0);
     }
 
     for (UBikePartData* DefaultPart : Spec->DefaultParts)
@@ -289,12 +299,15 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
         BaseBikeMesh->SetMaterial(0, PartMat);
     }
 
-    if (Part->Slot == EBikePartSlot::Exhaust)
+    if (Part->Slot == EBikePartSlot::Exhaust && ExhaustAudio)
     {
         USoundBase* NewSound = Part->ExhaustSound.IsNull() ? DefaultExhaustSound.Get() : Part->ExhaustSound.LoadSynchronous();
         if (NewSound)
         {
-            ExhaustAudio->SetSound(NewSound);
+            if (ExhaustAudio->GetSound() != NewSound)
+            {
+                ExhaustAudio->SetSound(NewSound);
+            }
             if (!ExhaustAudio->IsPlaying())
             {
                 ExhaustAudio->Play();
@@ -1362,7 +1375,8 @@ void ABikePawn::SoundHorn()
 {
     if (!bGarageMode && HornSound)
     {
-        UGameplayStatics::PlaySound2D(this, HornSound, 0.70f);
+        UGameplayStatics::PlaySound2D(this, HornSound, 0.85f);
+        UE_LOG(LogTemp, Log, TEXT("Audio SoundHorn: played %s"), *HornSound->GetName());
     }
 }
 

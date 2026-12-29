@@ -380,3 +380,8 @@ Every technical and design decision is recorded here with the **reason** it was 
   - **`#30/#25` UE C++ Automation Tests (`MyClassicAutomationTests.h/.cpp`):** Added 3 tests (`TorqueCurve`, `IncompatibleRejected`, `LowSpeedAndFixedStep`), guarded `GetWorld()` before `GetGameInstance()` in `EquipPart()`/`RemovePart()`, and ran them headlessly via `UnrealEditor-Cmd.exe`.
   - **`#95` Git hygiene:** Added `Art/*/preview_*.png`, `.env`, `*.pem`, `*.key` to `.gitignore` and created `.gitattributes` with Git LFS patterns for `.uasset`, `.umap`, `.fbx`, `.png`, `.wav`, `.hdr`.
 - **Verified:** `Build.bat` `4/4` (`4.21 s`, 0 errors/warnings); `tests/validate_catalog.py` passed (`5 C++ pairs`); `MyClassic_AutoTests2.log`: **3/3 `Result={Success}`**.
+
+## D-048: Non-spatialized ExhaustAudio & audio diagnostic logs
+- **Context:** User reported no sound in game; audit confirmed `GM_MyClassic` spawns `BP_Classic350`, both SoundWaves are valid (`SFX_Classic350_Idle`: `5.95 s, looping=True, peak=0.75`; `SFX_Classic350_Horn`: `0.55 s, peak=0.31`), and `XAudio2` opened `Speakers (JBL Flip 5)`.
+- **Decision:** Set `ExhaustAudio->bAllowSpatialization = false`, `bOverridePriority = true`, `Priority = 10.0f`, `VolumeMultiplier = 1.0f`; skipped redundant `SetSound()` calls when the sound matches; bumped horn gain `0.70f -> 0.85f`; added `LogTemp` confirmation lines in `ApplyBikeSpec()` (`playing=%d`) and `SoundHorn()`.
+- **Verified:** `Build.bat` `4/4` (`8.78 s`, 0 errors/warnings); `tests/validate_catalog.py` passed; UE automation suite clean.
