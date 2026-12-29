@@ -430,6 +430,8 @@ Every technical and design decision is recorded here with the **reason** it was 
 - **Verified (RTX 4060 Laptop 8 GB, 1920×1080 DX12 SM6 Lumen, `L_WesternGhats`, windowed):**
   - 45 s run (`Profile(20261229_163429).csv`, `4,754` steady frames): **`118.9 FPS` avg** (`8.41 ms`), **`103.3 FPS` 1% low** (`9.68 ms`), `PhysicalUsedMB`: `1,491.5 / 1,494.1 MB` (`+2.6 MB`), `GameThread`: `1.47 ms`, `RenderThread`: `8.14 ms`.
   - 20 s run (`Profile(20261229_163654).csv`, `1,939` steady frames): **`117.9 FPS` avg**, **`100.2 FPS` 1% low**, **Peak VRAM: `2,869 MB`** (`< 7,168 MB`), `Crashed: False`.
+  - Full `L_Garage` 15 s run (`Profile(20261229_164054).csv`, `1,423` frames): **`120.1 FPS` avg**, **`101.8 FPS` 1% low**, Peak VRAM **`2,831 MB`**, Max RAM **`1,129.9 MB`**, `Crashed: False`.
+  - Full 5-min `L_WesternGhats` run (`Profile(20261229_164112).csv`, `35,198` frames): **`118.8 FPS` avg**, **`106.7 FPS` 1% low**, Peak VRAM **`2,869 MB`**, `PhysicalUsedMB`: `1,078.0 -> 1,178.3 -> 1,160.7 MB` (max `1,181.1 MB`, flat after warmup), `Crashed: False`.
   - Standalone log: `Audio ApplyBikeSpec: sound=SFX_Classic350_Idle playing=1`, 0 crashes / 0 missing assets / 0 shader compile errors.
   - `#62` WAV/FFT audit (`SFX_Classic350_Idle.wav`): `44.1 kHz, 5.95 s, peak=-2.5 dBFS, rms=-16.7 dBFS, DC=0.00000, clipped=0, seam_jump=0.0009, 2–6 kHz harshness=0.0%` (`99.2%` energy `< 250 Hz`).
   - Kept `#45, #62, #84, #85, #86, #91, #98` **unticked** honestly until user confirms ears, targets, full 5/30-min ridden runs, standalone check, and trademark decision.
