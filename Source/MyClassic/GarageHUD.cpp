@@ -3,7 +3,9 @@
 #include "BikePawn.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "GhatRoadActor.h"
+#include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -90,18 +92,55 @@ void AGarageHUD::DrawHUD()
                 TEXT("H / N / R             Headlamp (Off/Lo/Hi) / Time / Monsoon"),
                 TEXT("Z / X / I             Left / Right Indicator / Restart (Stall)"),
                 TEXT("V / K                 Cockpit View / Reset Checkpoint Timer"),
+                TEXT("O / L                 Rear-View Mirror / Chai & Mail Mission"),
                 TEXT("M                     Toggle Motion Blur"),
-                TEXT("Backspace             Recover Bike to Nearest Road"),
+                TEXT("Backspace             Recover Bike / Skip Replay"),
                 TEXT("Esc                   Pause / Resume"),
                 TEXT("Mouse Drag / Scroll   Orbit / Zoom Camera"),
             };
             float LY = Y + 54.0f * UIScale;
             for (const TCHAR* Line : Lines)
             {
-                DrawText(Line, FLinearColor(0.88f, 0.90f, 0.94f), X + 22.0f * UIScale, LY, Font, 0.90f * UIScale);
-                LY += 20.5f * UIScale;
+                DrawText(Line, FLinearColor(0.88f, 0.90f, 0.94f), X + 22.0f * UIScale, LY, Font, 0.88f * UIScale);
+                LY += 19.5f * UIScale;
             }
             DrawButton(X + 22.0f * UIScale, Y + H - 48.0f * UIScale, 160.0f * UIScale, 32.0f * UIScale, TEXT("BACK"), TEXT("PauseBack"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
+            DrawButton(X + 196.0f * UIScale, Y + H - 48.0f * UIScale, 190.0f * UIScale, 32.0f * UIScale, TEXT("REBIND KEYS"), TEXT("PauseRebind"), FLinearColor(0.28f, 0.32f, 0.38f, 0.96f));
+        }
+        else if (bShowRebind)
+        {
+            const float W = 470.0f * UIScale;
+            const float H = 430.0f * UIScale;
+            const float X = (Canvas->SizeX - W) * 0.5f;
+            const float Y = (Canvas->SizeY - H) * 0.5f;
+            DrawRect(FLinearColor(0.04f, 0.045f, 0.055f, 0.96f), X, Y, W, H);
+            DrawRect(Gold, X, Y, W, 3.0f * UIScale);
+            DrawText(TEXT("REBIND KEYS (No Duplicates)"), Gold, X + 22.0f * UIScale, Y + 16.0f * UIScale, Font, 1.15f * UIScale);
+            static const struct { const TCHAR* Action; const TCHAR* Label; } Actions[] = {
+                {TEXT("ShiftUp"), TEXT("Shift Up")},
+                {TEXT("ShiftDown"), TEXT("Shift Down")},
+                {TEXT("ToggleHeadlamp"), TEXT("Headlamp")},
+                {TEXT("Horn"), TEXT("Horn")},
+                {TEXT("ToggleCameraView"), TEXT("Cockpit View")},
+                {TEXT("IndicatorLeft"), TEXT("Left Signal")},
+                {TEXT("IndicatorRight"), TEXT("Right Signal")},
+                {TEXT("ToggleMirror"), TEXT("Rear Mirror")},
+                {TEXT("ToggleMission"), TEXT("Mission")},
+            };
+            float RY = Y + 54.0f * UIScale;
+            for (int32 i = 0; i < UE_ARRAY_COUNT(Actions); ++i)
+            {
+                DrawText(Actions[i].Label, FLinearColor::White, X + 22.0f * UIScale, RY + 5.0f * UIScale, Font, 0.92f * UIScale);
+                DrawButton(X + W - 180.0f * UIScale, RY, 158.0f * UIScale, 26.0f * UIScale,
+                    FString::Printf(TEXT("%s  [Cycle]"), *ABikePawn::GetActionKeyLabel(Actions[i].Action)),
+                    FName(*FString::Printf(TEXT("Rebind_%d"), i)), FLinearColor(0.20f, 0.24f, 0.30f, 0.96f));
+                RY += 33.0f * UIScale;
+            }
+            if (!RebindStatus.IsEmpty())
+            {
+                DrawText(RebindStatus, Gold, X + 22.0f * UIScale, Y + H - 72.0f * UIScale, Font, 0.86f * UIScale);
+            }
+            DrawButton(X + 22.0f * UIScale, Y + H - 44.0f * UIScale, 160.0f * UIScale, 30.0f * UIScale, TEXT("BACK"), TEXT("PauseBack"), FLinearColor(0.16f, 0.38f, 0.68f, 0.96f));
         }
         else if (bShowSettings)
         {
@@ -187,6 +226,7 @@ void AGarageHUD::DrawHUD()
     }
     bShowControls = false;
     bShowSettings = false;
+    bShowRebind = false;
 
     if (!Bike->IsGarageMode())
     {
@@ -273,10 +313,12 @@ void AGarageHUD::DrawHUD()
         }
 
         DrawText(
-            FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx%s"),
+            FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx%s%s%s"),
                 Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch,
-                Bike->GetBikeDamage() > 0.05f ? *FString::Printf(TEXT(" | DMG %.0f%%"), Bike->GetBikeDamage() * 100.0f) : TEXT("")),
-            FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 90.0f * UIScale, Font, 0.90f * UIScale);
+                Bike->GetBikeDamage() > 0.05f ? *FString::Printf(TEXT(" | DMG %.0f%%"), Bike->GetBikeDamage() * 100.0f) : TEXT(""),
+                Bike->GetBikeDirt() > 0.05f ? *FString::Printf(TEXT(" | DIRT %.0f%%"), Bike->GetBikeDirt() * 100.0f) : TEXT(""),
+                Bike->GetBikeWetness() > 0.05f ? *FString::Printf(TEXT(" | WET %.0f%%"), Bike->GetBikeWetness() * 100.0f) : TEXT("")),
+            FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 90.0f * UIScale, Font, 0.86f * UIScale);
         const TCHAR* SurfTag = TEXT("DRY");
         switch (Bike->GetCurrentSurface())
         {
@@ -296,7 +338,7 @@ void AGarageHUD::DrawHUD()
                 Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
             FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f * UIScale, PY + 110.0f * UIScale, Font, 0.86f * UIScale);
         DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 128.0f * UIScale, Font, 0.72f * UIScale);
-        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Beam | Z/X Ind | F Horn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.72f * UIScale);
+        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Beam | Z/X Ind | F Horn | O Mir | L Msn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.68f * UIScale);
 
         DrawButton(PX + 14.0f * UIScale, PY + 170.0f * UIScale, 156.0f * UIScale, 28.0f * UIScale, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
@@ -368,7 +410,17 @@ void AGarageHUD::DrawHUD()
             DrawText(Prompt, Gold, BX, BY, Font, 1.0f);
         }
 
-        if (Bike->IsLowsideActive() || Bike->IsBumpFlashActive() || Bike->IsWobbleActive() || Bike->IsGripWarningActive() || Bike->IsPegScrapeActive())
+        if (Bike->IsCrashReplayActive())
+        {
+            const FString RStr = TEXT("REPLAYING CRASH  |  Space / Enter / Backspace to Skip");
+            float RW = 0.0f, RH = 0.0f;
+            Canvas->StrLen(Font, RStr, RW, RH);
+            const float ScW = RW * 1.05f * UIScale;
+            const float RX = (Canvas->SizeX - ScW) * 0.5f;
+            DrawRect(FLinearColor(0.08f, 0.14f, 0.28f, 0.90f), RX - 18.0f * UIScale, 78.0f * UIScale, ScW + 36.0f * UIScale, 32.0f * UIScale);
+            DrawText(RStr, Gold, RX, 85.0f * UIScale, Font, 1.05f * UIScale);
+        }
+        else if (Bike->IsLowsideActive() || Bike->IsBumpFlashActive() || Bike->IsWobbleActive() || Bike->IsGripWarningActive() || Bike->IsPegScrapeActive())
         {
             FString Banner;
             FLinearColor BannerCol(0.82f, 0.45f, 0.05f, 0.86f);
@@ -425,6 +477,31 @@ void AGarageHUD::DrawHUD()
             const float CX = (Canvas->SizeX - ScW) * 0.5f;
             DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.88f), CX - 16.0f * UIScale, 24.0f * UIScale, ScW + 32.0f * UIScale, ScH + 14.0f * UIScale);
             DrawText(CpStr, Gold, CX, 31.0f * UIScale, Font, 1.0f * UIScale);
+        }
+
+        // #41 Low-cost rear-view mirror HUD pill (toggled with O, off by default)
+        if (Bike->IsMirrorEnabled() && Bike->GetMirrorRenderTarget())
+        {
+            const float MW = 200.0f * UIScale;
+            const float MH = 96.0f * UIScale;
+            const float MX = (Canvas->SizeX - MW) * 0.5f;
+            const float MY = 58.0f * UIScale;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.92f), MX - 3.0f * UIScale, MY - 3.0f * UIScale, MW + 6.0f * UIScale, MH + 6.0f * UIScale);
+            DrawTextureSimple(Bike->GetMirrorRenderTarget(), MX, MY, MW / 160.0f, false);
+            DrawText(TEXT("REAR (O)"), Gold, MX + 6.0f * UIScale, MY + 4.0f * UIScale, Font, 0.72f * UIScale);
+        }
+
+        // #75 Chai & Mail Run mission pill
+        const FString MsnTxt = Bike->GetMissionObjectiveText();
+        if (!MsnTxt.IsEmpty())
+        {
+            float MWt = 0.0f, MHt = 0.0f;
+            Canvas->StrLen(Font, MsnTxt, MWt, MHt);
+            const float ScW = MWt * 0.96f * UIScale;
+            const float MX = (Canvas->SizeX - ScW) * 0.5f;
+            const float MY = Canvas->SizeY - 108.0f * UIScale;
+            DrawRect(FLinearColor(0.08f, 0.22f, 0.14f, 0.90f), MX - 16.0f * UIScale, MY - 6.0f * UIScale, ScW + 32.0f * UIScale, MHt * UIScale + 12.0f * UIScale);
+            DrawText(MsnTxt, Gold, MX, MY, Font, 0.96f * UIScale);
         }
 
         // #80 Short dismissible first-ride tutorial bar
@@ -510,18 +587,56 @@ void AGarageHUD::NotifyHitBoxClick(FName BoxName)
     {
         bShowControls = true;
         bShowSettings = false;
+        bShowRebind = false;
         return;
     }
     if (BoxName == TEXT("PauseSettings"))
     {
         bShowSettings = true;
         bShowControls = false;
+        bShowRebind = false;
+        return;
+    }
+    if (BoxName == TEXT("PauseRebind"))
+    {
+        bShowRebind = true;
+        bShowControls = false;
+        bShowSettings = false;
+        RebindStatus.Empty();
         return;
     }
     if (BoxName == TEXT("PauseBack"))
     {
         bShowControls = false;
         bShowSettings = false;
+        bShowRebind = false;
+        return;
+    }
+    if (BoxName.ToString().StartsWith(TEXT("Rebind_")))
+    {
+        static const TCHAR* ActionNames[] = {
+            TEXT("ShiftUp"), TEXT("ShiftDown"), TEXT("ToggleHeadlamp"), TEXT("Horn"),
+            TEXT("ToggleCameraView"), TEXT("IndicatorLeft"), TEXT("IndicatorRight"),
+            TEXT("ToggleMirror"), TEXT("ToggleMission"),
+        };
+        static const FKey CandidateKeys[] = {
+            EKeys::E, EKeys::Q, EKeys::H, EKeys::F, EKeys::V, EKeys::Z, EKeys::X, EKeys::O, EKeys::L,
+            EKeys::U, EKeys::J, EKeys::Y, EKeys::C, EKeys::N, EKeys::One, EKeys::Two, EKeys::Three,
+        };
+        const int32 Idx = FCString::Atoi(*BoxName.ToString().Mid(7));
+        if (Idx >= 0 && Idx < UE_ARRAY_COUNT(ActionNames))
+        {
+            const FName Act(ActionNames[Idx]);
+            for (int32 Try = 0; Try < UE_ARRAY_COUNT(CandidateKeys); ++Try)
+            {
+                const FKey K = CandidateKeys[(++RebindCycleIdx) % UE_ARRAY_COUNT(CandidateKeys)];
+                if (ABikePawn::RebindActionKey(Act, K))
+                {
+                    RebindStatus = FString::Printf(TEXT("Bound %s -> %s"), *Act.ToString(), *K.GetDisplayName().ToString());
+                    break;
+                }
+            }
+        }
         return;
     }
     if (BoxName == TEXT("SetUnits")) { Bike->ToggleSpeedUnits(); return; }

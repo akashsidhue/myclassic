@@ -89,5 +89,11 @@ private:
     };
 
     TArray<FTrafficUnit> TrafficUnits;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> LandmarkComps;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> WaterfallStrips;
+    float WaterfallPhase = 0.0f;
     void SpawnTrafficAndAnimals();
+    void SpawnLandmarks();
 };

@@ -98,4 +98,11 @@ public:
 
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
     bool bVibrationEnabled = true;
+
+    /** #41 optional rear-view mirror & #75 best touring/delivery mission time. */
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")
+    bool bMirrorEnabled = false;
+
+    UPROPERTY(BlueprintReadWrite, Category = "Bike|Gameplay")
+    float BestMissionTimeSec = 0.0f;
 };

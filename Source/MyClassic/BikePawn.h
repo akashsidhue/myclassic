@@ -10,6 +10,8 @@ class USpringArmComponent;
 class UCameraComponent;
 class UAudioComponent;
 class USpotLightComponent;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
 class UMaterialInterface;
 class USoundBase;
 
@@ -240,6 +242,56 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
     void SetRearSlipForTest(float SlipDeg) { RearSlipDeg = SlipDeg; }
 
+    /** G17 bike dirt & wetness buildup (clears automatically in Garage). */
+    UFUNCTION(BlueprintPure, Category = "Bike|Visual")
+    float GetBikeDirt() const { return BikeDirt; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Visual")
+    float GetBikeWetness() const { return BikeWetness; }
+
+    /** #41 toggleable low-cost rear-view mirror capture. */
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    bool IsMirrorEnabled() const { return bMirrorEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Camera")
+    void ToggleMirror();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    UTextureRenderTarget2D* GetMirrorRenderTarget() const { return MirrorRenderTarget; }
+
+    /** #75 Chai & Mail Run touring/delivery mission (L). */
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    bool IsMissionActive() const { return bMissionActive; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    int32 GetMissionLeg() const { return MissionLeg; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    float GetMissionElapsedSec() const { return MissionElapsedSec; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    float GetBestMissionTimeSec() const { return BestMissionTimeSec; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    FString GetMissionObjectiveText() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Gameplay")
+    void ToggleMission();
+
+    /** C21 skippable crash replay state. */
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    bool IsCrashReplayActive() const { return bCrashReplayActive; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SkipCrashReplay();
+
+    /** #18 duplicate-safe runtime key rebinding helper. */
+    UFUNCTION(BlueprintCallable, Category = "Bike|Settings")
+    static bool RebindActionKey(FName ActionName, FKey NewKey);
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Settings")
+    static FString GetActionKeyLabel(FName ActionName);
+
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetFrontBrakeForce() const { return FrontBrakeForce; }
 
@@ -466,6 +518,13 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lights")
     TObjectPtr<USpotLightComponent> HeadlampLight;
 
+    /** #41 low-res rear-view mirror capture (disabled until toggled with O). */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+    TObjectPtr<USceneCaptureComponent2D> MirrorCapture;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextureRenderTarget2D> MirrorRenderTarget;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UBikeSpecData> InitialBikeSpec;
 
@@ -566,6 +625,46 @@ private:
     float RearSlipDeg = 0.0f;
     bool bRearWasLocked = false;
     float BikeDamage = 0.0f;
+    // G17 dirt & wetness buildup
+    float BikeDirt = 0.0f;
+    float BikeWetness = 0.0f;
+    // #41 low-cost rear-view mirror
+    bool bMirrorEnabled = false;
+    int32 MirrorFrameCounter = 0;
+    // #75 Chai & Mail Run mission (legs: 0=Tapri 172m, 1=Village 380m, 2=Summit 450m)
+    bool bMissionActive = false;
+    int32 MissionLeg = 0;
+    float MissionElapsedSec = 0.0f;
+    float BestMissionTimeSec = 0.0f;
+    float MissionBannerTimer = 0.0f;
+    // C21 ring-buffer skippable crash replay (45 samples @ 15 Hz = 3.0 s)
+    struct FReplaySample { FVector Loc; FRotator Rot; float SpeedMps; };
+    TArray<FReplaySample> ReplayBuf;
+    float ReplaySampleAccum = 0.0f;
+    bool bCrashReplayActive = false;
+    bool bReplayPlayedThisCrash = false;
+    int32 ReplayPlayIdx = 0;
+    float ReplayPlayAccum = 0.0f;
+    // G16/C17 pooled zero-asset spray/dust/spark particles
+    struct FVfxParticle
+    {
+        TObjectPtr<UStaticMeshComponent> Comp;
+        FVector Vel = FVector::ZeroVector;
+        float Age = 0.0f;
+        float Life = 0.0f;
+        float BaseScale = 0.1f;
+    };
+    TArray<FVfxParticle> VfxPool;
+    float VfxSpawnAccum = 0.0f;
+    void InitVfxPool();
+    void SpawnVfxParticle(const FVector& WorldPos, const FVector& Vel, float Life, float Scale, const FLinearColor& Color);
+    void UpdateVfxPool(float Dt);
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> DustMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> SprayMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> SparkMID;
 
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;

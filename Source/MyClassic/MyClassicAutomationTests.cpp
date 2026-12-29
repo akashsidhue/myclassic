@@ -440,6 +440,19 @@ bool FMyClassicCrashAndFeelTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("C20 Crash guard reduces low-speed fall damage"), Guarded->GetBikeDamage() < Bare->GetBikeDamage() * 0.5f);
     Guarded->RepairBike();
     TestTrue(TEXT("C19 Repair resets damage to 0"), FMath::IsNearlyZero(Guarded->GetBikeDamage()));
+
+    // #41 Rear-view mirror toggle, #75 mission toggle, #18 duplicate key guard
+    TestFalse(TEXT("#41 Rear-view mirror defaults OFF"), Guarded->IsMirrorEnabled());
+    Guarded->ToggleMirror();
+    TestTrue(TEXT("#41 Rear-view mirror toggles ON"), Guarded->IsMirrorEnabled());
+    Guarded->ToggleMirror();
+    TestFalse(TEXT("#41 Rear-view mirror toggles OFF"), Guarded->IsMirrorEnabled());
+    TestFalse(TEXT("#75 Mission starts inactive"), Guarded->IsMissionActive());
+    Guarded->ToggleMission();
+    TestTrue(TEXT("#75 Mission starts cleanly"), Guarded->IsMissionActive());
+    TestTrue(TEXT("#75 Mission objective text non-empty"), !Guarded->GetMissionObjectiveText().IsEmpty());
+    Guarded->ToggleMission();
+    TestFalse(TEXT("#75 Mission cancels cleanly"), Guarded->IsMissionActive());
     return true;
 }
 

@@ -4,6 +4,7 @@
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -12,8 +13,10 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GhatRoadActor.h"
@@ -78,6 +81,16 @@ ABikePawn::ABikePawn()
     HeadlampLight->SetOuterConeAngle(32.0f);
     HeadlampLight->SetLightColor(FLinearColor(1.0f, 0.90f, 0.72f));
     HeadlampLight->SetVisibility(false);
+
+    MirrorCapture = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("MirrorCapture"));
+    MirrorCapture->SetupAttachment(SteeringPivot);
+    MirrorCapture->SetRelativeLocation(FVector(-6.0f, 0.0f, 24.0f));
+    MirrorCapture->SetRelativeRotation(FRotator(-4.0f, 180.0f, 0.0f));
+    MirrorCapture->FOVAngle = 62.0f;
+    MirrorCapture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+    MirrorCapture->bCaptureEveryFrame = false;
+    MirrorCapture->bCaptureOnMovement = false;
+    MirrorCapture->SetHiddenInGame(true);
 }
 
 void ABikePawn::BeginPlay()
@@ -140,6 +153,8 @@ void ABikePawn::BeginPlay()
         bCameraLeanEnabled = GI->bCameraLeanEnabled;
         bDynamicFovEnabled = GI->bDynamicFovEnabled;
         bVibrationEnabled = GI->bVibrationEnabled;
+        bMirrorEnabled = GI->bMirrorEnabled;
+        BestMissionTimeSec = FMath::Max(0.0f, GI->BestMissionTimeSec);
         if (ExhaustAudio)
         {
             ExhaustAudio->SetVolumeMultiplier(EngineVolume);
@@ -167,6 +182,17 @@ void ABikePawn::BeginPlay()
     }
 
     ApplyInputMode();
+    InitVfxPool();
+    if (UWorld* World = GetWorld())
+    {
+        MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
+        MirrorRenderTarget->InitCustomFormat(160, 96, EPixelFormat::PF_B8G8R8A8, true);
+        MirrorRenderTarget->UpdateResourceImmediate(true);
+        if (MirrorCapture)
+        {
+            MirrorCapture->TextureTarget = MirrorRenderTarget;
+        }
+    }
 }
 
 void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -197,6 +223,8 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("ToggleCameraView"), IE_Pressed, this, &ABikePawn::ToggleCameraView);
     PlayerInputComponent->BindAction(TEXT("ResetCheckpointRun"), IE_Pressed, this, &ABikePawn::ResetCheckpointRun);
     PlayerInputComponent->BindAction(TEXT("DismissTutorial"), IE_Pressed, this, &ABikePawn::DismissTutorial);
+    PlayerInputComponent->BindAction(TEXT("ToggleMirror"), IE_Pressed, this, &ABikePawn::ToggleMirror);
+    PlayerInputComponent->BindAction(TEXT("ToggleMission"), IE_Pressed, this, &ABikePawn::ToggleMission);
     PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
     PlayerInputComponent->BindAction(TEXT("PauseMenu"), IE_Pressed, this, &ABikePawn::TogglePauseMenu).bExecuteWhenPaused = true;
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
@@ -604,12 +632,26 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         ThrottleInput = 0.0f;
         SteerInput = 0.0f;
         RepairBike(); // C19: damage repairs cleanly in the garage
+        BikeDirt = 0.0f; // G17: dirt & wetness clear cleanly in the garage
+        BikeWetness = 0.0f;
+        bCrashReplayActive = false;
     }
     else if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         PC->SetControlRotation(FRotator(-10.0f, GetActorRotation().Yaw, 0.0f));
     }
     ApplyInputMode();
+    InitVfxPool();
+    if (UWorld* World = GetWorld())
+    {
+        MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
+        MirrorRenderTarget->InitCustomFormat(160, 96, EPixelFormat::PF_B8G8R8A8, true);
+        MirrorRenderTarget->UpdateResourceImmediate(true);
+        if (MirrorCapture)
+        {
+            MirrorCapture->TextureTarget = MirrorRenderTarget;
+        }
+    }
 }
 
 void ABikePawn::TravelToLevel(FName LevelName, bool bStartInRide)
@@ -850,6 +892,10 @@ void ABikePawn::ApplyResetStateCleanup()
     AirborneTimeSec = 0.0f;
     RearSlipDeg = 0.0f;
     bRearWasLocked = false;
+    bCrashReplayActive = false;
+    bReplayPlayedThisCrash = false;
+    ReplayPlayIdx = 0;
+    ReplayPlayAccum = 0.0f;
     if (RiderMesh)
     {
         RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
@@ -887,6 +933,11 @@ void ABikePawn::ResetFromLowside()
 
 void ABikePawn::ReturnToNearestRoad()
 {
+    if (bCrashReplayActive)
+    {
+        SkipCrashReplay();
+        return;
+    }
     ApplyResetStateCleanup();
 
     UWorld* World = GetWorld();
@@ -1009,7 +1060,57 @@ void ABikePawn::Tick(float DeltaTime)
         ApplyAtmosphere(FMath::Clamp(DeltaTime * 1.4f, 0.0f, 1.0f));
     }
 
-    // #74 Timed ghat checkpoint progression (s = 100, 200, 300, 400 m) & #80 auto-dismiss tutorial after 30 m.
+    // G16/C17 zero-asset VFX particle pool update
+    UpdateVfxPool(SafeDt);
+    // #41 low-cost rear-view mirror capture every 3rd frame only when enabled
+    if (MirrorCapture && MirrorRenderTarget && bMirrorEnabled && !bGarageMode)
+    {
+        if ((++MirrorFrameCounter % 3) == 0)
+        {
+            MirrorCapture->CaptureScene();
+        }
+    }
+
+    // C21 ring-buffer replay record (15 Hz = 45 samples = 3.0 s) & skippable playback
+    if (!bGarageMode && !bPaused)
+    {
+        if (bCrashReplayActive)
+        {
+            ReplayPlayAccum += SafeDt;
+            while (ReplayPlayAccum >= (1.0f / 15.0f))
+            {
+                ReplayPlayAccum -= (1.0f / 15.0f);
+                ++ReplayPlayIdx;
+                if (ReplayPlayIdx >= ReplayBuf.Num())
+                {
+                    SkipCrashReplay();
+                    break;
+                }
+            }
+            if (bCrashReplayActive && ReplayBuf.IsValidIndex(ReplayPlayIdx))
+            {
+                const FReplaySample& S = ReplayBuf[ReplayPlayIdx];
+                SetActorLocationAndRotation(S.Loc, S.Rot, false, nullptr, ETeleportType::TeleportPhysics);
+            }
+            return;
+        }
+        else if (CrashState == ECrashState::Riding || CrashState == ECrashState::Falling || CrashState == ECrashState::Sliding)
+        {
+            ReplaySampleAccum += SafeDt;
+            if (ReplaySampleAccum >= (1.0f / 15.0f))
+            {
+                ReplaySampleAccum = 0.0f;
+                ReplayBuf.Add({GetActorLocation(), GetActorRotation(), CurrentSpeedMps});
+                if (ReplayBuf.Num() > 45)
+                {
+                    ReplayBuf.RemoveAt(0);
+                }
+            }
+        }
+    }
+
+    // #74 Timed ghat checkpoint progression (s = 100, 200, 300, 400 m), #75 mission & #80 tutorial auto-dismiss.
+    if (MissionBannerTimer > 0.0f) { MissionBannerTimer = FMath::Max(0.0f, MissionBannerTimer - SafeDt); }
     if (!bGarageMode && !bPaused)
     {
         RideDistanceM += FMath::Abs(CurrentSpeedMps) * FMath::Clamp(DeltaTime, 0.0f, 0.05f);
@@ -1041,6 +1142,26 @@ void ABikePawn::Tick(float DeltaTime)
                             if (BestCheckpointTimeSec <= 0.0f || CheckpointElapsedSec < BestCheckpointTimeSec)
                             {
                                 BestCheckpointTimeSec = CheckpointElapsedSec;
+                                PersistSettings();
+                            }
+                        }
+                    }
+                }
+                // #75 Chai & Mail Run mission legs: 0=Tapri(172m), 1=Village(380m), 2=Summit(450m)
+                if (bMissionActive)
+                {
+                    MissionElapsedSec += SafeDt;
+                    static const float LegM[3] = {172.0f, 380.0f, 450.0f};
+                    if (MissionLeg < 3 && DistM >= LegM[MissionLeg])
+                    {
+                        ++MissionLeg;
+                        if (MissionLeg >= 3)
+                        {
+                            bMissionActive = false;
+                            MissionBannerTimer = 4.0f;
+                            if (BestMissionTimeSec <= 0.0f || MissionElapsedSec < BestMissionTimeSec)
+                            {
+                                BestMissionTimeSec = MissionElapsedSec;
                                 PersistSettings();
                             }
                         }
@@ -1352,6 +1473,15 @@ void ABikePawn::StepPhysics(float Dt)
             CrashSlideSpeedMps = 0.0f;
             CurrentLeanDeg = LowsideSide * 78.0f;
             AtRestTimer += Dt;
+            // C21: play skippable replay once after coming to rest if enough frames exist.
+            if (AtRestTimer >= 0.6f && !bReplayPlayedThisCrash && ReplayBuf.Num() >= 15)
+            {
+                bReplayPlayedThisCrash = true;
+                bCrashReplayActive = true;
+                ReplayPlayIdx = 0;
+                ReplayPlayAccum = 0.0f;
+                return;
+            }
             // C7: auto-reset after rest within 2.2..6.0 s window.
             if ((CrashTimer >= 2.2f && AtRestTimer >= 1.2f) || CrashTimer >= 6.0f)
             {
@@ -1721,6 +1851,48 @@ void ABikePawn::StepPhysics(float Dt)
             bNearChaiTapri = (FVector::Dist2D(GetActorLocation(), FVector(17200.0f, 620.0f, 858.0f)) <= 1400.0f && GetSpeedKmh() < 12.0f);
         }
     }
+    // G17: bike dirt & wetness buildup (clears in Garage) + G16/C17 rear spray & contact sparks.
+    if (!bGarageMode && bGrounded)
+    {
+        const float Spd = FMath::Abs(CurrentSpeedMps);
+        if ((CurrentSurface == ERoadSurface::Gravel || CurrentSurface == ERoadSurface::Grass) && Spd > 1.5f)
+        {
+            BikeDirt = FMath::Clamp(BikeDirt + Dt * 0.025f * FMath::Clamp(Spd / 12.0f, 0.2f, 1.5f), 0.0f, 1.0f);
+        }
+        if (bMonsoonEnabled)
+        {
+            BikeWetness = FMath::Clamp(BikeWetness + Dt * 0.04f, 0.0f, 1.0f);
+        }
+        else if (Spd > 3.0f)
+        {
+            BikeWetness = FMath::Max(0.0f, BikeWetness - Dt * 0.015f);
+        }
+
+        VfxSpawnAccum += Dt;
+        const bool bSparking = (CrashState == ECrashState::Sliding && (CurrentSurface == ERoadSurface::Asphalt || CurrentSurface == ERoadSurface::WetAsphalt)) || bPegScrapeActive;
+        const bool bDusty = (CurrentSurface == ERoadSurface::Gravel || CurrentSurface == ERoadSurface::Grass) && Spd > 3.0f;
+        const bool bWetSpray = (bMonsoonEnabled || CurrentSurface == ERoadSurface::WetAsphalt) && Spd > 4.0f;
+        if ((bSparking || bDusty || bWetSpray) && VfxSpawnAccum >= (bSparking ? 0.045f : 0.075f))
+        {
+            VfxSpawnAccum = 0.0f;
+            const FVector Right = GetActorRightVector();
+            const FVector RearPos = GetActorLocation() - HorizForward * 78.0f + FVector(0.0f, 0.0f, 12.0f);
+            if (bSparking)
+            {
+                const FVector SidePos = GetActorLocation() + Right * (LowsideSide * 38.0f) + FVector(0.0f, 0.0f, 14.0f);
+                SpawnVfxParticle(SidePos, -HorizForward * 240.0f + Right * FMath::FRandRange(-90.0f, 90.0f) + FVector(0.0f, 0.0f, FMath::FRandRange(60.0f, 160.0f)), 0.28f, 0.055f, FLinearColor(1.0f, 0.65f, 0.12f));
+            }
+            if (bDusty)
+            {
+                SpawnVfxParticle(RearPos, -HorizForward * (Spd * 35.0f) + Right * FMath::FRandRange(-45.0f, 45.0f) + FVector(0.0f, 0.0f, FMath::FRandRange(28.0f, 75.0f)), 0.55f, 0.22f, FLinearColor(0.55f, 0.36f, 0.20f));
+            }
+            else if (bWetSpray)
+            {
+                SpawnVfxParticle(RearPos, -HorizForward * (Spd * 40.0f) + Right * FMath::FRandRange(-35.0f, 35.0f) + FVector(0.0f, 0.0f, FMath::FRandRange(22.0f, 65.0f)), 0.42f, 0.18f, FLinearColor(0.75f, 0.85f, 0.96f));
+            }
+        }
+    }
+
     UpdateVehicleLights();
 }
 
@@ -1792,6 +1964,7 @@ void ABikePawn::ZoomOut()
 
 void ABikePawn::StartBrake()
 {
+    if (bCrashReplayActive) { SkipCrashReplay(); return; }
     bFrontBraking = true;
 }
 
@@ -2005,6 +2178,8 @@ void ABikePawn::PersistSettings()
             GI->bCameraLeanEnabled = bCameraLeanEnabled;
             GI->bDynamicFovEnabled = bDynamicFovEnabled;
             GI->bVibrationEnabled = bVibrationEnabled;
+            GI->bMirrorEnabled = bMirrorEnabled;
+            GI->BestMissionTimeSec = BestMissionTimeSec;
             GI->SaveUserState();
         }
     }
@@ -2166,6 +2341,169 @@ void ABikePawn::ToggleVibration()
     PersistSettings();
 }
 
+void ABikePawn::ToggleMirror()
+{
+    bMirrorEnabled = !bMirrorEnabled;
+    PersistSettings();
+}
+
+void ABikePawn::ToggleMission()
+{
+    if (bGarageMode)
+    {
+        return;
+    }
+    if (bMissionActive)
+    {
+        bMissionActive = false;
+    }
+    else
+    {
+        bMissionActive = true;
+        MissionLeg = 0;
+        MissionElapsedSec = 0.0f;
+        MissionBannerTimer = 0.0f;
+    }
+}
+
+FString ABikePawn::GetMissionObjectiveText() const
+{
+    if (!bMissionActive)
+    {
+        return MissionBannerTimer > 0.0f ? FString::Printf(TEXT("DELIVERY COMPLETE %.1fs!"), MissionElapsedSec) : TEXT("");
+    }
+    switch (MissionLeg)
+    {
+        case 0: return FString::Printf(TEXT("MISSION 1/3: Chai Tapri (172m) | %.1fs"), MissionElapsedSec);
+        case 1: return FString::Printf(TEXT("MISSION 2/3: Ghat Village (380m) | %.1fs"), MissionElapsedSec);
+        default: return FString::Printf(TEXT("MISSION 3/3: Summit View (450m) | %.1fs"), MissionElapsedSec);
+    }
+}
+
+void ABikePawn::SkipCrashReplay()
+{
+    bCrashReplayActive = false;
+    ResetFromLowside();
+}
+
+bool ABikePawn::RebindActionKey(FName ActionName, FKey NewKey)
+{
+    UInputSettings* IS = UInputSettings::GetInputSettings();
+    if (!IS || !NewKey.IsValid())
+    {
+        return false;
+    }
+    const TArray<FInputActionKeyMapping>& All = IS->GetActionMappings();
+    // #18: prevent duplicate key assignments across distinct actions.
+    for (const FInputActionKeyMapping& M : All)
+    {
+        if (M.Key == NewKey && M.ActionName != ActionName && !NewKey.IsGamepadKey())
+        {
+            return false;
+        }
+    }
+    TArray<FInputActionKeyMapping> Old;
+    IS->GetActionMappingByName(ActionName, Old);
+    for (const FInputActionKeyMapping& M : Old)
+    {
+        if (!M.Key.IsGamepadKey())
+        {
+            IS->RemoveActionMapping(M, false);
+        }
+    }
+    IS->AddActionMapping(FInputActionKeyMapping(ActionName, NewKey), true);
+    IS->SaveKeyMappings();
+    return true;
+}
+
+FString ABikePawn::GetActionKeyLabel(FName ActionName)
+{
+    const UInputSettings* IS = UInputSettings::GetInputSettings();
+    if (!IS) { return TEXT("?"); }
+    TArray<FInputActionKeyMapping> Mappings;
+    IS->GetActionMappingByName(ActionName, Mappings);
+    for (const FInputActionKeyMapping& M : Mappings)
+    {
+        if (!M.Key.IsGamepadKey())
+        {
+            return M.Key.GetDisplayName().ToString();
+        }
+    }
+    return TEXT("-");
+}
+
+void ABikePawn::InitVfxPool()
+{
+    if (VfxPool.Num() > 0)
+    {
+        return;
+    }
+    UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_WhitePaint.M_WhitePaint"));
+    if (!Sphere)
+    {
+        return;
+    }
+    if (BaseMat)
+    {
+        DustMID = UMaterialInstanceDynamic::Create(BaseMat, this);
+        DustMID->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor(0.55f, 0.36f, 0.20f));
+        SprayMID = UMaterialInstanceDynamic::Create(BaseMat, this);
+        SprayMID->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor(0.75f, 0.85f, 0.96f));
+        SparkMID = UMaterialInstanceDynamic::Create(BaseMat, this);
+        SparkMID->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor(1.0f, 0.72f, 0.14f));
+    }
+    for (int32 i = 0; i < 16; ++i)
+    {
+        UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+        C->SetStaticMesh(Sphere);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        C->SetCastShadow(false);
+        C->SetVisibility(false);
+        C->RegisterComponent();
+        C->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+        VfxPool.Add({C, FVector::ZeroVector, 0.0f, 0.0f, 0.1f});
+    }
+}
+
+void ABikePawn::SpawnVfxParticle(const FVector& WorldPos, const FVector& Vel, float Life, float Scale, const FLinearColor& Color)
+{
+    for (FVfxParticle& P : VfxPool)
+    {
+        if (!P.Comp || P.Life > 0.0f) { continue; }
+        P.Vel = Vel;
+        P.Age = 0.0f;
+        P.Life = Life;
+        P.BaseScale = Scale;
+        P.Comp->SetWorldLocation(WorldPos);
+        P.Comp->SetWorldScale3D(FVector(Scale));
+        if (Color.R > 0.9f && Color.B < 0.3f && SparkMID) { P.Comp->SetMaterial(0, SparkMID); }
+        else if (Color.B > 0.8f && SprayMID) { P.Comp->SetMaterial(0, SprayMID); }
+        else if (DustMID) { P.Comp->SetMaterial(0, DustMID); }
+        P.Comp->SetVisibility(true);
+        return;
+    }
+}
+
+void ABikePawn::UpdateVfxPool(float Dt)
+{
+    for (FVfxParticle& P : VfxPool)
+    {
+        if (!P.Comp || P.Life <= 0.0f) { continue; }
+        P.Age += Dt;
+        if (P.Age >= P.Life)
+        {
+            P.Life = 0.0f;
+            P.Comp->SetVisibility(false);
+            continue;
+        }
+        P.Vel.Z -= 220.0f * Dt;
+        P.Comp->AddWorldOffset(P.Vel * Dt);
+        const float Frac = 1.0f - (P.Age / P.Life);
+        P.Comp->SetWorldScale3D(FVector(P.BaseScale * (0.4f + 0.8f * Frac)));
+    }
+}
+
 void ABikePawn::AdjustCameraDistance(float DeltaCm)
 {
     UserTargetArmLength = FMath::Clamp(UserTargetArmLength + DeltaCm, 180.0f, 650.0f);
@@ -2313,6 +2651,7 @@ void ABikePawn::ResetCheckpointRun()
 
 void ABikePawn::DismissTutorial()
 {
+    if (bCrashReplayActive) { SkipCrashReplay(); return; }
     if (!bTutorialSeen)
     {
         bTutorialSeen = true;

@@ -17,4 +17,7 @@ public:
 private:
     bool bShowControls = false;
     bool bShowSettings = false;
+    bool bShowRebind = false;
+    int32 RebindCycleIdx = 0;
+    FString RebindStatus;
 };

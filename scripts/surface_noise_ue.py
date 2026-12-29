@@ -777,6 +777,8 @@ def make_foliage_material(
     mel.connect_material_expressions(tstr, "", tmul, "B")
     mel.connect_material_property(tmul, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
 
+    # shortcut: UE 5.4 Python omits MP_WORLD_POSITION_OFFSET; wire WindStrength in Material Editor for G10 leaf sway.
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat

@@ -51,6 +51,8 @@ void UMyClassicGameInstance::SaveUserState() const
     GConfig->SetBool(TEXT("Settings"), TEXT("CameraLean"), bCameraLeanEnabled, Path);
     GConfig->SetBool(TEXT("Settings"), TEXT("DynamicFov"), bDynamicFovEnabled, Path);
     GConfig->SetBool(TEXT("Settings"), TEXT("Vibration"), bVibrationEnabled, Path);
+    GConfig->SetBool(TEXT("Settings"), TEXT("RearMirror"), bMirrorEnabled, Path);
+    GConfig->SetFloat(TEXT("Gameplay"), TEXT("BestMissionTimeSec"), BestMissionTimeSec, Path);
     GConfig->Flush(false, Path);
 }
 
@@ -107,4 +109,7 @@ void UMyClassicGameInstance::LoadUserState()
     GConfig->GetBool(TEXT("Settings"), TEXT("CameraLean"), bCameraLeanEnabled, Path);
     GConfig->GetBool(TEXT("Settings"), TEXT("DynamicFov"), bDynamicFovEnabled, Path);
     GConfig->GetBool(TEXT("Settings"), TEXT("Vibration"), bVibrationEnabled, Path);
+    GConfig->GetBool(TEXT("Settings"), TEXT("RearMirror"), bMirrorEnabled, Path);
+    GConfig->GetFloat(TEXT("Gameplay"), TEXT("BestMissionTimeSec"), BestMissionTimeSec, Path);
+    BestMissionTimeSec = FMath::Max(0.0f, BestMissionTimeSec);
 }

@@ -66,6 +66,7 @@ void AGhatRoadActor::BeginPlay()
     }
 
     SpawnTrafficAndAnimals();
+    SpawnLandmarks();
 }
 
 void AGhatRoadActor::SpawnTrafficAndAnimals()
@@ -159,15 +160,91 @@ void AGhatRoadActor::SpawnTrafficAndAnimals()
     UE_LOG(LogTemp, Log, TEXT("GhatTraffic BeginPlay: spawned=%d"), TrafficUnits.Num());
 }
 
+void AGhatRoadActor::SpawnLandmarks()
+{
+    for (UStaticMeshComponent* C : LandmarkComps) { if (C) { C->DestroyComponent(); } }
+    LandmarkComps.Reset();
+    WaterfallStrips.Reset();
+
+    if (!RoadSpline || RoadSpline->GetSplineLength() < 40000.0f)
+    {
+        return;
+    }
+    UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!CubeMesh)
+    {
+        return;
+    }
+    UMaterialInterface* MatWhite  = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_WhitePaint.M_WhitePaint"));
+    UMaterialInterface* MatRed    = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/Materials/M_ToolRed.M_ToolRed"));
+    UMaterialInterface* MatWood   = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/Materials/M_StudioWood.M_StudioWood"));
+    UMaterialInterface* MatYellow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_CenterYellow.M_CenterYellow"));
+
+    auto Place = [&](float DistCm, float SideCm, float ZOffCm, const FVector& Scale, const FRotator& AddRot, UMaterialInterface* Mat, bool bBlock) -> UStaticMeshComponent*
+    {
+        const FVector Pos = RoadSpline->GetLocationAtDistanceAlongSpline(DistCm, ESplineCoordinateSpace::Local);
+        const FRotator Rot = RoadSpline->GetRotationAtDistanceAlongSpline(DistCm, ESplineCoordinateSpace::Local);
+        const FVector Right = FRotationMatrix(Rot).GetUnitAxis(EAxis::Y);
+        UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+        Comp->SetMobility(EComponentMobility::Movable);
+        Comp->SetupAttachment(RoadSpline);
+        Comp->SetStaticMesh(CubeMesh);
+        Comp->SetRelativeLocation(Pos + Right * SideCm + FVector(0.0f, 0.0f, ZOffCm));
+        Comp->SetRelativeRotation(Rot + AddRot);
+        Comp->SetRelativeScale3D(Scale);
+        Comp->SetCollisionProfileName(bBlock ? TEXT("BlockAll") : TEXT("NoCollision"));
+        Comp->SetCollisionEnabled(bBlock ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+        if (Mat) { Comp->SetMaterial(0, Mat); }
+        Comp->RegisterComponent();
+        LandmarkComps.Add(Comp);
+        return Comp;
+    };
+
+    // #51a Scenic Viewpoint pull-out (s=120 m, right valley overlook)
+    Place(12000.0f, 620.0f, 0.0f,   FVector(8.5f, 3.2f, 0.16f), FRotator::ZeroRotator, MatWhite, true);
+    Place(12000.0f, 760.0f, 70.0f,  FVector(8.5f, 0.22f, 1.1f), FRotator::ZeroRotator, MatRed, true);
+    Place(11650.0f, 540.0f, 145.0f, FVector(0.25f, 1.6f, 0.9f), FRotator::ZeroRotator, MatYellow, false);
+
+    // #51b Hillside Waterfall Cascade (s=260 m, left cliffside animated falling sheets)
+    for (int32 i = 0; i < 4; ++i)
+    {
+        UStaticMeshComponent* Strip = Place(25800.0f + i * 95.0f, -920.0f, 240.0f + i * 60.0f, FVector(0.85f, 0.30f, 4.8f), FRotator(-18.0f, 0.0f, 0.0f), MatWhite, false);
+        WaterfallStrips.Add(Strip);
+    }
+
+    // #51c Small Ghat Village Cluster (s=380 m, 3 terracotta-roofed huts off left shoulder)
+    const float HutDists[3] = {37200.0f, 38100.0f, 39000.0f};
+    const float HutSides[3] = {-780.0f, -940.0f, -810.0f};
+    for (int32 h = 0; h < 3; ++h)
+    {
+        Place(HutDists[h], HutSides[h], 145.0f, FVector(4.4f, 3.8f, 2.9f), FRotator::ZeroRotator, MatWhite, true);
+        Place(HutDists[h], HutSides[h], 320.0f, FVector(5.0f, 4.5f, 0.75f), FRotator(0.0f, 0.0f, h % 2 == 0 ? 4.0f : -4.0f), h == 1 ? MatRed : MatWood, false);
+    }
+    UE_LOG(LogTemp, Log, TEXT("GhatLandmarks BeginPlay: comps=%d waterfalls=%d"), LandmarkComps.Num(), WaterfallStrips.Num());
+}
+
 void AGhatRoadActor::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    const float Dt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+    if (WaterfallStrips.Num() > 0)
+    {
+        WaterfallPhase = FMath::Fmod(WaterfallPhase + Dt * 2.2f, 1.0f);
+        for (int32 i = 0; i < WaterfallStrips.Num(); ++i)
+        {
+            if (UStaticMeshComponent* S = WaterfallStrips[i])
+            {
+                const float Cycle = FMath::Fmod(WaterfallPhase + i * 0.25f, 1.0f);
+                const float Sz = 4.2f + 1.2f * FMath::Sin(Cycle * TWO_PI);
+                S->SetRelativeScale3D(FVector(0.85f, 0.30f, Sz));
+            }
+        }
+    }
     if (!RoadSpline || TrafficUnits.Num() == 0)
     {
         return;
     }
 
-    const float Dt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
     const float SplineLen = RoadSpline->GetSplineLength();
     const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
     const float PlayerDistCm = PlayerPawn ? (GetDistanceAlongRoadM(PlayerPawn->GetActorLocation()) * 100.0f) : -99999.0f;
