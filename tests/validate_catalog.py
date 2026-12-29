@@ -40,7 +40,7 @@ def check_cpp_pairs() -> int:
 
 def check_no_stale_name() -> None:
     skip = {"validate_catalog.py", "README.md", "decision.md"}
-    skip_dirs = {"__pycache__", ".git", "Saved", "Intermediate", "Binaries", "DerivedDataCache"}
+    skip_dirs = {"__pycache__", ".git", "Saved", "Intermediate", "Binaries", "DerivedDataCache", "graphify-out", ".planning"}
     for path in ROOT.rglob("*"):
         if not path.is_file() or any(d in skip_dirs for d in path.parts) or path.name in skip:
             continue

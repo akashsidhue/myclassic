@@ -183,6 +183,7 @@ void ABikePawn::BeginPlay()
 
     ApplyInputMode();
     InitVfxPool();
+    InitLayeredAudio();
     if (UWorld* World = GetWorld())
     {
         MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
@@ -642,6 +643,7 @@ void ABikePawn::SetGarageMode(bool bEnabled)
     }
     ApplyInputMode();
     InitVfxPool();
+    InitLayeredAudio();
     if (UWorld* World = GetWorld())
     {
         MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
@@ -823,6 +825,14 @@ void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& 
     }
     UE_LOG(LogTemp, Log, TEXT("BikeCrash Enter: speed=%.1f km/h lean=%.1f abs=%d surf=%d dmg=%.2f"),
         ImpactKmh, CurrentLeanDeg, bAbsEnabled ? 1 : 0, static_cast<int32>(CurrentSurface), BikeDamage);
+    // C16: scale crash impact, metal & glass sounds by impact speed (JBL-safe, capped <= 1.0 * EffectsVolume).
+    if (!bGarageMode && EffectsVolume > 0.01f)
+    {
+        const float Scale = FMath::Clamp(ImpactKmh / 65.0f, 0.25f, 1.0f) * EffectsVolume;
+        if (CrashImpactSound) { UGameplayStatics::PlaySound2D(this, CrashImpactSound, Scale * 0.85f); }
+        if (CrashMetalSound && ImpactKmh >= 20.0f) { UGameplayStatics::PlaySound2D(this, CrashMetalSound, Scale * 0.70f); }
+        if (CrashGlassSound && ImpactKmh >= 35.0f) { UGameplayStatics::PlaySound2D(this, CrashGlassSound, Scale * 0.65f); }
+    }
     // C19/C20: non-graphic part damage; Crash Guard reduces low-speed fall damage to 0.35x.
     float Dmg = FMath::Clamp(ImpactKmh / 90.0f, 0.08f, 0.65f);
     if (ImpactKmh < 35.0f && !GetEquippedPartId(EBikePartSlot::CrashGuard).IsNone())
@@ -1141,6 +1151,8 @@ void ABikePawn::Tick(float DeltaTime)
 
     // G16/C17 zero-asset VFX particle pool update
     UpdateVfxPool(SafeDt);
+    // A5/A6 layered RPM/throttle/surface/ambience audio mixer
+    UpdateLayeredAudio(SafeDt);
     // #41 low-cost rear-view mirror capture every 3rd frame only when enabled
     if (MirrorCapture && MirrorRenderTarget && bMirrorEnabled && !bGarageMode)
     {
@@ -1874,11 +1886,7 @@ void ABikePawn::StepPhysics(float Dt)
         RiderMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, CrashState != ECrashState::Riding ? 0.0f : CurrentLeanDeg * 0.14f));
     }
 
-    if (ExhaustAudio && ExhaustAudio->IsPlaying())
-    {
-        const float RpmRatio = FMath::Clamp((EngineRpm - IdleRpm) / (RedlineRpm - IdleRpm), 0.0f, 1.0f);
-        ExhaustAudio->SetPitchMultiplier((0.76f + RpmRatio * 1.18f) * CurrentStats.ExhaustPitch);
-    }
+    // ExhaustAudio pitch/volume is driven by UpdateLayeredAudio() in Tick() (single source of truth, +-20% clamp).
 
     // Chai Tapri roadside pit-stop proximity check (cached once per level load).
     if (TapriToastTimer > 0.0f)
@@ -2563,6 +2571,91 @@ void ABikePawn::UpdateVfxPool(float Dt)
         const float Frac = 1.0f - (P.Age / P.Life);
         P.Comp->SetWorldScale3D(FVector(P.BaseScale * (0.4f + 0.8f * Frac)));
     }
+}
+
+void ABikePawn::InitLayeredAudio()
+{
+    auto MakeLoop = [&](const TCHAR* AssetPath) -> UAudioComponent*
+    {
+        USoundBase* SW = LoadObject<USoundBase>(nullptr, AssetPath);
+        if (!SW) { return nullptr; }
+        UAudioComponent* AC = NewObject<UAudioComponent>(this);
+        AC->SetupAttachment(RootComponent);
+        AC->bAutoActivate = false;
+        AC->bAllowSpatialization = false;
+        AC->SetSound(SW);
+        AC->SetVolumeMultiplier(0.0f);
+        AC->RegisterComponent();
+        AC->Play();
+        return AC;
+    };
+
+    ExhaustLowAudio    = MakeLoop(TEXT("/Game/Audio/SFX_Classic350_Low.SFX_Classic350_Low"));
+    ExhaustMidAudio    = MakeLoop(TEXT("/Game/Audio/SFX_Classic350_Mid.SFX_Classic350_Mid"));
+    ExhaustHighAudio   = MakeLoop(TEXT("/Game/Audio/SFX_Classic350_High.SFX_Classic350_High"));
+    ExhaustDecelAudio  = MakeLoop(TEXT("/Game/Audio/SFX_Classic350_Decel.SFX_Classic350_Decel"));
+    WindAudio          = MakeLoop(TEXT("/Game/Audio/SFX_Wind_Placeholder.SFX_Wind_Placeholder"));
+    TyreGravelAudio    = MakeLoop(TEXT("/Game/Audio/SFX_Tyre_Gravel.SFX_Tyre_Gravel"));
+    TyreTarmacAudio    = MakeLoop(TEXT("/Game/Audio/SFX_Tyre_Tarmac_Placeholder.SFX_Tyre_Tarmac_Placeholder"));
+    RainAudio          = MakeLoop(TEXT("/Game/Audio/SFX_Rain_Placeholder.SFX_Rain_Placeholder"));
+    ScrapeAudio        = MakeLoop(TEXT("/Game/Audio/SFX_Scrape_Loop.SFX_Scrape_Loop"));
+    NightAmbienceAudio = MakeLoop(TEXT("/Game/Audio/SFX_Ambience_Night.SFX_Ambience_Night"));
+
+    CrashImpactSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX_Crash_Impact.SFX_Crash_Impact"));
+    CrashMetalSound  = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX_Crash_Metal.SFX_Crash_Metal"));
+    CrashGlassSound  = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX_Crash_Glass.SFX_Crash_Glass"));
+    UE_LOG(LogTemp, Log, TEXT("Audio InitLayeredAudio: low=%d mid=%d high=%d decel=%d grv=%d scrp=%d imp=%d"),
+        ExhaustLowAudio ? 1 : 0, ExhaustMidAudio ? 1 : 0, ExhaustHighAudio ? 1 : 0,
+        ExhaustDecelAudio ? 1 : 0, TyreGravelAudio ? 1 : 0, ScrapeAudio ? 1 : 0, CrashImpactSound ? 1 : 0);
+}
+
+void ABikePawn::UpdateLayeredAudio(float Dt)
+{
+    const float SpeedKmh = GetSpeedKmh();
+    const bool bMuted = bGarageMode || bEngineStalled || FuelLiters <= 0.0f;
+    const float RpmNorm = FMath::Clamp((EngineRpm - 1050.0f) / 5450.0f, 0.0f, 1.0f);
+    const float ThrottleLoad = FMath::Clamp(RampedThrottle, 0.0f, 1.0f);
+    const bool bDecel = (!bMuted && SpeedKmh > 12.0f && ThrottleLoad < 0.08f);
+
+    // A5: equal-power RPM crossfades, pitch strictly within +-20% (0.80..1.20), exhaust gain/character per mod.
+    const float IdleW = FMath::Clamp(1.0f - RpmNorm * 3.0f, 0.0f, 1.0f);
+    const float LowW  = FMath::Clamp(1.0f - FMath::Abs(RpmNorm - 0.30f) / 0.28f, 0.0f, 1.0f);
+    const float MidW  = FMath::Clamp(1.0f - FMath::Abs(RpmNorm - 0.60f) / 0.28f, 0.0f, 1.0f);
+    const float HighW = FMath::Clamp((RpmNorm - 0.68f) / 0.32f, 0.0f, 1.0f);
+    const float LoadScale = bDecel ? 0.42f : (0.72f + 0.28f * ThrottleLoad);
+
+    const FName ExhId = GetEquippedPartId(EBikePartSlot::Exhaust);
+    const float ExhLevel = (ExhId == TEXT("exh_freeflow")) ? 1.08f : ((ExhId == TEXT("exh_touring")) ? 1.00f : 0.90f);
+
+    const float EngVol = (bGarageMode ? 0.45f : (bEngineStalled || FuelLiters <= 0.0f ? 0.0f : 1.0f)) * EngineVolume * ExhLevel;
+    if (ExhaustAudio)
+    {
+        ExhaustAudio->SetVolumeMultiplier(FMath::Clamp(EngVol * (bGarageMode ? 1.0f : IdleW * LoadScale), 0.0f, 1.0f));
+        ExhaustAudio->SetPitchMultiplier(FMath::Clamp((0.88f + RpmNorm * 0.28f) * CurrentStats.ExhaustPitch, 0.80f, 1.20f));
+    }
+    auto SetLayer = [&](UAudioComponent* AC, float TargetVol, float Pitch)
+    {
+        if (!AC) { return; }
+        AC->SetVolumeMultiplier(FMath::FInterpTo(AC->VolumeMultiplier, FMath::Clamp(TargetVol, 0.0f, 1.0f), Dt, 9.0f));
+        AC->SetPitchMultiplier(FMath::Clamp(Pitch, 0.80f, 1.20f));
+    };
+    SetLayer(ExhaustLowAudio,   bMuted ? 0.0f : EngVol * LowW * LoadScale,  0.86f + RpmNorm * 0.30f);
+    SetLayer(ExhaustMidAudio,   bMuted ? 0.0f : EngVol * MidW * LoadScale,  0.88f + RpmNorm * 0.26f);
+    SetLayer(ExhaustHighAudio,  bMuted ? 0.0f : EngVol * HighW * LoadScale, 0.90f + RpmNorm * 0.24f);
+    SetLayer(ExhaustDecelAudio, bDecel ? EngVol * 0.72f : 0.0f,             0.84f + RpmNorm * 0.22f);
+
+    // Speed-scaled wind & tyre layers (F12, #67)
+    const float SpdFrac = FMath::Clamp(SpeedKmh / 110.0f, 0.0f, 1.0f);
+    const bool bOnGravel = (CurrentSurface == ERoadSurface::Gravel || CurrentSurface == ERoadSurface::Grass);
+    SetLayer(WindAudio,       bGarageMode ? 0.0f : SpdFrac * SpdFrac * 0.55f * AmbienceVolume, 0.85f + SpdFrac * 0.32f);
+    SetLayer(TyreGravelAudio, (bGarageMode || !bOnGravel) ? 0.0f : SpdFrac * 0.65f * EffectsVolume, 0.85f + SpdFrac * 0.30f);
+    SetLayer(TyreTarmacAudio, (bGarageMode || bOnGravel) ? 0.0f : SpdFrac * 0.38f * EffectsVolume, 0.85f + SpdFrac * 0.30f);
+
+    // Weather/location ambience (#68) & contact scrape loop (C16/F21)
+    SetLayer(RainAudio,          (!bGarageMode && bMonsoonEnabled) ? 0.42f * AmbienceVolume : 0.0f, 1.0f);
+    SetLayer(NightAmbienceAudio, (!bGarageMode && TimeOfDayIndex == 2) ? 0.28f * AmbienceVolume : 0.0f, 1.0f);
+    const bool bScrape = (!bGarageMode && ((CrashState == ECrashState::Sliding) || bPegScrapeActive));
+    SetLayer(ScrapeAudio, bScrape ? 0.65f * EffectsVolume : 0.0f, 0.90f + SpdFrac * 0.25f);
 }
 
 void ABikePawn::AdjustCameraDistance(float DeltaCm)

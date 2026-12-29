@@ -666,6 +666,36 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> SparkMID;
 
+    // Task A: multi-layer RPM/throttle/surface/crash/ambience audio (A5/A6; non-spatialized JBL-safe, pitch +-20%)
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> ExhaustLowAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> ExhaustMidAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> ExhaustHighAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> ExhaustDecelAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> WindAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> TyreGravelAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> TyreTarmacAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> RainAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> ScrapeAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> NightAmbienceAudio;
+    UPROPERTY(Transient)
+    TObjectPtr<USoundBase> CrashImpactSound;
+    UPROPERTY(Transient)
+    TObjectPtr<USoundBase> CrashMetalSound;
+    UPROPERTY(Transient)
+    TObjectPtr<USoundBase> CrashGlassSound;
+    void InitLayeredAudio();
+    void UpdateLayeredAudio(float Dt);
+
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;
 
