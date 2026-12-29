@@ -251,6 +251,8 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
     _finish(obj, mat, smooth=True)
     if stitch_mat:
         pts_l, pts_r = [], []
+        sy = 0.78
+        cz = math.sqrt(1.0 - sy * sy)
         for i in range(2, u_steps - 1):
             t = i / u_steps
             x = x_start + t * (x_end - x_start)
@@ -260,9 +262,17 @@ def add_contoured_saddle(x_start, x_end, width, base_z, height, lip_h, mat, name
                 top += lip_h * ((1.0 - t / 0.30) ** 1.4)
             elif t > 0.76:
                 top += lip_h * 0.22 * ((t - 0.76) / 0.24)
-            z = top - 0.030
-            pts_l.append((x, w * 0.39, z))
-            pts_r.append((x, -w * 0.39, z))
+            bot = base_z - 0.018 * math.sin(t * math.pi)
+            hy = 0.5 * w
+            hz = 0.5 * (top - bot)
+            # Seat bead on exact saddle ellipse surface so piping never buries or floats at rear corner.
+            ny, nz = sy / hy, cz / hz
+            nlen = math.hypot(ny, nz)
+            off = 0.0014
+            py = hy * sy + (ny / nlen) * off
+            pz = 0.5 * (top + bot) + hz * cz + (nz / nlen) * off
+            pts_l.append((x, py, pz))
+            pts_r.append((x, -py, pz))
         add_tube(pts_l, [0.0032] * len(pts_l), stitch_mat, segs=6, name=f"{name}_PipingL")
         add_tube(pts_r, [0.0032] * len(pts_r), stitch_mat, segs=6, name=f"{name}_PipingR")
     return obj
@@ -996,6 +1006,8 @@ def build_guards_and_accessories():
     m_alu = get_mat("Mat_Aluminum", (0.72, 0.74, 0.77, 1.0), 0.88, 0.28)
     add_box((0.0, 0.0, 0.0), (0.34, 0.22, 0.018), m_alu, bevel=0.006)
     add_box((0.19, 0.0, 0.06), (0.16, 0.22, 0.018), m_alu, rot=(0.0, -0.78, 0.0), bevel=0.006)
+    for sy in (-0.098, 0.098):
+        add_cyl((-0.02, sy, 0.005), (-0.02, sy, 0.038), 0.009, m_alu, segs=8)
     export_fbx("SM_Bash_Aluminum")
 
 

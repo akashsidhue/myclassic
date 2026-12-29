@@ -74,3 +74,6 @@ Every real bug we hit in `myclassic` becomes a permanent check here (and, where 
     - Keep `AGhatRoadActor::SetWetness()` dry roughness endpoints synced with `M_Asphalt` (`0.82f / 0.96f`), since `BeginPlay()` calls `SetWetness(0.0f)` and silently overwrites material defaults.
     - Verify `hlod_descs=0` in `L_WesternGhats` after map rebuilds (`OpenWorld` template clones carry 64 stale `WorldPartitionHLOD` external actor files that cause horizon tears and dev banners).
     - Keep rider meshes closed manifold (`cap=True`, `open_edges=0`) and derive tank badges/pads from the exact shared `tank_surface_y(x_local, z_local)` function used by `add_sculpted_tank()`.
+21. **Seat piping & bolt-on contact clearance (`#24`)**
+    - Compute seat piping coordinates from the exact saddle ellipse (`hy * sy`, `0.5*(top+bot) + hz * cz`) plus outward normal offset (`~0.0014 m`), never a fixed `top - const` Z drop (which buries piping along the contour).
+    - Verify bash plate / accessory brackets touch the frame cradle/tubes (`min_dist_to_base_mm <= 2.5`) after any socket or geometry change.
