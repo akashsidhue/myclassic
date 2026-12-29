@@ -3,6 +3,8 @@
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 #if WITH_EDITOR
@@ -17,7 +19,7 @@
 
 AGhatRoadActor::AGhatRoadActor()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryActorTick.bCanEverTick = true;
 
     RoadSpline = CreateDefaultSubobject<USplineComponent>(TEXT("RoadSpline"));
     RootComponent = RoadSpline;
@@ -62,6 +64,178 @@ void AGhatRoadActor::BeginPlay()
             RoadSegments.Num(), bHit ? 1 : 0, Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("None"),
             bHit ? (Hit.ImpactPoint.Z - P.Z) : -999.0f);
     }
+
+    SpawnTrafficAndAnimals();
+}
+
+void AGhatRoadActor::SpawnTrafficAndAnimals()
+{
+    for (FTrafficUnit& U : TrafficUnits)
+    {
+        if (U.BodyComp) { U.BodyComp->DestroyComponent(); }
+        if (U.RoofComp) { U.RoofComp->DestroyComponent(); }
+    }
+    TrafficUnits.Reset();
+
+    if (!RoadSpline)
+    {
+        return;
+    }
+    UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!CubeMesh)
+    {
+        return;
+    }
+    const float SplineLen = RoadSpline->GetSplineLength();
+    if (SplineLen < 12000.0f)
+    {
+        return;
+    }
+
+    UMaterialInterface* MatYellow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_CenterYellow.M_CenterYellow"));
+    UMaterialInterface* MatWhite  = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_EdgeWhite.M_EdgeWhite"));
+    UMaterialInterface* MatRed    = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/Materials/M_ToolRed.M_ToolRed"));
+    UMaterialInterface* MatWood   = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/Materials/M_StudioWood.M_StudioWood"));
+
+    // shortcut: stylized BasicShapes traffic & animals until licensed CC0 meshes are imported (#70-#72).
+    auto AddUnit = [&](float StartDistCm, float SpeedCmps, int32 Dir, float LaneMagCm, const FVector& BodyScale, const FVector& RoofScale, float RoofZOff, UMaterialInterface* Mat, bool bAnimal)
+    {
+        if (StartDistCm >= SplineLen - 1500.0f)
+        {
+            return;
+        }
+        FTrafficUnit Unit;
+        Unit.DistCm = StartDistCm;
+        Unit.BaseSpeedCmps = SpeedCmps;
+        Unit.CurSpeedCmps = SpeedCmps;
+        Unit.Dir = Dir;
+        Unit.LaneOffsetCm = GetTrafficLaneSign(Dir) * LaneMagCm;
+        Unit.HalfHeightCm = BodyScale.Z * 50.0f;
+        Unit.bIsAnimal = bAnimal;
+
+        UStaticMeshComponent* Body = NewObject<UStaticMeshComponent>(this);
+        Body->SetMobility(EComponentMobility::Movable);
+        Body->SetupAttachment(RoadSpline);
+        Body->SetStaticMesh(CubeMesh);
+        Body->SetRelativeScale3D(BodyScale);
+        Body->SetCollisionProfileName(TEXT("BlockAll"));
+        Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+        Body->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        if (Mat) { Body->SetMaterial(0, Mat); }
+        Body->RegisterComponent();
+        Unit.BodyComp = Body;
+
+        if (!RoofScale.IsNearlyZero())
+        {
+            UStaticMeshComponent* Roof = NewObject<UStaticMeshComponent>(this);
+            Roof->SetMobility(EComponentMobility::Movable);
+            Roof->SetupAttachment(Body);
+            Roof->SetStaticMesh(CubeMesh);
+            Roof->SetRelativeLocation(FVector(bAnimal ? 35.0f : 0.0f, 0.0f, RoofZOff));
+            Roof->SetRelativeScale3D(RoofScale);
+            Roof->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if (MatWhite) { Roof->SetMaterial(0, MatWhite); }
+            Roof->RegisterComponent();
+            Unit.RoofComp = Roof;
+        }
+
+        const FVector Pos = RoadSpline->GetLocationAtDistanceAlongSpline(Unit.DistCm, ESplineCoordinateSpace::Local);
+        const FRotator Rot = RoadSpline->GetRotationAtDistanceAlongSpline(Unit.DistCm, ESplineCoordinateSpace::Local);
+        const FVector Right = FRotationMatrix(Rot).GetUnitAxis(EAxis::Y);
+        Body->SetRelativeLocation(Pos + Right * Unit.LaneOffsetCm + FVector(0.0f, 0.0f, Unit.HalfHeightCm));
+        Body->SetRelativeRotation(FRotator(Rot.Pitch, Rot.Yaw + (Dir < 0 ? 180.0f : 0.0f), 0.0f));
+        TrafficUnits.Add(Unit);
+    };
+
+    // Indian left-hand traffic (#70): forward (+1) in -Y left lane, oncoming (-1) in +Y right lane.
+    AddUnit(13000.0f, 720.0f,  1, 185.0f, FVector(2.40f, 1.25f, 1.10f), FVector(0.75f, 0.90f, 0.50f), 65.0f, MatYellow, false); // Auto-rickshaw
+    AddUnit(24000.0f, 1050.0f, -1, 185.0f, FVector(3.85f, 1.68f, 0.86f), FVector(0.55f, 0.88f, 0.65f), 72.0f, MatWhite, false);  // Car
+    AddUnit(31500.0f, 680.0f,  1, 185.0f, FVector(5.60f, 2.15f, 1.90f), FVector(0.32f, 0.95f, 0.55f), 55.0f, MatWood, false);   // Cargo truck
+    AddUnit(41000.0f, 920.0f, -1, 185.0f, FVector(7.40f, 2.25f, 2.35f), FVector::ZeroVector, 0.0f, MatRed, false);              // State bus
+    // Occasional roadside cow & dog (#72)
+    AddUnit(16500.0f, 0.0f, 1, 265.0f, FVector(1.85f, 0.78f, 1.15f), FVector(0.34f, 0.58f, 0.42f), 45.0f, MatWhite, true);      // Cow
+    AddUnit(29500.0f, 0.0f, -1, 285.0f, FVector(0.95f, 0.36f, 0.55f), FVector(0.36f, 0.72f, 0.48f), 45.0f, MatWood, true);      // Dog
+
+    UE_LOG(LogTemp, Log, TEXT("GhatTraffic BeginPlay: spawned=%d"), TrafficUnits.Num());
+}
+
+void AGhatRoadActor::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    if (!RoadSpline || TrafficUnits.Num() == 0)
+    {
+        return;
+    }
+
+    const float Dt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+    const float SplineLen = RoadSpline->GetSplineLength();
+    const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+    const float PlayerDistCm = PlayerPawn ? (GetDistanceAlongRoadM(PlayerPawn->GetActorLocation()) * 100.0f) : -99999.0f;
+    const FVector PlayerPos = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
+    const float PlayerLane = (PlayerPawn && RoadSpline)
+        ? FVector::DotProduct(PlayerPos - RoadSpline->FindLocationClosestToWorldLocation(PlayerPos, ESplineCoordinateSpace::World),
+                              FRotationMatrix(RoadSpline->FindRotationClosestToWorldLocation(PlayerPos, ESplineCoordinateSpace::World)).GetUnitAxis(EAxis::Y))
+        : 9999.0f;
+
+    for (int32 i = 0; i < TrafficUnits.Num(); ++i)
+    {
+        FTrafficUnit& U = TrafficUnits[i];
+        if (!U.BodyComp || U.bIsAnimal)
+        {
+            continue;
+        }
+
+        // #71 Slow or stop smoothly when player, another vehicle, or roadside animal is ahead in same lane.
+        float TargetSpeed = U.BaseSpeedCmps;
+        const float ToPlayer = (PlayerDistCm - U.DistCm) * U.Dir;
+        if (PlayerPawn && ToPlayer > 250.0f && ToPlayer < 2200.0f && FMath::Abs(PlayerLane - U.LaneOffsetCm) < 220.0f)
+        {
+            TargetSpeed = ToPlayer < 950.0f ? 0.0f : U.BaseSpeedCmps * 0.35f;
+        }
+        for (int32 j = 0; j < TrafficUnits.Num(); ++j)
+        {
+            if (i == j) { continue; }
+            const FTrafficUnit& Other = TrafficUnits[j];
+            const float Gap = (Other.DistCm - U.DistCm) * U.Dir;
+            if (Gap > 300.0f && Gap < 2000.0f && FMath::Abs(Other.LaneOffsetCm - U.LaneOffsetCm) < 180.0f)
+            {
+                TargetSpeed = Gap < 900.0f ? 0.0f : FMath::Min(TargetSpeed, Other.bIsAnimal ? 250.0f : Other.CurSpeedCmps * 0.6f);
+            }
+        }
+
+        U.CurSpeedCmps = FMath::FInterpTo(U.CurSpeedCmps, TargetSpeed, Dt, TargetSpeed < U.CurSpeedCmps ? 5.0f : 2.2f);
+        U.DistCm += U.Dir * U.CurSpeedCmps * Dt;
+        if (U.DistCm > SplineLen - 1200.0f) { U.DistCm = 1800.0f; }
+        else if (U.DistCm < 1200.0f) { U.DistCm = SplineLen - 1800.0f; }
+
+        const FVector Pos = RoadSpline->GetLocationAtDistanceAlongSpline(U.DistCm, ESplineCoordinateSpace::Local);
+        const FRotator Rot = RoadSpline->GetRotationAtDistanceAlongSpline(U.DistCm, ESplineCoordinateSpace::Local);
+        const FVector Right = FRotationMatrix(Rot).GetUnitAxis(EAxis::Y);
+        U.BodyComp->SetRelativeLocation(Pos + Right * U.LaneOffsetCm + FVector(0.0f, 0.0f, U.HalfHeightCm));
+        U.BodyComp->SetRelativeRotation(FRotator(U.Dir > 0 ? Rot.Pitch : -Rot.Pitch, Rot.Yaw + (U.Dir < 0 ? 180.0f : 0.0f), 0.0f));
+    }
+}
+
+bool AGhatRoadActor::IsAnimalHazardAhead(const FVector& BikePos, float MaxDistM) const
+{
+    if (!RoadSpline)
+    {
+        return false;
+    }
+    const float BikeDistCm = GetDistanceAlongRoadM(BikePos) * 100.0f;
+    for (const FTrafficUnit& U : TrafficUnits)
+    {
+        if (!U.bIsAnimal)
+        {
+            continue;
+        }
+        const float DiffM = (U.DistCm - BikeDistCm) * 0.01f;
+        if (DiffM > 2.0f && DiffM <= MaxDistM)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void AGhatRoadActor::OnConstruction(const FTransform& Transform)

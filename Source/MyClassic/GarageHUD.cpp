@@ -328,6 +328,19 @@ void AGarageHUD::DrawHUD()
                     DrawLine(PlayerPt.X, PlayerPt.Y, PlayerPt.X + Fwd.X * 10.0f * UIScale, PlayerPt.Y - Fwd.Y * 10.0f * UIScale, Gold, 2.0f * UIScale);
                     DrawRect(Gold, PlayerPt.X - 3.5f * UIScale, PlayerPt.Y - 3.5f * UIScale, 7.0f * UIScale, 7.0f * UIScale);
                 }
+                // #72 Animal hazard warning pill (45 m warning distance)
+                if (Road->IsAnimalHazardAhead(Bike->GetActorLocation(), 45.0f))
+                {
+                    const FString Warn = TEXT("CAUTION: ANIMAL ON ROAD AHEAD");
+                    float WW = 0.0f, WH = 0.0f;
+                    Canvas->StrLen(Font, Warn, WW, WH);
+                    const float ScW = WW * 0.96f * UIScale;
+                    const float ScH = WH * 0.96f * UIScale;
+                    const float WX = (Canvas->SizeX - ScW) * 0.5f;
+                    const float WY = 128.0f * UIScale;
+                    DrawRect(FLinearColor(0.75f, 0.42f, 0.02f, 0.92f), WX - 16.0f * UIScale, WY - 6.0f * UIScale, ScW + 32.0f * UIScale, ScH + 12.0f * UIScale);
+                    DrawText(Warn, FLinearColor::White, WX, WY, Font, 0.96f * UIScale);
+                }
             }
         }
 

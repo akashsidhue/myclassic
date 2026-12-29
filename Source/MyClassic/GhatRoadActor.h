@@ -21,6 +21,7 @@ public:
     AGhatRoadActor();
 
     virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void Tick(float DeltaTime) override;
 
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "Road")
     void RebuildRoad() { OnConstruction(GetActorTransform()); }
@@ -36,6 +37,12 @@ public:
 
     /** Distance along spline in metres for timed checkpoint run (#74). */
     float GetDistanceAlongRoadM(const FVector& WorldPos) const;
+
+    /** True when a roadside cow/dog sits ahead of the bike within MaxDistM (#72). */
+    bool IsAnimalHazardAhead(const FVector& BikePos, float MaxDistM = 45.0f) const;
+
+    /** Expected lateral lane sign for Indian left-hand traffic: -1 (left) moving forward, +1 oncoming (#70). */
+    static float GetTrafficLaneSign(int32 Dir) { return Dir >= 0 ? -1.0f : 1.0f; }
 
     /** Dynamically adjusts M_Asphalt roughness range for dry (0) vs monsoon wet tarmac (1). */
     UFUNCTION(BlueprintCallable, Category = "Road|Weather")
@@ -67,4 +74,20 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetAsphaltMID;
+
+    struct FTrafficUnit
+    {
+        TObjectPtr<UStaticMeshComponent> BodyComp;
+        TObjectPtr<UStaticMeshComponent> RoofComp;
+        float DistCm = 0.0f;
+        float CurSpeedCmps = 0.0f;
+        float BaseSpeedCmps = 0.0f;
+        float LaneOffsetCm = 0.0f;
+        float HalfHeightCm = 70.0f;
+        int32 Dir = 1;
+        bool bIsAnimal = false;
+    };
+
+    TArray<FTrafficUnit> TrafficUnits;
+    void SpawnTrafficAndAnimals();
 };

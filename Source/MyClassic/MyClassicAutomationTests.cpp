@@ -4,6 +4,7 @@
 
 #include "BikeModTypes.h"
 #include "BikePawn.h"
+#include "GhatRoadActor.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -270,6 +271,9 @@ bool FMyClassicP2DriveSystemsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("#80 Tutorial dismissed cleanly"), Crash->ShouldShowTutorial());
     Crash->ResetCheckpointRun();
     TestEqual(TEXT("#74 Checkpoint index reset to 0"), Crash->GetCheckpointIndex(), 0);
+    // #70 Indian left-hand traffic lane sign convention
+    TestEqual(TEXT("#70 Forward traffic keeps left (-1)"), AGhatRoadActor::GetTrafficLaneSign(1), -1.0f);
+    TestEqual(TEXT("#70 Oncoming traffic keeps right (+1)"), AGhatRoadActor::GetTrafficLaneSign(-1), 1.0f);
     return true;
 }
 
