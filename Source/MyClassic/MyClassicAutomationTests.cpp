@@ -427,6 +427,19 @@ bool FMyClassicCrashAndFeelTest::RunTest(const FString& Parameters)
         BrakeTest->StepPhysics(1.0f / 120.0f);
         TestTrue(TEXT("F6 Pitch stays within suspension clamp"), FMath::Abs(BrakeTest->GetPitchAngleDeg()) <= 3.0f);
     }
+
+    // C19/C20: Low-speed fall damage reduced with CrashGuard, repaired in Garage
+    ABikePawn* Bare = MakeBike();
+    Bare->SimulateHeadOnImpactForTest(28.0f);
+    ABikePawn* Guarded = MakeBike();
+    UBikePartData* Guard = NewObject<UBikePartData>(GetTransientPackage());
+    Guard->PartId = TEXT("cg_leg_guard");
+    Guard->Slot = EBikePartSlot::CrashGuard;
+    Guarded->EquipPart(Guard);
+    Guarded->SimulateHeadOnImpactForTest(28.0f);
+    TestTrue(TEXT("C20 Crash guard reduces low-speed fall damage"), Guarded->GetBikeDamage() < Bare->GetBikeDamage() * 0.5f);
+    Guarded->RepairBike();
+    TestTrue(TEXT("C19 Repair resets damage to 0"), FMath::IsNearlyZero(Guarded->GetBikeDamage()));
     return true;
 }
 

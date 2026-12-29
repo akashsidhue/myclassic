@@ -219,6 +219,27 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float ComputeSlideDecelMps2(ERoadSurface Surface) const;
 
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    float GetBikeDamage() const { return BikeDamage; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Crash")
+    float GetRearSlipDeg() const { return RearSlipDeg; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void RepairBike();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SetRearBrakeForTest(float Force) { RearBrakeForce = FMath::Clamp(Force, 0.0f, 1.0f); }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SetFrontBrakeForceForTest(float Force) { FrontBrakeForce = FMath::Clamp(Force, 0.0f, 1.0f); }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SetAbsEnabledForTest(bool bEnabled) { bAbsEnabled = bEnabled; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Crash")
+    void SetRearSlipForTest(float SlipDeg) { RearSlipDeg = SlipDeg; }
+
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float GetFrontBrakeForce() const { return FrontBrakeForce; }
 
@@ -539,6 +560,10 @@ private:
     bool bCameraLeanEnabled = true;
     bool bDynamicFovEnabled = true;
     bool bVibrationEnabled = true;
+    float FrontLockTimer = 0.0f;
+    float RearSlipDeg = 0.0f;
+    bool bRearWasLocked = false;
+    float BikeDamage = 0.0f;
 
     UPROPERTY(Transient)
     TObjectPtr<UBikeSpecData> ActiveSpec;

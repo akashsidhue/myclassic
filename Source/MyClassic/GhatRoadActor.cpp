@@ -452,6 +452,9 @@ void AGhatRoadActor::SetWetness(float Wetness)
     {
         WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMin"), FMath::Lerp(0.82f, 0.18f, W));
         WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMax"), FMath::Lerp(0.96f, 0.36f, W));
+        // G15: darken asphalt albedo & boost macro patch contrast so rain forms visible wet puddles.
+        WetAsphaltMID->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor::LerpUsingHSV(FLinearColor(0.046f, 0.048f, 0.054f), FLinearColor(0.017f, 0.019f, 0.023f), W));
+        WetAsphaltMID->SetScalarParameterValue(TEXT("ColorVarStrength"), FMath::Lerp(0.24f, 0.56f, W));
     }
 }
 

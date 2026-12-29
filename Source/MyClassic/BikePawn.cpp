@@ -603,6 +603,7 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         CurrentFovDeg = 75.0f;
         ThrottleInput = 0.0f;
         SteerInput = 0.0f;
+        RepairBike(); // C19: damage repairs cleanly in the garage
     }
     else if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
@@ -757,6 +758,18 @@ void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& 
     RearBrakeForce = 0.0f;
     WobbleTimer = 0.0f;
     bEngineStalled = true; // C18: stall engine on fall
+    // C19/C20: non-graphic part damage; Crash Guard reduces low-speed fall damage to 0.35x.
+    float Dmg = FMath::Clamp(ImpactKmh / 90.0f, 0.08f, 0.65f);
+    if (ImpactKmh < 35.0f && !GetEquippedPartId(EBikePartSlot::CrashGuard).IsNone())
+    {
+        Dmg *= 0.35f;
+    }
+    BikeDamage = FMath::Clamp(BikeDamage + Dmg, 0.0f, 1.0f);
+}
+
+void ABikePawn::RepairBike()
+{
+    BikeDamage = 0.0f;
 }
 
 void ABikePawn::HandleImpact(float SpeedKmh, const FVector& MoveDir, const FVector& HitNormal)
@@ -832,6 +845,9 @@ void ABikePawn::ApplyResetStateCleanup()
     CurrentGear = 1;
     bEngineStalled = false; // C18: restart engine cleanly on reset
     EngineRpm = 1050.0f;
+    FrontLockTimer = 0.0f;
+    RearSlipDeg = 0.0f;
+    bRearWasLocked = false;
     // C8: ignore held keys after reset until released
     bRequireInputReleaseAfterReset = (FMath::Abs(ThrottleInput) > 0.05f || FMath::Abs(SteerInput) > 0.05f);
 }
@@ -1495,6 +1511,51 @@ void ABikePawn::StepPhysics(float Dt)
         {
             GripOverLimitTimer = FMath::Max(0.0f, GripOverLimitTimer - Dt * 2.0f);
         }
+
+        // C12: hard front braking at large lean can tuck the front even with ABS ON (not cornering ABS); sooner with ABS OFF.
+        const float TuckLean = bAbsEnabled ? 22.0f : 18.0f;
+        const float TuckBrake = bAbsEnabled ? 0.65f : 0.45f;
+        if (bGrounded && SpeedAbs > 5.0f && FMath::Abs(CurrentLeanDeg) >= TuckLean && FrontBrakeForce >= TuckBrake)
+        {
+            EnterCrashState(FMath::Sign(CurrentLeanDeg), SpeedAbs * 3.6f, HorizForward);
+        }
+
+        // C13: upright ABS OFF locked front falls unless released quickly; locked rear skids stay controllable.
+        if (bGrounded && !bAbsEnabled && SpeedAbs > 5.0f && FrontBrakeForce >= 0.90f && FMath::Abs(CurrentLeanDeg) < 18.0f)
+        {
+            FrontLockTimer += Dt;
+            if (FrontLockTimer >= 0.45f)
+            {
+                EnterCrashState(1.0f, SpeedAbs * 3.6f, HorizForward);
+            }
+        }
+        else
+        {
+            FrontLockTimer = FMath::Max(0.0f, FrontLockTimer - Dt * 3.0f);
+        }
+
+        const bool bRearLocked = (bGrounded && !bAbsEnabled && SpeedAbs > 4.0f && RearBrakeForce >= 0.90f && FrontBrakeForce < 0.2f);
+        if (bRearLocked)
+        {
+            const float SlideSign = FMath::Abs(CurrentLeanDeg) > 1.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f;
+            RearSlipDeg = FMath::Clamp(RearSlipDeg + SlideSign * 22.0f * Dt, -32.0f, 32.0f);
+            WobbleTimer = FMath::Max(WobbleTimer, 0.25f);
+            WobbleAmpDeg = 3.5f;
+        }
+        else
+        {
+            // C11: releasing a locked rear brake while far out of line (>18 deg) highsides opposite side; small slides recover.
+            if (bRearWasLocked && FMath::Abs(RearSlipDeg) > 18.0f)
+            {
+                EnterCrashState(-FMath::Sign(RearSlipDeg), SpeedAbs * 3.6f, HorizForward);
+                RearSlipDeg = 0.0f;
+            }
+            else
+            {
+                RearSlipDeg = FMath::FInterpTo(RearSlipDeg, 0.0f, Dt, 5.0f);
+            }
+        }
+        bRearWasLocked = bRearLocked;
     }
 
     // Suspension pitch clamped to factory 130 mm front fork / 90 mm rear shock travel limits (+/-1.5 deg visual cap).

@@ -273,8 +273,9 @@ void AGarageHUD::DrawHUD()
         }
 
         DrawText(
-            FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx"),
-                Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch),
+            FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx%s"),
+                Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch,
+                Bike->GetBikeDamage() > 0.05f ? *FString::Printf(TEXT(" | DMG %.0f%%"), Bike->GetBikeDamage() * 100.0f) : TEXT("")),
             FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 90.0f * UIScale, Font, 0.90f * UIScale);
         const TCHAR* SurfTag = TEXT("DRY");
         switch (Bike->GetCurrentSurface())
