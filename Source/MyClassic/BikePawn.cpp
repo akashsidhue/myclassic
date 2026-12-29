@@ -33,6 +33,14 @@ ABikePawn::ABikePawn()
     RootComponent = BaseBikeMesh;
     BaseBikeMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 
+    SteeringPivot = CreateDefaultSubobject<USceneComponent>(TEXT("SteeringPivot"));
+    SteeringPivot->SetupAttachment(RootComponent);
+    SteeringPivot->SetRelativeLocation(FVector(39.0f, 0.0f, 90.0f));
+
+    FrontForkMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FrontForkMesh"));
+    FrontForkMesh->SetupAttachment(SteeringPivot);
+    FrontForkMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
     RiderMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RiderMesh"));
     RiderMesh->SetupAttachment(RootComponent);
     RiderMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -60,8 +68,8 @@ ABikePawn::ABikePawn()
     ExhaustAudio->VolumeMultiplier = 1.0f;
 
     HeadlampLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("HeadlampLight"));
-    HeadlampLight->SetupAttachment(RootComponent);
-    HeadlampLight->SetRelativeLocation(FVector(58.0f, 0.0f, 93.0f));
+    HeadlampLight->SetupAttachment(SteeringPivot);
+    HeadlampLight->SetRelativeLocation(FVector(19.0f, 0.0f, 3.0f));
     HeadlampLight->SetRelativeRotation(FRotator(-8.0f, 0.0f, 0.0f));
     HeadlampLight->SetIntensity(1600.0f);
     HeadlampLight->SetIntensityUnits(ELightUnits::Lumens);
@@ -214,6 +222,22 @@ void ABikePawn::ApplyBikeSpec(UBikeSpecData* Spec)
         OriginalBaseMaterial = BaseBikeMesh->GetMaterial(0);
         TailLampMID = nullptr;
         SignalAmberMID = nullptr;
+        ForkSignalAmberMID = nullptr;
+        if (FrontForkMesh && FrontForkStaticMesh)
+        {
+            FrontForkMesh->SetStaticMesh(FrontForkStaticMesh);
+            for (int32 i = 0; i < FrontForkMesh->GetNumMaterials(); ++i)
+            {
+                if (UMaterialInterface* Mat = FrontForkMesh->GetMaterial(i))
+                {
+                    if (Mat->GetName().Contains(TEXT("M_Amber")))
+                    {
+                        ForkSignalAmberMID = FrontForkMesh->CreateDynamicMaterialInstance(i, Mat);
+                        break;
+                    }
+                }
+            }
+        }
         // Cache MIDs for dynamic brake flare & HL:OFF signal dimming (EmissiveScale scalar parameter).
         for (int32 i = 0; i < BaseBikeMesh->GetNumMaterials(); ++i)
         {
@@ -283,7 +307,15 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
         }
 
         const FName Socket = Part->AttachSocket.IsNone() ? NAME_None : Part->AttachSocket;
-        if (Socket != NAME_None && !BaseBikeMesh->DoesSocketExist(Socket))
+        if (IsSteeringSlot(Part->Slot) && SteeringPivot && Socket != NAME_None && BaseBikeMesh->DoesSocketExist(Socket))
+        {
+            // Attach steering slots to SteeringPivot so the whole front end turns together (#33).
+            const FVector LocalOffset = BaseBikeMesh->GetSocketTransform(Socket, RTS_Component).GetLocation() - SteeringPivot->GetRelativeLocation();
+            SlotComp->AttachToComponent(SteeringPivot, FAttachmentTransformRules::KeepRelativeTransform);
+            SlotComp->SetRelativeLocation(LocalOffset);
+            SlotComp->SetRelativeRotation(FRotator::ZeroRotator);
+        }
+        else if (Socket != NAME_None && !BaseBikeMesh->DoesSocketExist(Socket))
         {
             UE_LOG(LogTemp, Warning, TEXT("Socket '%s' missing on base mesh for part '%s'; attaching to root."),
                 *Socket.ToString(), *Part->PartId.ToString());
@@ -1253,8 +1285,11 @@ void ABikePawn::StepPhysics(float Dt)
     if (UStaticMeshComponent* FW = EquippedPartMeshes.FindRef(EBikePartSlot::FrontWheel))
     {
         FW->SetRelativeRotation(FRotator(-FrontWheelAngleDeg, 0.0f, 0.0f));
-        // Visible front fork compression clamped to factory +-65 mm (#34).
-        FW->SetRelativeLocation(FVector(0.0f, 0.0f, LastFrontTravelM * 100.0f));
+        // Visible front fork compression clamped to factory +-65 mm (#34), relative to SteeringPivot (#33).
+        const FVector BaseOff = (SteeringPivot && BaseBikeMesh && BaseBikeMesh->DoesSocketExist(TEXT("socket_front_wheel")))
+            ? (BaseBikeMesh->GetSocketTransform(TEXT("socket_front_wheel"), RTS_Component).GetLocation() - SteeringPivot->GetRelativeLocation())
+            : FVector(30.5f, 0.0f, -56.0f);
+        FW->SetRelativeLocation(BaseOff + FVector(0.0f, 0.0f, LastFrontTravelM * 100.0f));
     }
     if (UStaticMeshComponent* RW = EquippedPartMeshes.FindRef(EBikePartSlot::RearWheel))
     {
@@ -1262,15 +1297,11 @@ void ABikePawn::StepPhysics(float Dt)
         // Visible rear shock compression clamped to factory +-45 mm (#34).
         RW->SetRelativeLocation(FVector(0.0f, 0.0f, LastRearTravelM * 100.0f));
     }
-    // shortcut: rotate handlebar/mirror socket meshes directly; split fork lowers off BaseBikeMesh to steer forks too.
+    // Rotate the entire split front fork assembly + wheel + bar + headlamp + screen cleanly (#33).
     VisualSteerYawDeg = FMath::FInterpTo(VisualSteerYawDeg, (bGarageMode || bLowside) ? 0.0f : RampedSteer * 14.0f, Dt, 8.0f);
-    if (UStaticMeshComponent* HB = EquippedPartMeshes.FindRef(EBikePartSlot::Handlebar))
+    if (SteeringPivot)
     {
-        HB->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
-    }
-    if (UStaticMeshComponent* Mir = EquippedPartMeshes.FindRef(EBikePartSlot::Mirrors))
-    {
-        Mir->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
+        SteeringPivot->SetRelativeRotation(FRotator(0.0f, VisualSteerYawDeg, 0.0f));
     }
     if (RiderMesh && RiderMesh->IsVisible())
     {
@@ -1485,7 +1516,10 @@ void ABikePawn::UpdateMirrorAttachment()
         Loc = bBarEnd ? FVector(-1.0f, 0.0f, 0.0f) : FVector(0.0f, 0.0f, 0.0f);
         ScaleY = bBarEnd ? 1.114f : 1.116f;
     }
-    Mir->SetRelativeLocation(Loc);
+    const FVector MirBase = (SteeringPivot && BaseBikeMesh && BaseBikeMesh->DoesSocketExist(TEXT("socket_mirrors")))
+        ? (BaseBikeMesh->GetSocketTransform(TEXT("socket_mirrors"), RTS_Component).GetLocation() - SteeringPivot->GetRelativeLocation())
+        : FVector(-10.0f, 0.0f, 16.0f);
+    Mir->SetRelativeLocation(MirBase + Loc);
     Mir->SetRelativeScale3D(FVector(1.0f, ScaleY, 1.0f));
 }
 
@@ -1545,12 +1579,13 @@ void ABikePawn::UpdateVehicleLights()
     {
         HeadlampLensMID->SetScalarParameterValue(TEXT("EmissiveScale"), bLightsOn ? (HeadlampMode == 2 ? 2.2f : 1.0f) : 0.0f);
     }
-    if (SignalAmberMID)
+    if (SignalAmberMID || ForkSignalAmberMID)
     {
         const float AmberVal = (IndicatorState != 0)
             ? (IndicatorBlinkOn ? 2.8f : 0.0f)
             : (bLightsOn ? 0.45f : 0.0f);
-        SignalAmberMID->SetScalarParameterValue(TEXT("EmissiveScale"), AmberVal);
+        if (SignalAmberMID) { SignalAmberMID->SetScalarParameterValue(TEXT("EmissiveScale"), AmberVal); }
+        if (ForkSignalAmberMID) { ForkSignalAmberMID->SetScalarParameterValue(TEXT("EmissiveScale"), AmberVal); }
     }
     if (TailLampMID)
     {

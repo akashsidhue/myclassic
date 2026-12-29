@@ -308,6 +308,16 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UStaticMeshComponent> BaseBikeMesh;
 
+    /** Steering stem pivot at (39, 0, 90) cm rotating forks, fender, wheel, bar, mirrors, headlamp & screen (#33). */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<USceneComponent> SteeringPivot;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMeshComponent> FrontForkMesh;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bike")
+    TObjectPtr<UStaticMesh> FrontForkStaticMesh;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bike")
     TObjectPtr<UStaticMeshComponent> RiderMesh;
 
@@ -504,4 +514,14 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> SignalAmberMID;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> ForkSignalAmberMID;
+
+    bool IsSteeringSlot(EBikePartSlot Slot) const
+    {
+        return Slot == EBikePartSlot::Handlebar || Slot == EBikePartSlot::Mirrors ||
+               Slot == EBikePartSlot::Headlamp || Slot == EBikePartSlot::Windshield ||
+               Slot == EBikePartSlot::FrontWheel;
+    }
 };

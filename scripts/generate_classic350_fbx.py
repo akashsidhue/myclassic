@@ -470,14 +470,6 @@ def build_base_chassis():
     # Steering head + spine backbone pulled -0.07m to match photo overlay exactly
     add_cyl((0.36, 0.0, 0.80), (0.42, 0.0, 1.00), 0.038, m_frame, name="SteeringHead")
     add_cyl((0.40, 0.0, 0.92), (-0.22, 0.0, 0.72), 0.036, m_frame, name="Backbone")
-    # Compact sculpted casquette behind headlamp lens (zero clipping through glass!)
-    add_sphere((0.43, 0.0, 0.935), (0.105, 0.122, 0.112), m_fender, rot=(0.0, 0.34, 0.0), name="NacelleCore")
-    add_box((0.42, 0.0, 0.935), (0.125, 0.225, 0.175), m_fender, rot=(0.0, 0.34, 0.0), bevel=0.050, name="NacelleBridge")
-    # Upper & lower triple-tree yoke plates clamping forks cleanly into steering head
-    add_box((0.365, 0.0, 0.990), (0.095, 0.255, 0.022), m_frame, rot=(0.0, 0.34, 0.0), bevel=0.008, name="UpperYoke")
-    add_box((0.435, 0.0, 0.805), (0.090, 0.255, 0.024), m_frame, rot=(0.0, 0.34, 0.0), bevel=0.008, name="LowerYoke")
-    add_cyl((0.40, 0.0, 1.00), (0.38, 0.0, 1.055), 0.050, m_frame, segs=24, name="SpeedoPod")
-    add_cyl((0.382, 0.0, 1.052), (0.378, 0.0, 1.060), 0.042, m_chrome, segs=24, name="SpeedoBezel")
 
     for sy in (-1.0, 1.0):
         # Twin downtube cradle hugging closely behind front wheel & under flat belly
@@ -502,19 +494,6 @@ def build_base_chassis():
         sw_r = 0.015 if sy > 0 else 0.022
         add_cyl((-0.20, sw_y, 0.345), (-0.695, sw_y, 0.335), sw_r, m_frame, name=f"Swingarm_{sy}")
         add_coil_shock((-0.535, sy * 0.145, 0.68), (-0.665, sy * 0.145, 0.365), m_frame, m_frame, turns=10, name=f"Shock_{sy}")
-        # Thick 41mm telescopic forks + upper shrouds + ribbed rubber dust-seal gaiter collar transition!
-        add_cyl((0.40, sy * 0.108, 0.98), (0.665, sy * 0.108, 0.340), 0.026, m_frame, name=f"ForkLower_{sy}")
-        add_cyl((0.39, sy * 0.108, 1.00), (0.525, sy * 0.108, 0.665), 0.045, m_fender, name=f"ForkShroud_{sy}")
-        for g in range(3):
-            gt = g * 0.026
-            gx = 0.525 + gt * 0.38
-            gz = 0.665 - gt * 0.92
-            add_cyl((gx - 0.004, sy * 0.108, gz + 0.009), (gx + 0.004, sy * 0.108, gz - 0.009), 0.038 - g * 0.003, m_frame, segs=18)
-        # Passive amber fork side reflector (non-emissive slot — never shares glowing turn-signal M_Amber!).
-        m_refl = get_mat("Mat_ReflectorAmber", (0.85, 0.36, 0.02, 1.0), metallic=0.10, roughness=0.22)
-        add_box((0.595, sy * 0.136, 0.495), (0.024, 0.010, 0.072), m_refl, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
-        # Tucked fender stay seated INSIDE rear mudguard skirt (never pokes past fork!)
-        add_cyl((0.665, sy * 0.094, 0.340), (0.358, sy * 0.072, 0.292), 0.007, m_frame)
         # Footpeg + sculpted teardrop side toolbox + rear fender guard hoop
         add_cyl((0.02, sy * 0.14, 0.280), (0.02, sy * 0.26, 0.280), 0.015, m_frame, name=f"Footpeg_{sy}")
         add_tri_side_cover(sy, m_fender)
@@ -522,10 +501,7 @@ def build_base_chassis():
             [(-0.56, sy * 0.135, 0.70), (-0.78, sy * 0.145, 0.72), (-0.94, sy * 0.138, 0.57), (-0.72, sy * 0.138, 0.44), (-0.54, sy * 0.132, 0.39)],
             [0.008] * 5, m_frame, segs=10,
         )
-        # Dark indicator housings with smaller inset amber lenses (no glowing marshmallow cylinders!)
-        add_cyl((0.46, sy * 0.115, 0.865), (0.46, sy * 0.180, 0.865), 0.006, m_frame, segs=8)
-        add_cyl((0.435, sy * 0.180, 0.865), (0.472, sy * 0.180, 0.865), 0.023, m_fender, segs=16)
-        add_cyl((0.470, sy * 0.180, 0.865), (0.482, sy * 0.180, 0.865), 0.017, m_amber, segs=16)
+        # Rear dark indicator housing with inset amber lens (front indicators live on SM_Classic350_FrontFork).
         add_cyl((-0.98, sy * 0.10, 0.625), (-0.98, sy * 0.170, 0.625), 0.006, m_frame, segs=8)
         add_cyl((-0.960, sy * 0.170, 0.625), (-0.996, sy * 0.170, 0.625), 0.021, m_fender, segs=16)
         add_cyl((-0.994, sy * 0.170, 0.625), (-1.006, sy * 0.170, 0.625), 0.016, m_amber, segs=16)
@@ -605,8 +581,7 @@ def build_base_chassis():
         [0.009] * 4, m_frame, segs=8, name="CenterStand",
     )
 
-    # Factory fender arcs traced straight onto preview_overlay.png!
-    add_fender(0.695, 0.340, 0.354, 0.128, 36.0, 190.0, m_fender, valance=0.040, name="FrontFender")
+    # Rear fender stays on static base; front fender, caliper & hose live on SM_Classic350_FrontFork (#33).
     add_fender(-0.695, 0.330, 0.432, 0.160, 26.0, 178.0, m_fender, valance=0.064, name="RearFender")
     # Rear mudguard skirt + number plate bracket arms + dark tail housing w/ smaller inset red lens
     add_cyl((-1.03, 0.0, 0.545), (-1.085, 0.0, 0.505), 0.012, m_frame, segs=10, name="PlateBracket")
@@ -614,17 +589,10 @@ def build_base_chassis():
     add_cyl((-1.00, 0.0, 0.615), (-1.105, 0.0, 0.615), 0.048, m_fender, segs=24, name="TailHousing")
     add_cyl((-1.102, 0.0, 0.615), (-1.124, 0.0, 0.615), 0.036, m_red, segs=24, name="TailLens")
 
-    # Front & rear brake calipers
-    add_box((0.60, -0.062, 0.44), (0.070, 0.042, 0.090), m_frame, bevel=0.010, name="FrontCaliper")
+    # Rear brake caliper
     add_box((-0.60, -0.062, 0.43), (0.060, 0.036, 0.074), m_frame, bevel=0.008, name="RearCaliper")
 
-    # Realistic Bowden cables, hydraulic brake hoses & main steering-head wiring harness
-    # Switch cubes sit at world (0.27, ±0.24, 1.12); route forward past steering head (zero tank clipping!)
-    # 1. Front brake hydraulic hose: right master cylinder -> fork shroud -> front brake caliper
-    add_tube(
-        [(0.27, -0.23, 1.115), (0.37, -0.17, 1.00), (0.45, -0.14, 0.84), (0.54, -0.125, 0.64), (0.60, -0.090, 0.47)],
-        [0.0040] * 5, m_frame, segs=8, name="FrontBrakeHose",
-    )
+    # Bowden cables & main steering-head wiring harness anchored to chassis
     # 2. Clutch Bowden cable: left switch cube -> front of steering neck -> inner downtube -> clutch cover
     add_tube(
         [(0.27, 0.23, 1.115), (0.38, 0.16, 0.98), (0.39, 0.105, 0.80), (0.30, 0.105, 0.58), (0.16, 0.125, 0.40)],
@@ -647,6 +615,53 @@ def build_base_chassis():
     )
 
     export_fbx("SM_Classic350_Base")
+
+
+def build_front_fork():
+    """Steerable front fork assembly pivoting cleanly around socket_steer=(0.39, 0.0, 0.90) (#33)."""
+    clear_scene()
+    m_frame = get_mat("Mat_Frame", (0.030, 0.032, 0.036, 1.0), metallic=0.40, roughness=0.44)
+    m_fender = get_mat("Mat_Fender", (0.032, 0.034, 0.038, 1.0), metallic=0.38, roughness=0.34)
+    m_chrome = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), metallic=0.98, roughness=0.14)
+    m_amber = get_mat("Mat_Amber", (0.95, 0.44, 0.03, 1.0), metallic=0.05, roughness=0.20)
+    m_refl = get_mat("Mat_ReflectorAmber", (0.85, 0.36, 0.02, 1.0), metallic=0.10, roughness=0.22)
+
+    # Compact sculpted casquette + triple-tree yokes + speedo pod
+    add_sphere((0.43, 0.0, 0.935), (0.105, 0.122, 0.112), m_fender, rot=(0.0, 0.34, 0.0), name="NacelleCore")
+    add_box((0.42, 0.0, 0.935), (0.125, 0.225, 0.175), m_fender, rot=(0.0, 0.34, 0.0), bevel=0.050, name="NacelleBridge")
+    add_box((0.365, 0.0, 0.990), (0.095, 0.255, 0.022), m_frame, rot=(0.0, 0.34, 0.0), bevel=0.008, name="UpperYoke")
+    add_box((0.435, 0.0, 0.805), (0.090, 0.255, 0.024), m_frame, rot=(0.0, 0.34, 0.0), bevel=0.008, name="LowerYoke")
+    add_cyl((0.40, 0.0, 1.00), (0.38, 0.0, 1.055), 0.050, m_frame, segs=24, name="SpeedoPod")
+    add_cyl((0.382, 0.0, 1.052), (0.378, 0.0, 1.060), 0.042, m_chrome, segs=24, name="SpeedoBezel")
+
+    for sy in (-1.0, 1.0):
+        add_cyl((0.40, sy * 0.108, 0.98), (0.665, sy * 0.108, 0.340), 0.026, m_frame, name=f"ForkLower_{sy}")
+        add_cyl((0.39, sy * 0.108, 1.00), (0.525, sy * 0.108, 0.665), 0.045, m_fender, name=f"ForkShroud_{sy}")
+        for g in range(3):
+            gt = g * 0.026
+            gx = 0.525 + gt * 0.38
+            gz = 0.665 - gt * 0.92
+            add_cyl((gx - 0.004, sy * 0.108, gz + 0.009), (gx + 0.004, sy * 0.108, gz - 0.009), 0.038 - g * 0.003, m_frame, segs=18)
+        add_box((0.595, sy * 0.136, 0.495), (0.024, 0.010, 0.072), m_refl, rot=(0.0, 0.38, 0.0), bevel=0.003, name=f"ForkReflector_{sy}")
+        add_cyl((0.665, sy * 0.094, 0.340), (0.358, sy * 0.072, 0.292), 0.007, m_frame)
+        # Front indicators pivot with forks
+        add_cyl((0.46, sy * 0.115, 0.865), (0.46, sy * 0.180, 0.865), 0.006, m_frame, segs=8)
+        add_cyl((0.435, sy * 0.180, 0.865), (0.472, sy * 0.180, 0.865), 0.023, m_fender, segs=16)
+        add_cyl((0.470, sy * 0.180, 0.865), (0.482, sy * 0.180, 0.865), 0.017, m_amber, segs=16)
+
+    add_fender(0.695, 0.340, 0.354, 0.128, 36.0, 190.0, m_fender, valance=0.040, name="FrontFender")
+    add_box((0.60, -0.062, 0.44), (0.070, 0.042, 0.090), m_frame, bevel=0.010, name="FrontCaliper")
+    add_tube(
+        [(0.27, -0.23, 1.115), (0.37, -0.17, 1.00), (0.45, -0.14, 0.84), (0.54, -0.125, 0.64), (0.60, -0.090, 0.47)],
+        [0.0040] * 5, m_frame, segs=8, name="FrontBrakeHose",
+    )
+
+    # Shift all objects so origin sits exactly on SteeringHead pivot (0.39, 0.0, 0.90).
+    pivot = Vector((0.39, 0.0, 0.90))
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH":
+            o.location = o.location - pivot
+    export_fbx("SM_Classic350_FrontFork", keep_world_origin=True)
 
 
 def _add_embossed_badge(text_str, loc, rot_euler, size, extrude, mat):
@@ -1258,6 +1273,7 @@ def render_assembled_preview():
 
 def main():
     build_base_chassis()
+    build_front_fork()
     build_tank()
     build_exhausts()
     build_handlebars()
