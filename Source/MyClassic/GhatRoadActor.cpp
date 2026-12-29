@@ -218,6 +218,16 @@ void AGhatRoadActor::GetRoadPoints2D(TArray<FVector2D>& OutPoints, int32 NumSamp
     }
 }
 
+float AGhatRoadActor::GetDistanceAlongRoadM(const FVector& WorldPos) const
+{
+    if (!RoadSpline)
+    {
+        return 0.0f;
+    }
+    const float Key = RoadSpline->FindInputKeyClosestToWorldLocation(WorldPos);
+    return RoadSpline->GetDistanceAlongSplineAtSplineInputKey(Key) * 0.01f;
+}
+
 bool AGhatRoadActor::IsPointOnShoulder(const FVector& WorldPos) const
 {
     if (!RoadSpline)

@@ -251,6 +251,45 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Ride")
     float ComputeSurfaceGripMu(ERoadSurface Surface, bool bWet) const;
 
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    bool IsFirstPersonView() const { return bFirstPersonView; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Camera")
+    void ToggleCameraView();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsDownshiftJudderActive() const { return DownshiftJudderTimer > 0.0f; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    bool IsBumpFlashActive() const { return BumpFlashTimer > 0.0f; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Ride")
+    float GetLastImpactKmh() const { return LastImpactKmh; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    int32 GetCheckpointIndex() const { return CheckpointIndex; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    bool IsCheckpointRunActive() const { return bCheckpointRunActive; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    float GetCheckpointElapsedSec() const { return CheckpointElapsedSec; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    float GetBestCheckpointTimeSec() const { return BestCheckpointTimeSec; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Gameplay")
+    void ResetCheckpointRun();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Gameplay")
+    bool ShouldShowTutorial() const { return !bGarageMode && !bTutorialSeen; }
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Gameplay")
+    void DismissTutorial();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Ride")
+    void SimulateHeadOnImpactForTest(float SpeedKmh);
+
     UFUNCTION(BlueprintPure, Category = "Bike|World")
     bool IsNearChaiTapri() const { return bNearChaiTapri; }
 
@@ -346,7 +385,7 @@ private:
     void ApplyGraphicsPreset();
     void UpdateMirrorAttachment();
     void UpdateRiderMeshForBar();
-    void ApplyAtmosphere();
+    void ApplyAtmosphere(float Alpha = 1.0f);
     void ZoomCamera(float DeltaLength);
     void ZoomIn();
     void ZoomOut();
@@ -422,6 +461,33 @@ private:
     float EngineVolume = 1.0f;
     float EffectsVolume = 1.0f;
     float AmbienceVolume = 1.0f;
+    // #21 first-person cockpit camera
+    bool bFirstPersonView = false;
+    // #14 downshift rear-wheel judder without rev matching
+    float DownshiftJudderTimer = 0.0f;
+    // #73 speed-based collision feedback
+    float BumpFlashTimer = 0.0f;
+    float LastImpactKmh = 0.0f;
+    // #74 timed ghat checkpoint run (s = 100, 200, 300, 400 m)
+    int32 CheckpointIndex = 0;
+    bool bCheckpointRunActive = false;
+    float CheckpointElapsedSec = 0.0f;
+    float BestCheckpointTimeSec = 0.0f;
+    // #80 first-ride tutorial dismissal
+    bool bTutorialSeen = false;
+    float RideDistanceM = 0.0f;
+    // #53 smooth time-of-day interpolation state
+    bool bAtmosphereInit = false;
+    float CurSunPitch = -16.0f, CurSunYaw = -58.0f, CurSunIntensity = 8.5f, CurSkyIntensity = 1.0f;
+    FLinearColor CurSunColor = FLinearColor(1.0f, 0.878f, 0.698f);
+    FLinearColor CurSkyColor = FLinearColor(1.0f, 0.96f, 0.90f);
+    float CurFogDensity = 0.0055f;
+    FLinearColor CurFogColor = FLinearColor(0.55f, 0.46f, 0.34f);
+    float CurWhiteTemp = 7250.0f, CurExposureBias = 0.35f;
+    FVector4 CurGainHi = FVector4(1.10, 1.03, 0.90, 1.0);
+    FVector4 CurGainSh = FVector4(0.91, 0.96, 1.07, 1.0);
+    FVector4 CurSat = FVector4(1.08, 1.04, 1.02, 1.0);
+    float CurWetness = 0.0f;
     bool bNearChaiTapri = false;
     float TapriToastTimer = 0.0f;
     TWeakObjectPtr<AActor> CachedChaiTapri;

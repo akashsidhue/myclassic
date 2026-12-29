@@ -248,6 +248,28 @@ bool FMyClassicP2DriveSystemsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("#69 Effects volume clamps to 0"), FMath::IsNearlyEqual(Clt->GetEffectsVolume(), 0.0f, 0.01f));
     Clt->AdjustAmbienceVolume(5.0f);
     TestTrue(TEXT("#69 Ambience volume clamps to 1"), FMath::IsNearlyEqual(Clt->GetAmbienceVolume(), 1.0f, 0.01f));
+
+    // #21 First-person cockpit camera toggle
+    TestFalse(TEXT("#21 Starts in chase view"), Clt->IsFirstPersonView());
+    Clt->ToggleCameraView();
+    TestTrue(TEXT("#21 Toggles to cockpit view"), Clt->IsFirstPersonView());
+    Clt->ToggleCameraView();
+    TestFalse(TEXT("#21 Toggles back to chase view"), Clt->IsFirstPersonView());
+
+    // #73 Speed-based collision consequences
+    ABikePawn* Crash = MakeBike();
+    Crash->SimulateHeadOnImpactForTest(35.0f);
+    TestTrue(TEXT("#73 Medium impact triggers bump flash"), Crash->IsBumpFlashActive());
+    TestFalse(TEXT("#73 Medium impact does not lowside"), Crash->IsLowsideActive());
+    Crash->SimulateHeadOnImpactForTest(72.0f);
+    TestTrue(TEXT("#73 High-speed impact triggers crash lowside"), Crash->IsLowsideActive());
+
+    // #80 Tutorial dismiss & #74 checkpoint reset
+    TestTrue(TEXT("#80 Tutorial shown initially"), Crash->ShouldShowTutorial());
+    Crash->DismissTutorial();
+    TestFalse(TEXT("#80 Tutorial dismissed cleanly"), Crash->ShouldShowTutorial());
+    Crash->ResetCheckpointRun();
+    TestEqual(TEXT("#74 Checkpoint index reset to 0"), Crash->GetCheckpointIndex(), 0);
     return true;
 }
 
