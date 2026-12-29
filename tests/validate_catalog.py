@@ -175,6 +175,7 @@ def check_round5_regressions() -> None:
     assert "enum class ECrashState" in (ROOT / "Source" / "MyClassic" / "BikePawn.h").read_text(encoding="utf-8"), "Missing ECrashState enum (C24)"
     assert "bRequireInputReleaseAfterReset" in pawn_cpp, "Missing post-reset input release latch (C8)"
     assert "ComputeSlideDecelMps2" in pawn_cpp, "Missing surface slide friction (C6)"
+    assert "TuckGraceTimer" in pawn_cpp and "AirborneTimeSec" in pawn_cpp and "bShowRider" in pawn_cpp, "Missing crash grace timers or rider visibility sync (#26)"
     # 3. Dynamic EmissiveScale MIDs wired for headlamp & brake flare
     assert "EmissiveScale" in pawn_cpp and "EmissiveScale" in imp_bike, "Missing EmissiveScale MID control"
     # 4. Passive ForkReflector must NOT share glowing M_Amber

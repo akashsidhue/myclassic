@@ -561,6 +561,8 @@ private:
     bool bDynamicFovEnabled = true;
     bool bVibrationEnabled = true;
     float FrontLockTimer = 0.0f;
+    float TuckGraceTimer = 0.0f;
+    float AirborneTimeSec = 0.0f;
     float RearSlipDeg = 0.0f;
     bool bRearWasLocked = false;
     float BikeDamage = 0.0f;

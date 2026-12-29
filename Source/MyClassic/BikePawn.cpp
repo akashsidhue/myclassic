@@ -846,8 +846,14 @@ void ABikePawn::ApplyResetStateCleanup()
     bEngineStalled = false; // C18: restart engine cleanly on reset
     EngineRpm = 1050.0f;
     FrontLockTimer = 0.0f;
+    TuckGraceTimer = 0.0f;
+    AirborneTimeSec = 0.0f;
     RearSlipDeg = 0.0f;
     bRearWasLocked = false;
+    if (RiderMesh)
+    {
+        RiderMesh->SetVisibility(!bGarageMode && !bFirstPersonView);
+    }
     // C8: ignore held keys after reset until released
     bRequireInputReleaseAfterReset = (FMath::Abs(ThrottleInput) > 0.05f || FMath::Abs(SteerInput) > 0.05f);
 }
@@ -926,6 +932,16 @@ void ABikePawn::Tick(float DeltaTime)
     {
         CurrentFovDeg = 75.0f;
         Camera->SetFieldOfView(90.0f);
+    }
+
+    if (RiderMesh)
+    {
+        // Always show rider in chase view (incl. during/after crashes from cockpit mode); hide only in Garage or live cockpit.
+        const bool bShowRider = !bGarageMode && !(bFirstPersonView && CrashState == ECrashState::Riding);
+        if (RiderMesh->IsVisible() != bShowRider)
+        {
+            RiderMesh->SetVisibility(bShowRider);
+        }
     }
 
     if (SpringArm && !bGarageMode)
@@ -1201,8 +1217,12 @@ void ABikePawn::StepPhysics(float Dt)
     }
 
     const bool bGrounded = bFrontHit || bRearHit;
-    // C22: detect hard landing after airborne crest/ledge drop.
-    if (bWasAirborne && bGrounded && VerticalVelMps < -1.0f && !bGarageMode && CrashState == ECrashState::Riding)
+    if (!bGrounded)
+    {
+        AirborneTimeSec += Dt;
+    }
+    // C22: require real airtime (>=0.25s) so 1-frame speedbreaker/crest flickers never trigger false hard-landing crashes.
+    if (bWasAirborne && bGrounded && AirborneTimeSec >= 0.25f && VerticalVelMps < -3.0f && !bGarageMode && CrashState == ECrashState::Riding)
     {
         const float LandKmh = FMath::Abs(VerticalVelMps) * 3.6f;
         LastImpactKmh = LandKmh;
@@ -1222,6 +1242,10 @@ void ABikePawn::StepPhysics(float Dt)
             BumpFlashTimer = 0.6f;
             ShakeAmp = FMath::Max(ShakeAmp, 0.16f);
         }
+    }
+    if (bGrounded)
+    {
+        AirborneTimeSec = 0.0f;
     }
     bWasAirborne = !bGrounded;
 
@@ -1474,7 +1498,7 @@ void ABikePawn::StepPhysics(float Dt)
 
         const float SpeedAbs = FMath::Abs(CurrentSpeedMps);
         const float RollSpeed = 4.6f * MassScale * BarLeverage * (FMath::Abs(EffSteerIn) < 0.05f ? SteerAssist : 1.0f);
-        const float TargetLeanDeg = SpeedAbs > 1.2f ? RampedSteer * 40.0f * FMath::Clamp(SpeedAbs / 8.0f, 0.25f, 1.0f) : 0.0f;
+        const float TargetLeanDeg = SpeedAbs > 1.2f ? RampedSteer * 36.0f * FMath::Clamp(SpeedAbs / 8.0f, 0.25f, 1.0f) : 0.0f;
         CurrentLeanDeg = FMath::FInterpTo(CurrentLeanDeg, TargetLeanDeg, Dt, RollSpeed);
         // F21: footpeg scrape warning near lean limit.
         bPegScrapeActive = (bGrounded && SpeedAbs > 4.0f && FMath::Abs(CurrentLeanDeg) >= 35.0f);
@@ -1499,32 +1523,42 @@ void ABikePawn::StepPhysics(float Dt)
             : 0.0f;
         GripUsage = FMath::Sqrt(LatDemand * LatDemand + LongDemand * LongDemand);
 
-        if (GripUsage > 1.18f && SpeedAbs > 5.0f)
+        if (GripUsage > 1.30f && SpeedAbs > 6.5f)
         {
             GripOverLimitTimer += Dt;
-            if (GripOverLimitTimer > 0.18f)
+            if (GripOverLimitTimer > 0.40f)
             {
                 EnterCrashState(FMath::Abs(CurrentLeanDeg) > 2.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f, SpeedAbs * 3.6f, HorizForward);
             }
         }
         else
         {
-            GripOverLimitTimer = FMath::Max(0.0f, GripOverLimitTimer - Dt * 2.0f);
+            GripOverLimitTimer = FMath::Max(0.0f, GripOverLimitTimer - Dt * 2.5f);
         }
 
-        // C12: hard front braking at large lean can tuck the front even with ABS ON (not cornering ABS); sooner with ABS OFF.
-        const float TuckLean = bAbsEnabled ? 22.0f : 18.0f;
-        const float TuckBrake = bAbsEnabled ? 0.65f : 0.45f;
-        if (bGrounded && SpeedAbs > 5.0f && FMath::Abs(CurrentLeanDeg) >= TuckLean && FrontBrakeForce >= TuckBrake)
+        // C12: hard front braking at large lean can tuck the front even with ABS ON (not cornering ABS); grace timer prevents unfair instant keyboard falls.
+        const float TuckLean = bAbsEnabled ? 34.0f : 27.0f;
+        const float TuckBrake = bAbsEnabled ? 0.85f : 0.65f;
+        const float TuckMinSpeed = bAbsEnabled ? 7.8f : 6.9f;
+        if (bGrounded && SpeedAbs > TuckMinSpeed && FMath::Abs(CurrentLeanDeg) >= TuckLean && FrontBrakeForce >= TuckBrake)
         {
-            EnterCrashState(FMath::Sign(CurrentLeanDeg), SpeedAbs * 3.6f, HorizForward);
+            TuckGraceTimer += Dt;
+            ShakeAmp = FMath::Max(ShakeAmp, 0.22f);
+            if (TuckGraceTimer >= (bAbsEnabled ? 0.40f : 0.28f))
+            {
+                EnterCrashState(FMath::Sign(CurrentLeanDeg), SpeedAbs * 3.6f, HorizForward);
+            }
+        }
+        else
+        {
+            TuckGraceTimer = FMath::Max(0.0f, TuckGraceTimer - Dt * 3.0f);
         }
 
         // C13: upright ABS OFF locked front falls unless released quickly; locked rear skids stay controllable.
-        if (bGrounded && !bAbsEnabled && SpeedAbs > 5.0f && FrontBrakeForce >= 0.90f && FMath::Abs(CurrentLeanDeg) < 18.0f)
+        if (bGrounded && !bAbsEnabled && SpeedAbs > 6.0f && FrontBrakeForce >= 0.90f && FMath::Abs(CurrentLeanDeg) < 22.0f)
         {
             FrontLockTimer += Dt;
-            if (FrontLockTimer >= 0.45f)
+            if (FrontLockTimer >= 0.75f)
             {
                 EnterCrashState(1.0f, SpeedAbs * 3.6f, HorizForward);
             }
@@ -1538,14 +1572,14 @@ void ABikePawn::StepPhysics(float Dt)
         if (bRearLocked)
         {
             const float SlideSign = FMath::Abs(CurrentLeanDeg) > 1.0f ? FMath::Sign(CurrentLeanDeg) : 1.0f;
-            RearSlipDeg = FMath::Clamp(RearSlipDeg + SlideSign * 22.0f * Dt, -32.0f, 32.0f);
+            RearSlipDeg = FMath::Clamp(RearSlipDeg + SlideSign * 18.0f * Dt, -32.0f, 32.0f);
             WobbleTimer = FMath::Max(WobbleTimer, 0.25f);
             WobbleAmpDeg = 3.5f;
         }
         else
         {
-            // C11: releasing a locked rear brake while far out of line (>18 deg) highsides opposite side; small slides recover.
-            if (bRearWasLocked && FMath::Abs(RearSlipDeg) > 18.0f)
+            // C11: releasing a locked rear brake while far out of line (>24 deg) highsides opposite side; small slides recover.
+            if (bRearWasLocked && FMath::Abs(RearSlipDeg) > 24.0f)
             {
                 EnterCrashState(-FMath::Sign(RearSlipDeg), SpeedAbs * 3.6f, HorizForward);
                 RearSlipDeg = 0.0f;
