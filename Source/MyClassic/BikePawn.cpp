@@ -927,12 +927,13 @@ void ABikePawn::ApplyResetStateCleanup()
     {
         SpringArm->bUsePawnControlRotation = true;
         SpringArm->bEnableCameraLag = true;
-        SpringArm->bInheritRoll = true;
+        SpringArm->bInheritRoll = false;
         SpringArm->SetRelativeLocation(FVector::ZeroVector);
         SpringArm->SetRelativeRotation(FRotator::ZeroRotator);
         SpringArm->SocketOffset = FVector(0.0f, 0.0f, 72.0f);
         SpringArm->TargetArmLength = UserTargetArmLength;
     }
+    if (Camera) { Camera->SetRelativeRotation(FRotator::ZeroRotator); }
     if (RiderMesh)
     {
         RiderMesh->SetVisibility(!bGarageMode);
@@ -1028,13 +1029,13 @@ void ABikePawn::Tick(float DeltaTime)
         return;
     }
 
-    // Fixed 120 Hz physics accumulator for identical behavior across 30, 60, and 120 FPS (#15).
-    constexpr float FixedDt = 1.0f / 120.0f;
-    PhysicsAccumulator = FMath::Min(PhysicsAccumulator + SafeDt, 0.10f);
-    while (PhysicsAccumulator >= FixedDt)
+    // Smooth substepping (<= 1/120 s per substep): eliminates 140 FPS vs 120 Hz beat-frequency jitter while keeping 30/60/120 FPS determinism (F5, C10).
+    constexpr float MaxSubDt = 1.0f / 120.0f;
+    const int32 SubSteps = FMath::Max(1, FMath::CeilToInt(SafeDt / MaxSubDt));
+    const float SubDt = SafeDt / static_cast<float>(SubSteps);
+    for (int32 i = 0; i < SubSteps; ++i)
     {
-        StepPhysics(FixedDt);
-        PhysicsAccumulator -= FixedDt;
+        StepPhysics(SubDt);
     }
 
     // Terrain-only chase camera clearance probe (#20), subtle lean (F8), FOV (F7), shake/vibration (F10, F17) & crash cam (C15).
@@ -1093,6 +1094,7 @@ void ABikePawn::Tick(float DeltaTime)
             SpringArm->bInheritRoll = false;
             SpringArm->TargetArmLength = 0.0f;
             SpringArm->SocketOffset = FVector::ZeroVector;
+            if (Camera) { Camera->SetRelativeRotation(FRotator::ZeroRotator); }
             SpringArm->SetRelativeLocation(FVector(-26.0f, ShakeX * 0.35f, 136.0f + VibOffsetZ * 0.5f + ShakeZ * 0.35f));
             SpringArm->SetWorldRotation(FRotator(TargetPitch, TargetYaw, CurrentCamLeanDeg));
         }
@@ -1103,18 +1105,19 @@ void ABikePawn::Tick(float DeltaTime)
             const float DesiredArm = bCrashing ? FMath::Max(UserTargetArmLength, 440.0f) : UserTargetArmLength;
             SpringArm->bUsePawnControlRotation = true;
             SpringArm->bEnableCameraLag = true;
-            SpringArm->bInheritRoll = true;
+            SpringArm->bInheritRoll = false;
+            SpringArm->CameraLagSpeed = 18.0f;
+            SpringArm->CameraLagMaxDistance = 12.0f;
             SpringArm->SetRelativeLocation(FVector::ZeroVector);
             const FVector BaseSock = FVector(0.0f, ShakeX, (bCrashing ? 115.0f : 72.0f) + VibOffsetZ + ShakeZ);
             SpringArm->SocketOffset = FMath::VInterpTo(SpringArm->SocketOffset, BaseSock, SafeDt, 8.0f);
 
             const float TargetCamLean = (bCameraLeanEnabled && !bCrashing) ? FMath::Clamp(CurrentLeanDeg * 0.25f, -10.0f, 10.0f) : 0.0f;
             CurrentCamLeanDeg = FMath::FInterpTo(CurrentCamLeanDeg, TargetCamLean, SafeDt, 7.0f);
-            if (!bCrashing)
+            // Apply subtle camera lean on Camera itself so SpringArm never fights bUsePawnControlRotation (F5, F8).
+            if (Camera)
             {
-                FRotator CamRel = SpringArm->GetRelativeRotation();
-                CamRel.Roll = CurrentCamLeanDeg;
-                SpringArm->SetRelativeRotation(CamRel);
+                Camera->SetRelativeRotation(FRotator(0.0f, 0.0f, CurrentCamLeanDeg));
             }
             const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
             const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
@@ -1786,10 +1789,13 @@ void ABikePawn::StepPhysics(float Dt)
     const float SuspensionPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(RearTravelM - FrontTravelM, WheelbaseM)), -1.5f, 1.5f);
     CurrentPitchDeg = FMath::FInterpTo(CurrentPitchDeg, SlopePitchDeg + SuspensionPitch + JudderPitch + ShiftPitchDipDeg, Dt, 9.0f);
 
-    // Move with swept substeps (<=25 cm per sweep) so 150 km/h hits never tunnel through thin walls (C1).
+    // Follow road slope along forward vector & ignore walkable floor normals (Normal.Z > 0.65) so uphill tarmac never snags or triggers false bumps.
     SetActorLocation(Location, true);
     const FVector MoveDir = (CrashState == ECrashState::Falling || CrashState == ECrashState::Sliding) ? SlideDir : HorizForward;
-    const FVector MoveDelta = MoveDir * CurrentSpeedMps * 100.0f * Dt;
+    const FVector SlopeDir = (bGrounded && CrashState == ECrashState::Riding)
+        ? (HorizForward + FVector(0.0f, 0.0f, FMath::Tan(SlopeRad))).GetSafeNormal()
+        : MoveDir;
+    const FVector MoveDelta = SlopeDir * CurrentSpeedMps * 100.0f * Dt;
     if (!MoveDelta.IsNearlyZero())
     {
         const int32 SubSteps = FMath::Max(1, FMath::CeilToInt(MoveDelta.Size() / 25.0f));
@@ -1800,7 +1806,8 @@ void ABikePawn::StepPhysics(float Dt)
             AddActorWorldOffset(StepDelta, true, &MoveHit);
             if (MoveHit.bBlockingHit)
             {
-                if (CurrentSpeedMps > 0.0f)
+                const bool bIsWalkableFloor = (MoveHit.Normal.Z > 0.65f);
+                if (!bIsWalkableFloor && CurrentSpeedMps > 0.0f)
                 {
                     if (CrashState == ECrashState::Riding)
                     {

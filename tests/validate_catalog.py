@@ -109,7 +109,7 @@ def check_bike_sim_physics() -> None:
     bhp_6100 = torque(6100.0) * 6100.0 / 7120.9
     assert abs(bhp_6100 - 20.2) <= 0.404, f"Power @6100 out of spec: {bhp_6100:.2f}bhp"
     assert "Factor = 1.0f - 0.18f * (T * T);" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
-    assert "FixedDt = 1.0f / 120.0f" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
+    assert "MaxSubDt = 1.0f / 120.0f" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
     assert "RampedThrottle" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
     assert "ReturnToNearestRoad()" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
     assert "ChaseCamTerrain" in (ROOT / "Source" / "MyClassic" / "BikePawn.cpp").read_text(encoding="utf-8")
