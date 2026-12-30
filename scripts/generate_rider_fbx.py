@@ -185,7 +185,8 @@ def _helmet_shell_point(theta: float, phi: float):
 def add_sculpted_fullface_helmet(rig_obj):
     """Build an accurate multi-part full-face motorcycle helmet weighted 100% to `head`."""
     head_pos = rig_obj.matrix_world @ rig_obj.data.bones["head"].head_local
-    center = head_pos + Vector((0.0, -0.012, 0.044))
+    # Seated lower onto neck/collar so zero gap opens even when torso leans forward & head counter-pitches
+    center = head_pos + Vector((0.0, -0.012, 0.022))
 
     m_shell = make_mat("Mat_Helmet", (0.038, 0.041, 0.048, 1.0), metallic=0.42, roughness=0.18)
     m_visor = make_mat("Mat_Visor", (0.010, 0.013, 0.018, 1.0), metallic=0.45, roughness=0.05)
@@ -348,19 +349,19 @@ def build_jacket_details(rig_obj, jacket_obj, mat_leather, mat_armor, mat_zip, m
         rx = max(abs(v.x - cx) for v in top_ring) * 1.04
         ry = max(abs(v.y - cy) for v in top_ring) * 1.04
         bm_c = bmesh.new()
-        bmesh.ops.create_cone(bm_c, cap_ends=False, cap_tris=False, segments=24, radius1=1.0, radius2=0.96, depth=0.054)
+        bmesh.ops.create_cone(bm_c, cap_ends=False, cap_tris=False, segments=24, radius1=1.0, radius2=0.96, depth=0.068)
         for v in bm_c.verts:
             v.co.x *= rx
             v.co.y *= ry
-            v.co += Vector((cx, cy, cz + 0.016))
+            v.co += Vector((cx, cy, cz + 0.022))
         bmesh.ops.solidify(bm_c, geom=bm_c.faces[:], thickness=0.009)
         objs.append(add_weighted_part(rig_obj, "Jacket_Collar", bm_c, "spine_03", mat_leather))
 
-    # Padded neck gaiter strictly tucked inside collar & helmet neck roll (no shoulder poke-through!)
+    # Padded neck gaiter bridging deeply inside both stand collar and helmet neck roll (zero gap at any pitch!)
     bm_ng = bmesh.new()
-    bmesh.ops.create_cone(bm_ng, cap_ends=True, cap_tris=False, segments=22, radius1=0.044, radius2=0.046, depth=0.125)
+    bmesh.ops.create_cone(bm_ng, cap_ends=True, cap_tris=False, segments=22, radius1=0.056, radius2=0.052, depth=0.200)
     for v in bm_ng.verts:
-        v.co += neck_p + Vector((0.0, -0.006, 0.062))
+        v.co += neck_p + Vector((0.0, -0.004, 0.032))
     objs.append(add_weighted_part(rig_obj, "Neck_Bridge", bm_ng, "neck_01", mat_neck))
 
     # Front zipper placket stopping strictly inside collar base

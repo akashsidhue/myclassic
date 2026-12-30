@@ -257,6 +257,7 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("DismissTutorial"), IE_Pressed, this, &ABikePawn::DismissTutorial);
     PlayerInputComponent->BindAction(TEXT("ToggleMirror"), IE_Pressed, this, &ABikePawn::ToggleMirror);
     PlayerInputComponent->BindAction(TEXT("ToggleMission"), IE_Pressed, this, &ABikePawn::ToggleMission);
+    PlayerInputComponent->BindAction(TEXT("ToggleHudExtras"), IE_Pressed, this, &ABikePawn::ToggleTelemetryExtras);
     PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
     PlayerInputComponent->BindAction(TEXT("PauseMenu"), IE_Pressed, this, &ABikePawn::TogglePauseMenu).bExecuteWhenPaused = true;
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
@@ -2419,6 +2420,7 @@ void ABikePawn::UpdateRiggedRiderPose(float Dt)
     }
 
     const float BrakeTuck = (FrontBrakeForce > 0.1f ? FrontBrakeForce * 6.0f : 0.0f);
+    const float SteerReach = FMath::Abs(VisualSteerYawDeg) * 0.16f;
     Anim->IkState.HipTargetCS = Off.SeatHipOffset;
     Anim->IkState.GripLeftCS = GripL;
     Anim->IkState.GripRightCS = GripR;
@@ -2426,7 +2428,8 @@ void ABikePawn::UpdateRiggedRiderPose(float Dt)
     Anim->IkState.PegRightCS = Off.PegRightOffset;
     Anim->IkState.LeftFootDownCS = FootDownCS;
     Anim->IkState.FootDownAlpha = RiderFootDownAlpha;
-    Anim->IkState.TorsoPitchDeg = Off.TorsoLeanForwardDeg + BrakeTuck;
+    Anim->IkState.TorsoPitchDeg = Off.TorsoLeanForwardDeg + BrakeTuck + SteerReach;
+    Anim->IkState.TorsoYawDeg = FMath::Clamp(VisualSteerYawDeg * 0.34f, -12.0f, 12.0f);
     Anim->IkState.LeanRollDeg = (CrashState == ECrashState::Riding) ? CurrentLeanDeg : 0.0f;
     Anim->IkState.HeadYawDeg = (CrashState == ECrashState::Riding)
         ? FMath::Clamp(VisualSteerYawDeg * 0.45f + CurrentLeanDeg * 0.35f, -32.0f, 32.0f)

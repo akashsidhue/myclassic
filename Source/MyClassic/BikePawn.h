@@ -782,7 +782,7 @@ private:
     int32 IndicatorState = 0; // -1=Left, 0=Off, +1=Right (#35)
     float IndicatorBlinkTimer = 0.0f;
     bool IndicatorBlinkOn = false;
-    bool bShowTelemetryExtras = true;
+    bool bShowTelemetryExtras = false;
     bool bManualClutch = false; // Optional biting point & stalling (#12/#13)
     float ClutchEngage = 1.0f;  // 0=pulled, 1=engaged; 0.30..0.70 biting zone
     bool bEngineStalled = false;

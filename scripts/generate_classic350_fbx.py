@@ -1005,24 +1005,33 @@ def build_guards_and_accessories():
     m_black = get_mat("Mat_BlackMetal", (0.045, 0.048, 0.055, 1.0), 0.60, 0.42)
     m_chrome = get_mat("Mat_Chrome", (0.86, 0.87, 0.90, 1.0), 0.98, 0.14)
     for sy in (-1.0, 1.0):
-        yc = sy * 0.29
-        add_box((0.0, yc, -0.02), (0.42, 0.22, 0.34), m_alu, bevel=0.018)
-        add_box((0.0, yc, 0.155), (0.43, 0.23, 0.032), m_black, bevel=0.008)
+        yc = sy * 0.30
+        add_box((0.0, yc, -0.01), (0.42, 0.21, 0.31), m_alu, bevel=0.018)
+        add_box((0.0, yc, 0.150), (0.43, 0.22, 0.032), m_black, bevel=0.008)
         # Black nylon corner bumper protectors on top lid
         for cx in (-0.195, 0.195):
-            for cy in (-0.098, 0.098):
-                add_box((cx, yc + cy, 0.156), (0.050, 0.045, 0.040), m_black, bevel=0.006)
+            for cy in (-0.095, 0.095):
+                add_box((cx, yc + cy, 0.152), (0.050, 0.045, 0.040), m_black, bevel=0.006)
         # Lid latches + grab rail + side tie-down loops
         for lx in (-0.11, 0.11):
-            add_box((lx, yc + sy * 0.114, 0.125), (0.036, 0.016, 0.064), m_chrome, bevel=0.003)
+            add_box((lx, yc + sy * 0.109, 0.120), (0.036, 0.016, 0.064), m_chrome, bevel=0.003)
         for rx in (-0.12, 0.12):
-            add_cyl((rx, yc, 0.172), (rx, yc, 0.198), 0.006, m_black, segs=8)
-        add_cyl((-0.12, yc, 0.198), (0.12, yc, 0.198), 0.006, m_black, segs=8)
-        # Tubular steel rack frame tying pannier box cleanly into bike subframe
-        rack_pts = [(0.19, sy * 0.18, 0.09), (0.19, sy * 0.18, -0.14), (-0.19, sy * 0.18, -0.14), (-0.19, sy * 0.18, 0.09), (0.19, sy * 0.18, 0.09)]
-        add_tube(rack_pts, [0.009] * len(rack_pts), m_black, segs=10, cap=False)
-        add_cyl((0.14, sy * 0.11, 0.05), (0.14, sy * 0.185, 0.05), 0.010, m_black, segs=10)
-        add_cyl((-0.14, sy * 0.11, 0.05), (-0.14, sy * 0.185, 0.05), 0.010, m_black, segs=10)
+            add_cyl((rx, yc, 0.168), (rx, yc, 0.196), 0.0065, m_black, segs=8)
+        add_cyl((-0.12, yc, 0.196), (0.12, yc, 0.196), 0.0065, m_black, segs=8)
+        # Heavy visible tubular black steel luggage rack cradle + diagonal struts bolted onto rear subframe!
+        rack_pts = [(0.21, sy * 0.185, 0.11), (0.21, sy * 0.185, -0.175), (-0.21, sy * 0.185, -0.175), (-0.21, sy * 0.185, 0.11), (0.21, sy * 0.185, 0.11)]
+        add_tube(rack_pts, [0.012] * len(rack_pts), m_black, segs=12, cap=False)
+        # Bottom cradle bars cradling under the box (clearly visible from rear/side!)
+        add_cyl((-0.20, sy * 0.185, -0.170), (-0.20, yc + sy * 0.095, -0.170), 0.011, m_black, segs=10)
+        add_cyl((0.20, sy * 0.185, -0.170), (0.20, yc + sy * 0.095, -0.170), 0.011, m_black, segs=10)
+        add_cyl((-0.20, yc + sy * 0.095, -0.170), (0.20, yc + sy * 0.095, -0.170), 0.011, m_black, segs=10)
+        # Subframe mounting arms tying rack cleanly to bike rear frame rails (socket z=67 -> subframe z=64..68 -> local z=-3..+1)
+        add_cyl((0.18, sy * 0.110, 0.04), (0.18, sy * 0.190, 0.04), 0.012, m_black, segs=10)
+        add_cyl((-0.12, sy * 0.110, 0.01), (-0.12, sy * 0.190, 0.01), 0.012, m_black, segs=10)
+        # Lower diagonal brace down toward passenger footpeg/shock mount
+        add_cyl((0.20, sy * 0.185, -0.165), (0.04, sy * 0.135, -0.305), 0.010, m_black, segs=10)
+    # Rear cross-bridge tying left and right racks together behind tail fender
+    add_cyl((-0.21, -0.185, 0.08), (-0.21, 0.185, 0.08), 0.011, m_black, segs=10)
     export_fbx("SM_Pan_LadakhAluminum")
 
     clear_scene()

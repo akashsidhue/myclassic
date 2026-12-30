@@ -36,6 +36,9 @@ struct FRiderIkState
     float TorsoPitchDeg = 8.0f;
 
     UPROPERTY(BlueprintReadOnly, Category = "Rider|IK")
+    float TorsoYawDeg = 0.0f;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Rider|IK")
     float LeanRollDeg = 0.0f;
 
     UPROPERTY(BlueprintReadOnly, Category = "Rider|IK")

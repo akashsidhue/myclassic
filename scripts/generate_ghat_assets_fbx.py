@@ -112,13 +112,17 @@ def add_subdiv_box(center, size, mat, segs_x=12, name="SubdivBox"):
 
 
 def build_road_segment():
-    """10m x 9.8m Indian ghat road strip (+X forward) subdivided for smooth spline curves."""
+    """10m x 9.8m Indian ghat road strip (+X forward) subdivided for smooth spline curves.
+
+    Centre dashes and white edge lines are painted flat inside M_Asphalt (0 mm, zero plank slabs!).
+    Parapet blocks alternate weathered concrete Black/Yellow Indian ghat hazard paint.
+    """
     clear_scene()
     m_asphalt = get_mat("Mat_Asphalt", (0.075, 0.078, 0.085, 1.0), 0.0, 0.82)
     m_shoulder = get_mat("Mat_Shoulder", (0.30, 0.22, 0.14, 1.0), 0.0, 0.92)
-    m_yellow = get_mat("Mat_CenterLine", (0.95, 0.72, 0.08, 1.0), 0.0, 0.65)
-    m_white = get_mat("Mat_WhitePaint", (0.90, 0.90, 0.88, 1.0), 0.0, 0.72)
-    m_dark = get_mat("Mat_CurbDark", (0.08, 0.08, 0.09, 1.0), 0.0, 0.78)
+    m_dark = get_mat("Mat_CurbDark", (0.28, 0.29, 0.31, 1.0), 0.0, 0.86)
+    m_pyel = get_mat("Mat_ParapetYellow", (0.68, 0.50, 0.08, 1.0), 0.0, 0.84)
+    m_pblk = get_mat("Mat_ParapetBlack", (0.07, 0.072, 0.078, 1.0), 0.0, 0.86)
 
     # Subdivided roadbed deck (top at Z=0.0) + exposed flush RetainingWall skirt below shoulder
     add_subdiv_box((5.0, 0.0, -0.21), (10.0, 7.6, 0.42), m_asphalt, segs_x=12, name="Deck")
@@ -126,16 +130,13 @@ def build_road_segment():
     # Laterite gravel shoulders flush with deck (-0.42..0.00) and RetainingWall outer edge (±4.90)
     for sy in (-1.0, 1.0):
         add_subdiv_box((5.0, sy * 4.35, -0.21), (10.0, 1.1, 0.42), m_shoulder, segs_x=12, name=f"Shoulder_{sy}")
-    # Thin painted road markings (3 mm thick, zero plank look)
-    add_subdiv_box((2.5, 0.0, 0.0015), (3.2, 0.16, 0.003), m_yellow, segs_x=4, name="Dash1")
-    add_subdiv_box((7.5, 0.0, 0.0015), (3.2, 0.16, 0.003), m_yellow, segs_x=4, name="Dash2")
-    for sy in (-1.0, 1.0):
-        add_subdiv_box((5.0, sy * 3.55, 0.0015), (10.0, 0.14, 0.003), m_white, segs_x=12, name=f"Edge_{sy}")
-    # Parapet stones sunk 6 cm INTO shoulder + continuous valley curb tie-bar reusing Mat_CurbDark (spline flag on)
-    add_subdiv_box((5.0, -4.08, 0.05), (10.0, 0.24, 0.22), m_dark, segs_x=12, name="ValleyCurbTieBar")
+    # Continuous weathered concrete valley curb tie-bar + alternating Black/Yellow stone parapet blocks with beveled cap
+    add_subdiv_box((5.0, -4.08, 0.05), (10.0, 0.28, 0.22), m_dark, segs_x=12, name="ValleyCurbTieBar")
     for i in range(5):
         px = 1.0 + i * 2.0
-        add_box((px, -4.08, 0.30), (1.05, 0.42, 0.72), m_white if i % 2 == 0 else m_dark, bevel=0.04, name=f"Parapet_{i}")
+        pmat = m_pyel if i % 2 == 0 else m_pblk
+        add_box((px, -4.08, 0.30), (1.06, 0.40, 0.68), pmat, bevel=0.05, name=f"Parapet_{i}")
+        add_box((px, -4.08, 0.65), (1.12, 0.45, 0.08), m_dark, bevel=0.025, name=f"ParapetCap_{i}")
 
     export_fbx("SM_GhatRoadSeg")
 

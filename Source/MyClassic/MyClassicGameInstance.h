@@ -46,7 +46,7 @@ public:
 
     /** Toggle grip, lean, brake & ABS extras on the Ride HUD (#77). */
     UPROPERTY(BlueprintReadWrite, Category = "Bike|HUD")
-    bool bShowTelemetryExtras = true;
+    bool bShowTelemetryExtras = false;
 
     /** Settings persisted across restarts (#36, #89, #12). */
     UPROPERTY(BlueprintReadWrite, Category = "Bike|Settings")

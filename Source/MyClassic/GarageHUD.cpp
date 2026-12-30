@@ -247,51 +247,63 @@ void AGarageHUD::DrawHUD()
             }
         }
 
-        const float PX = 28.0f * UIScale;
-        // Offset below UE5 top-left Shift+F1 pill so HUD stays unobstructed (#83 scaled for 1080p/1440p).
-        const float PY = 68.0f * UIScale;
-        const float PW = 368.0f * UIScale;
-        DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.94f), PX, PY, PW, 214.0f * UIScale);
-        DrawRect(Gold, PX, PY, PW, 3.0f * UIScale);
-
+        const bool bShowExtras = Bike->IsShowingTelemetryExtras();
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
         const FString ClutchTag = Bike->IsEngineStalled() ? TEXT(" STALL(I)") : (Bike->IsClutchHeld() ? TEXT(" CL") : TEXT(""));
-        const bool bShowExtras = Bike->IsShowingTelemetryExtras();
         const float DispSpeed = Bike->IsUsingMph() ? Bike->GetSpeedKmh() * 0.621371f : Bike->GetSpeedKmh();
         const TCHAR* UnitStr = Bike->IsUsingMph() ? TEXT("mph") : TEXT("km/h");
-        const FString LeanStr = bShowExtras ? FString::Printf(TEXT("  |  R%.0f° P%.0f°"), Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg()) : TEXT("");
-        DrawText(
-            FString::Printf(TEXT("%.0f %s  |  G%s%s%s%s"),
-                DispSpeed, UnitStr, *GearStr, *AutoTag, *ClutchTag, *LeanStr),
-            Gold, PX + 14.0f * UIScale, PY + 12.0f * UIScale, Font, 1.08f * UIScale);
-        // Blinking turn indicator arrows (#35)
-        if (Bike->GetIndicatorState() != 0 && Bike->IsIndicatorBlinkOn())
-        {
-            const FLinearColor Amber(1.0f, 0.65f, 0.08f, 1.0f);
-            if (Bike->GetIndicatorState() < 0)
-            {
-                DrawText(TEXT("<<<"), Amber, PX + PW - 68.0f * UIScale, PY + 12.0f * UIScale, Font, 1.1f * UIScale);
-            }
-            else
-            {
-                DrawText(TEXT(">>>"), Amber, PX + PW - 68.0f * UIScale, PY + 12.0f * UIScale, Font, 1.1f * UIScale);
-            }
-        }
-
         // RPM bar (minimum 5% idle fill so 1050 RPM never looks dead/broken)
         const float RpmFrac = FMath::Clamp(0.05f + 0.95f * ((Bike->GetEngineRpm() - 1050.0f) / 5450.0f), 0.05f, 1.0f);
         const FLinearColor RpmColor = RpmFrac > 0.88f ? FLinearColor(0.95f, 0.22f, 0.18f)
             : (RpmFrac > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.28f, 0.78f, 0.45f));
-        DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 40.0f * UIScale, PW - 28.0f * UIScale, 8.0f * UIScale);
-        DrawRect(RpmColor, PX + 14.0f * UIScale, PY + 40.0f * UIScale, (PW - 28.0f * UIScale) * RpmFrac, 8.0f * UIScale);
 
-        // Tire grip, brake & ABS extras (toggleable from Pause -> HUD EXTRAS #77)
-        const float GripPct = Bike->GetGripUsage();
-        const FLinearColor GripColor = GripPct > 0.90f ? FLinearColor(0.95f, 0.22f, 0.18f)
-            : (GripPct > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.32f, 0.72f, 0.96f));
-        if (bShowExtras)
+        if (!bShowExtras)
         {
+            // Minimal bottom-left corner HUD: Speed, Gear, RPM only (press Tab for telemetry/controls/buttons).
+            const float MW = 216.0f * UIScale;
+            const float MH = 68.0f * UIScale;
+            const float MX = 24.0f * UIScale;
+            const float MY = Canvas->SizeY - MH - 24.0f * UIScale;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.86f), MX, MY, MW, MH);
+            DrawRect(Gold, MX, MY, MW, 2.5f * UIScale);
+            DrawText(FString::Printf(TEXT("%.0f %s  |  G%s%s"), DispSpeed, UnitStr, *GearStr, *ClutchTag),
+                Gold, MX + 12.0f * UIScale, MY + 9.0f * UIScale, Font, 1.08f * UIScale);
+            if (Bike->GetIndicatorState() != 0 && Bike->IsIndicatorBlinkOn())
+            {
+                const FLinearColor Amber(1.0f, 0.65f, 0.08f, 1.0f);
+                DrawText(Bike->GetIndicatorState() < 0 ? TEXT("<<<") : TEXT(">>>"),
+                    Amber, MX + MW - 48.0f * UIScale, MY + 10.0f * UIScale, Font, 1.0f * UIScale);
+            }
+            DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), MX + 12.0f * UIScale, MY + 36.0f * UIScale, MW - 24.0f * UIScale, 7.0f * UIScale);
+            DrawRect(RpmColor, MX + 12.0f * UIScale, MY + 36.0f * UIScale, (MW - 24.0f * UIScale) * RpmFrac, 7.0f * UIScale);
+            DrawText(FString::Printf(TEXT("RPM %.0f  |  Tab: Info  G: Mods"), Bike->GetEngineRpm()),
+                FLinearColor(0.76f, 0.80f, 0.86f), MX + 12.0f * UIScale, MY + 47.0f * UIScale, Font, 0.72f * UIScale);
+        }
+        else
+        {
+            const float PX = 28.0f * UIScale;
+            const float PY = 68.0f * UIScale;
+            const float PW = 368.0f * UIScale;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.94f), PX, PY, PW, 214.0f * UIScale);
+            DrawRect(Gold, PX, PY, PW, 3.0f * UIScale);
+            const FString LeanStr = FString::Printf(TEXT("  |  R%.0f° P%.0f°"), Bike->GetLeanAngleDeg(), Bike->GetPitchAngleDeg());
+            DrawText(
+                FString::Printf(TEXT("%.0f %s  |  G%s%s%s%s"),
+                    DispSpeed, UnitStr, *GearStr, *AutoTag, *ClutchTag, *LeanStr),
+                Gold, PX + 14.0f * UIScale, PY + 12.0f * UIScale, Font, 1.08f * UIScale);
+            if (Bike->GetIndicatorState() != 0 && Bike->IsIndicatorBlinkOn())
+            {
+                const FLinearColor Amber(1.0f, 0.65f, 0.08f, 1.0f);
+                DrawText(Bike->GetIndicatorState() < 0 ? TEXT("<<<") : TEXT(">>>"),
+                    Amber, PX + PW - 68.0f * UIScale, PY + 12.0f * UIScale, Font, 1.1f * UIScale);
+            }
+            DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 40.0f * UIScale, PW - 28.0f * UIScale, 8.0f * UIScale);
+            DrawRect(RpmColor, PX + 14.0f * UIScale, PY + 40.0f * UIScale, (PW - 28.0f * UIScale) * RpmFrac, 8.0f * UIScale);
+
+            const float GripPct = Bike->GetGripUsage();
+            const FLinearColor GripColor = GripPct > 0.90f ? FLinearColor(0.95f, 0.22f, 0.18f)
+                : (GripPct > 0.72f ? FLinearColor(0.98f, 0.68f, 0.18f) : FLinearColor(0.32f, 0.72f, 0.96f));
             const FString AbsTag = Bike->IsAbsEnabled() ? (Bike->IsAbsActive() ? TEXT(" ABS*") : TEXT(" ABS")) : TEXT(" NO-ABS");
             DrawText(
                 FString::Printf(TEXT("RPM: %.0f  |  GRIP: %.0f%%  |  B:%s%s%s  |  %.1fL"),
@@ -304,46 +316,44 @@ void AGarageHUD::DrawHUD()
                 GripColor, PX + 14.0f * UIScale, PY + 56.0f * UIScale, Font, 0.90f * UIScale);
             DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), PX + 14.0f * UIScale, PY + 76.0f * UIScale, PW - 28.0f * UIScale, 6.0f * UIScale);
             DrawRect(GripColor, PX + 14.0f * UIScale, PY + 76.0f * UIScale, (PW - 28.0f * UIScale) * FMath::Clamp(GripPct, 0.0f, 1.0f), 6.0f * UIScale);
-        }
-        else
-        {
+
+            // Condition counts down from 100% (mint) to 0% (wrecked), replacing ambiguous "DMG 100%".
+            const float CondPct = FMath::Clamp((1.0f - Bike->GetBikeDamage()) * 100.0f, 0.0f, 100.0f);
             DrawText(
-                FString::Printf(TEXT("RPM: %.0f  |  FUEL: %.1fL"), Bike->GetEngineRpm(), Bike->GetFuelLiters()),
-                FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 58.0f * UIScale, Font, 0.92f * UIScale);
-        }
+                FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Cond %.0f%%%s%s"),
+                    Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, CondPct,
+                    Bike->GetBikeDirt() > 0.05f ? *FString::Printf(TEXT(" | DIRT %.0f%%"), Bike->GetBikeDirt() * 100.0f) : TEXT(""),
+                    Bike->GetBikeWetness() > 0.05f ? *FString::Printf(TEXT(" | WET %.0f%%"), Bike->GetBikeWetness() * 100.0f) : TEXT("")),
+                FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 90.0f * UIScale, Font, 0.86f * UIScale);
+            const TCHAR* SurfTag = TEXT("DRY");
+            switch (Bike->GetCurrentSurface())
+            {
+                case ERoadSurface::WetAsphalt: SurfTag = TEXT("WET"); break;
+                case ERoadSurface::Gravel:     SurfTag = TEXT("GRV"); break;
+                case ERoadSurface::Grass:      SurfTag = TEXT("GRS"); break;
+                default: break;
+            }
+            const TCHAR* HlTag = TEXT("OFF");
+            if (Bike->GetHeadlampMode() == 1) { HlTag = TEXT("LO"); }
+            else if (Bike->GetHeadlampMode() == 2) { HlTag = TEXT("HI"); }
+            DrawText(
+                FString::Printf(TEXT("%s  |  %s  |  HL:%s  |  MB:%s  |  [Tab] Hide"),
+                    *Bike->GetTimeOfDayLabel(),
+                    SurfTag,
+                    HlTag,
+                    Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
+                FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f * UIScale, PY + 110.0f * UIScale, Font, 0.84f * UIScale);
+            DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 128.0f * UIScale, Font, 0.72f * UIScale);
+            DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Beam | Z/X Ind | F Horn | O Mir | L Msn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.68f * UIScale);
 
-        DrawText(
-            FString::Printf(TEXT("%.1f kg | %.1f Nm | %.1f bhp | Thump %.2fx%s%s%s"),
-                Stats.WeightKg, Stats.TorqueNm, Stats.PeakPowerBhp, Stats.ExhaustPitch,
-                Bike->GetBikeDamage() > 0.05f ? *FString::Printf(TEXT(" | DMG %.0f%%"), Bike->GetBikeDamage() * 100.0f) : TEXT(""),
-                Bike->GetBikeDirt() > 0.05f ? *FString::Printf(TEXT(" | DIRT %.0f%%"), Bike->GetBikeDirt() * 100.0f) : TEXT(""),
-                Bike->GetBikeWetness() > 0.05f ? *FString::Printf(TEXT(" | WET %.0f%%"), Bike->GetBikeWetness() * 100.0f) : TEXT("")),
-            FLinearColor(0.84f, 0.88f, 0.94f), PX + 14.0f * UIScale, PY + 90.0f * UIScale, Font, 0.86f * UIScale);
-        const TCHAR* SurfTag = TEXT("DRY");
-        switch (Bike->GetCurrentSurface())
-        {
-            case ERoadSurface::WetAsphalt: SurfTag = TEXT("WET"); break;
-            case ERoadSurface::Gravel:     SurfTag = TEXT("GRV"); break;
-            case ERoadSurface::Grass:      SurfTag = TEXT("GRS"); break;
-            default: break;
+            DrawButton(PX + 14.0f * UIScale, PY + 170.0f * UIScale, 156.0f * UIScale, 28.0f * UIScale, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
+            if (bInGhats)
+            {
+                DrawButton(PX + 182.0f * UIScale, PY + 170.0f * UIScale, 172.0f * UIScale, 28.0f * UIScale, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
+            }
         }
-        const TCHAR* HlTag = TEXT("OFF");
-        if (Bike->GetHeadlampMode() == 1) { HlTag = TEXT("LO"); }
-        else if (Bike->GetHeadlampMode() == 2) { HlTag = TEXT("HI"); }
-        DrawText(
-            FString::Printf(TEXT("%s  |  %s  |  HL:%s  |  MB:%s"),
-                *Bike->GetTimeOfDayLabel(),
-                SurfTag,
-                HlTag,
-                Bike->IsMotionBlurEnabled() ? TEXT("ON") : TEXT("OFF")),
-            FLinearColor(0.76f, 0.86f, 0.98f), PX + 14.0f * UIScale, PY + 110.0f * UIScale, Font, 0.86f * UIScale);
-        DrawText(TEXT("W/S Gas/R | A/D Lean | Space F-Brk | E/Q Shift | LShift Clt"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 128.0f * UIScale, Font, 0.72f * UIScale);
-        DrawText(TEXT("T Auto | B ABS | M Blur | N Time | R Rain | H Beam | Z/X Ind | F Horn | O Mir | L Msn"), FLinearColor(0.68f, 0.72f, 0.78f), PX + 14.0f * UIScale, PY + 144.0f * UIScale, Font, 0.68f * UIScale);
-
-        DrawButton(PX + 14.0f * UIScale, PY + 170.0f * UIScale, 156.0f * UIScale, 28.0f * UIScale, TEXT("MODS (G)"), TEXT("ToggleGarage"), FLinearColor(0.16f, 0.38f, 0.68f, 0.95f));
         if (bInGhats)
         {
-            DrawButton(PX + 182.0f * UIScale, PY + 170.0f * UIScale, 172.0f * UIScale, 28.0f * UIScale, TEXT("GARAGE MAP"), TEXT("GoGarage"), FLinearColor(0.45f, 0.28f, 0.14f, 0.95f));
             // Lightweight top-right UCanvas minimap showing ghat spline road & bike position (#82).
             if (const AGhatRoadActor* Road = Cast<AGhatRoadActor>(UGameplayStatics::GetActorOfClass(GetWorld(), AGhatRoadActor::StaticClass())))
             {

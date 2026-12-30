@@ -243,51 +243,79 @@ def make_pbr_foliage_mat(name: str, diff_t, nrm_t, rgh_t, alpha_t=None, tint=(1.
 
 
 def make_ph_asphalt(diff_t, nrm_t, rgh_t, noise_t):
-    """Real Poly Haven asphalt_02 with world-space anti-tiling + tyre tracks + Wetness scalar hook."""
+    """Real Poly Haven asphalt_02 (softened cracks, anti-tiled) + 0 mm painted dashes & white edge lines."""
     mat = _get_or_clear_mat("M_Asphalt")
     mel, sp, vp, c1, op, mask, lerp, tex, clamp01 = _helpers(mat)
     mat.set_editor_property("used_with_spline_meshes", True)
     mat.set_editor_property("tangent_space_normal", False)
 
-    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1350, 0)
-    wxy = mask(wpos, True, True, False, False, -1140, 0)
-    p_tile = sp("TileCm", 320.0, -1140, -120)
-    uv1 = op(unreal.MaterialExpressionDivide, wxy, p_tile, -920, -40)
-    uv2 = op(unreal.MaterialExpressionMultiply, uv1, c1(0.31, -920, 80), -760, 60)
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1450, 0)
+    wxy = mask(wpos, True, True, False, False, -1240, 0)
+    p_tile = sp("TileCm", 520.0, -1240, -120)
+    uv1 = op(unreal.MaterialExpressionDivide, wxy, p_tile, -1020, -40)
+    uv2 = op(unreal.MaterialExpressionMultiply, uv1, c1(0.37, -1020, 80), -860, 60)
+    uv_n = op(unreal.MaterialExpressionDivide, wxy, c1(640.0, -1240, 180), -1020, 180)
+    s_n = tex(noise_t, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR, uv_n, -800, 180)
+    n_r = mask(s_n, True, False, False, False, -600, 180)
 
-    sd1 = tex(diff_t, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv1, -560, -220)
-    sd2 = tex(diff_t, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv2, -560, -40)
-    d_mix = lerp(sd1, sd2, c1(0.38, -360, -60), -220, -140)
-    # Darken slightly to rich Indian bitumen charcoal + subtle tyre rut wear
-    tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -820, 560)
-    t_across = mask(tc, False, True, False, False, -680, 560)
-    d_center = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -540, 560)
-    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, t_across, c1(0.5, -640, 640), -610, 600), "", d_center, "")
-    d_lane = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -400, 560)
-    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_center, c1(0.25, -500, 640), -470, 600), "", d_lane, "")
-    d_rut = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -260, 560)
-    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_lane, c1(0.095, -360, 640), -330, 600), "", d_rut, "")
-    rut_mask = clamp01(op(unreal.MaterialExpressionSubtract, c1(1.0, -180, 640), op(unreal.MaterialExpressionDivide, d_rut, c1(0.072, -180, 700), -110, 560), 20, 560), 140, 560)
-    rut_dark = op(unreal.MaterialExpressionSubtract, c1(1.0, 220, 640), op(unreal.MaterialExpressionMultiply, rut_mask, c1(0.28, 220, 700), 320, 620), 440, 620)
-    out_col = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, d_mix, vp("Tint", (0.58, 0.56, 0.55), -220, -320), -40, -180), rut_dark, 180, -180)
+    # Anti-tiled asphalt_02 softened 62% toward clean charcoal bitumen so cracks stay faint & realistic
+    sd1 = tex(diff_t, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv1, -640, -240)
+    sd2 = tex(diff_t, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv2, -640, -60)
+    d_raw = lerp(sd1, sd2, c1(0.42, -440, -80), -300, -160)
+    d_clean = vp("CleanAsphalt", (0.068, 0.070, 0.076), -440, -340)
+    d_soft = lerp(d_clean, op(unreal.MaterialExpressionMultiply, d_raw, vp("Tint", (0.58, 0.56, 0.54), -300, -260), -160, -180), c1(0.38, -260, -320), -40, -220)
+    # Macro tonal variation prevents any large-area grid repetition
+    macro_var = op(unreal.MaterialExpressionAdd, c1(0.86, -40, -360), op(unreal.MaterialExpressionMultiply, n_r, c1(0.28, -40, -420), 90, -380), 210, -360)
+    d_base = op(unreal.MaterialExpressionMultiply, d_soft, macro_var, 260, -240)
+
+    # Subtle worn tyre ruts + flat 0 mm painted dashes (12 cm wide) & white edge lines (12 cm wide)
+    tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1020, 560)
+    t_u = mask(tc, True, False, False, False, -860, 500)
+    t_v = mask(tc, False, True, False, False, -860, 580)
+    d_center = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -680, 580)
+    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, t_v, c1(0.5, -800, 650), -760, 610), "", d_center, "")
+    d_lane = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -540, 580)
+    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_center, c1(0.25, -640, 650), -610, 610), "", d_lane, "")
+    d_rut = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -400, 580)
+    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_lane, c1(0.095, -500, 650), -470, 610), "", d_rut, "")
+    rut_mask = clamp01(op(unreal.MaterialExpressionSubtract, c1(1.0, -320, 650), op(unreal.MaterialExpressionDivide, d_rut, c1(0.072, -320, 710), -250, 580), -120, 580), 0, 580)
+    rut_dark = op(unreal.MaterialExpressionSubtract, c1(1.0, 100, 650), op(unreal.MaterialExpressionMultiply, rut_mask, c1(0.22, 100, 710), 200, 620), 320, 620)
+    d_rutted = op(unreal.MaterialExpressionMultiply, d_base, rut_dark, 410, -240)
+
+    # Centre dash mask: |t_v - 0.5| < 0.008 (~12 cm wide), frac(t_u * 2.0) < 0.56 (2.8 m dash / 2.2 m gap)
+    c_line = clamp01(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, c1(0.009, -560, 760), d_center, -440, 760), c1(380.0, -440, 820), -300, 760), -160, 760)
+    fr = mel.create_material_expression(mat, unreal.MaterialExpressionFrac, -700, 860)
+    mel.connect_material_expressions(op(unreal.MaterialExpressionMultiply, t_u, c1(2.0, -820, 900), -780, 860), "", fr, "")
+    dash_on = clamp01(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, c1(0.56, -560, 860), fr, -440, 860), c1(60.0, -440, 920), -300, 860), -160, 860)
+    wear = clamp01(op(unreal.MaterialExpressionAdd, c1(0.58, -440, 980), op(unreal.MaterialExpressionMultiply, n_r, c1(0.45, -440, 1040), -300, 980), -160, 980), -20, 980)
+    yel_alpha = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, c_line, dash_on, 0, 810), wear, 140, 830)
+
+    # White edge lines: ||t_v - 0.5| - 0.455| < 0.009 (~13 cm wide)
+    d_edge = mel.create_material_expression(mat, unreal.MaterialExpressionAbs, -560, 1080)
+    mel.connect_material_expressions(op(unreal.MaterialExpressionSubtract, d_center, c1(0.455, -660, 1120), -620, 1080), "", d_edge, "")
+    e_line = clamp01(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, c1(0.009, -440, 1080), d_edge, -320, 1080), c1(380.0, -320, 1140), -180, 1080), -40, 1080)
+    wht_alpha = op(unreal.MaterialExpressionMultiply, e_line, wear, 140, 1040)
+
+    c_yel = lerp(d_rutted, vp("DashYellow", (0.64, 0.46, 0.10), 420, -60), yel_alpha, 560, -180)
+    out_col = lerp(c_yel, vp("EdgeWhite", (0.58, 0.56, 0.52), 560, -40), wht_alpha, 700, -160)
     mel.connect_material_property(out_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(c1(0.02, 180, -40), "", unreal.MaterialProperty.MP_METALLIC)
+    mel.connect_material_property(c1(0.02, 700, -40), "", unreal.MaterialProperty.MP_METALLIC)
 
     # Roughness parameters match GhatRoadActor::SetWetness dry endpoints (0.62f / 0.86f)
-    sr = tex(rgh_t, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv1, -560, 180)
-    r_lerp = lerp(sp("RoughnessMin", 0.62, -320, 120), sp("RoughnessMax", 0.86, -320, 200), mask(sr, True, False, False, False, -320, 260), -120, 180)
-    r_rut = op(unreal.MaterialExpressionSubtract, r_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, c1(0.08, 140, 480), 260, 460), 100, 180)
-    r_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 260, 180)
+    sr = tex(rgh_t, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv1, -640, 260)
+    r_lerp = lerp(sp("RoughnessMin", 0.62, -320, 200), sp("RoughnessMax", 0.86, -320, 280), mask(sr, True, False, False, False, -320, 340), -120, 240)
+    r_rut = op(unreal.MaterialExpressionSubtract, r_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, c1(0.06, 140, 480), 260, 460), 100, 240)
+    r_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 260, 240)
     r_clamp.set_editor_property("min_default", 0.08)
     r_clamp.set_editor_property("max_default", 0.98)
     mel.connect_material_expressions(r_rut, "", r_clamp, "")
     mel.connect_material_property(r_clamp, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -200, 420)
-    sn = tex(nrm_t, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv1, -560, 360)
-    n_xy = mask(sn, True, True, False, False, -340, 360)
-    n_vec = op(unreal.MaterialExpressionAppendVector, n_xy, c1(0.0, -200, 480), -40, 380)
-    n_sc = op(unreal.MaterialExpressionMultiply, n_vec, sp("NormalStrength", 0.85, -40, 460), 110, 400)
+    sn = tex(nrm_t, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv1, -640, 400)
+    n_xy = mask(sn, True, True, False, False, -380, 400)
+    n_vec = op(unreal.MaterialExpressionAppendVector, n_xy, c1(0.0, -200, 480), -40, 400)
+    n_sc = op(unreal.MaterialExpressionMultiply, n_vec, sp("NormalStrength", 0.34, -40, 480), 110, 420)
     n_out = mel.create_material_expression(mat, unreal.MaterialExpressionNormalize, 360, 420)
     mel.connect_material_expressions(op(unreal.MaterialExpressionAdd, vn, n_sc, 240, 420), "", n_out, "")
     mel.connect_material_property(n_out, "", unreal.MaterialProperty.MP_NORMAL)
@@ -470,11 +498,49 @@ def main():
     as_n = import_tex("Art/env/polyhaven/asphalt_02/asphalt_02_nor_dx_1k.jpg", "T_PH_Asphalt_N", "normal")
     as_r = import_tex("Art/env/polyhaven/asphalt_02/asphalt_02_rough_1k.jpg", "T_PH_Asphalt_R", "mask")
 
-    # 2. Rebuild ground, road, shoulder, barrier, and landscape materials
-    make_ph_asphalt(as_d, as_n, as_r, noise_t)
-    make_ph_shoulder(gv_d, gv_n, gv_r, lat_d, lat_n, lat_r, gr_d, noise_t)
-    make_ph_stone_wall("M_CurbDark", rk_d, rk_n, rk_r, spline_mesh=True, tile_cm=160.0, tint=(0.64, 0.62, 0.60))
+    # 2. Rebuild ground, road, shoulder, concrete barrier (Black & Yellow), and landscape materials
+    m_asphalt = make_ph_asphalt(as_d, as_n, as_r, noise_t)
+    m_shoulder = make_ph_shoulder(gv_d, gv_n, gv_r, lat_d, lat_n, lat_r, gr_d, noise_t)
+    m_curb = make_ph_stone_wall("M_CurbDark", rk_d, rk_n, rk_r, spline_mesh=True, tile_cm=175.0, tint=(0.30, 0.31, 0.33))
+    m_pyel = make_ph_stone_wall("M_ParapetYellow", rk_d, rk_n, rk_r, spline_mesh=True, tile_cm=175.0, tint=(0.76, 0.56, 0.10))
+    m_pblk = make_ph_stone_wall("M_ParapetBlack", rk_d, rk_n, rk_r, spline_mesh=True, tile_cm=175.0, tint=(0.08, 0.085, 0.095))
     m_land = make_ph_landscape(gr_d, gr_n, gr_r, lat_d, lat_n, lat_r, rk_d, rk_n, rk_r, noise_t)
+
+    # Re-import SM_GhatRoadSeg with complex collision + CPU access (myclassic-checks #23) and wire slots
+    road_sm = unreal.EditorAssetLibrary.load_asset(f"{MESH_PKG}/SM_GhatRoadSeg")
+    if road_sm is None or (PROJECT_ROOT / "Art" / "western_ghats" / "SM_GhatRoadSeg.fbx").exists():
+        task_r = unreal.AssetImportTask()
+        task_r.set_editor_property("filename", str(PROJECT_ROOT / "Art" / "western_ghats" / "SM_GhatRoadSeg.fbx"))
+        task_r.set_editor_property("destination_path", MESH_PKG)
+        task_r.set_editor_property("destination_name", "SM_GhatRoadSeg")
+        task_r.set_editor_property("automated", True)
+        task_r.set_editor_property("replace_existing", True)
+        task_r.set_editor_property("save", True)
+        opts_r = unreal.FbxImportUI()
+        opts_r.set_editor_property("import_mesh", True)
+        opts_r.set_editor_property("import_as_skeletal", False)
+        opts_r.set_editor_property("import_materials", False)
+        opts_r.set_editor_property("import_textures", False)
+        opts_r.static_mesh_import_data.set_editor_property("combine_meshes", True)
+        opts_r.static_mesh_import_data.set_editor_property("auto_generate_collision", True)
+        opts_r.static_mesh_import_data.set_editor_property("convert_scene", True)
+        opts_r.static_mesh_import_data.set_editor_property("force_front_x_axis", False)
+        task_r.set_editor_property("options", opts_r)
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task_r])
+        road_sm = unreal.EditorAssetLibrary.load_asset(f"{MESH_PKG}/SM_GhatRoadSeg")
+    assert road_sm is not None, "SM_GhatRoadSeg missing!"
+    road_sm.set_editor_property("allow_cpu_access", True)
+    bs_r = road_sm.get_editor_property("body_setup")
+    if bs_r:
+        bs_r.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+    _assign_slots(road_sm, {
+        "Mat_Asphalt": m_asphalt,
+        "Mat_Shoulder": m_shoulder,
+        "Mat_CurbDark": m_curb,
+        "Mat_ParapetYellow": m_pyel,
+        "Mat_ParapetBlack": m_pblk,
+    })
+    unreal.EditorAssetLibrary.save_loaded_asset(road_sm)
 
     # 3. Import vegetation & rock PBR textures (diffuse + DX normal + rough + alpha)
     def load_model_mats(folder: str, prefix: str, has_alpha: bool = True, foliage: bool = True, wind: float = 4.0, tint=(1.0, 1.0, 1.0)):

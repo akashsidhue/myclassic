@@ -35,7 +35,10 @@ static void SolveLimbTwoBoneIK(
     const FCompactPoseBoneIndex JointIdx,
     const FCompactPoseBoneIndex EndIdx,
     const FVector& PoleTargetCS,
-    const FVector& EffectorCS)
+    const FVector& EffectorCS,
+    bool bAllowStretch = false,
+    float StartStretchRatio = 0.96f,
+    float MaxStretchScale = 1.15f)
 {
     if (!RootIdx.IsValid() || !JointIdx.IsValid() || !EndIdx.IsValid())
     {
@@ -45,7 +48,7 @@ static void SolveLimbTwoBoneIK(
     FTransform JointCS = CSPose.GetComponentSpaceTransform(JointIdx);
     FTransform EndCS = CSPose.GetComponentSpaceTransform(EndIdx);
 
-    AnimationCore::SolveTwoBoneIK(RootCS, JointCS, EndCS, PoleTargetCS, EffectorCS, false, 1.0, 1.0);
+    AnimationCore::SolveTwoBoneIK(RootCS, JointCS, EndCS, PoleTargetCS, EffectorCS, bAllowStretch, StartStretchRatio, MaxStretchScale);
 
     CSPose.SetComponentSpaceTransform(RootIdx, RootCS);
     CSPose.SetComponentSpaceTransform(JointIdx, JointCS);
@@ -105,10 +108,13 @@ bool FRiderAnimInstanceProxy::Evaluate(FPoseContext& Output)
         Output.Pose[Idx].SetRotation((ParentRot.Inverse() * NewRotCS).GetNormalized());
     };
 
-    // UE: +X fwd, +Y right, +Z up -> +pitch around +Y leans torso forward toward handlebars!
+    // UE: +X fwd, +Y right, +Z up -> +pitch around +Y leans torso forward toward handlebars; yaw twists shoulders into turns!
     const float PitchPerBone = FMath::DegreesToRadians(PoseState.TorsoPitchDeg / 3.0f);
+    const float YawPerBone   = FMath::DegreesToRadians(PoseState.TorsoYawDeg / 3.0f);
     const float RollPerBone  = FMath::DegreesToRadians(PoseState.LeanRollDeg * 0.24f / 3.0f);
-    const FQuat SpineDelta = FQuat(FVector(1.0f, 0.0f, 0.0f), RollPerBone) * FQuat(FVector(0.0f, 1.0f, 0.0f), PitchPerBone);
+    const FQuat SpineDelta = FQuat(FVector(0.0f, 0.0f, 1.0f), YawPerBone)
+                           * FQuat(FVector(1.0f, 0.0f, 0.0f), RollPerBone)
+                           * FQuat(FVector(0.0f, 1.0f, 0.0f), PitchPerBone);
     ApplySpineRotCS(Sp1Idx, SpineDelta);
     ApplySpineRotCS(Sp2Idx, SpineDelta);
     ApplySpineRotCS(Sp3Idx, SpineDelta);
@@ -156,8 +162,9 @@ bool FRiderAnimInstanceProxy::Evaluate(FPoseContext& Output)
     const FCompactPoseBoneIndex LowerArmR = FindCompactBone(Bones, TEXT("lowerarm_r"));
     const FCompactPoseBoneIndex HandR     = FindCompactBone(Bones, TEXT("hand_r"));
 
-    SolveLimbTwoBoneIK(CSPose, UpperArmL, LowerArmL, HandL, ElbowPoleL, PoseState.GripLeftCS);
-    SolveLimbTwoBoneIK(CSPose, UpperArmR, LowerArmR, HandR, ElbowPoleR, PoseState.GripRightCS);
+    // Allow slight elastic reach so far hand stays locked around the grip at full steering lock on every handlebar!
+    SolveLimbTwoBoneIK(CSPose, UpperArmL, LowerArmL, HandL, ElbowPoleL, PoseState.GripLeftCS, true, 0.96f, 1.15f);
+    SolveLimbTwoBoneIK(CSPose, UpperArmR, LowerArmR, HandR, ElbowPoleR, PoseState.GripRightCS, true, 0.96f, 1.15f);
 
     // Keep boot soles flat against pegs/ground using exact ref-pose horizontal basis (never identity!)
     if (FootL.IsValid())
