@@ -226,6 +226,18 @@ public:
     UFUNCTION(BlueprintPure, Category = "Bike|Crash")
     float GetBikeDamage() const { return BikeDamage; }
 
+    UFUNCTION(BlueprintCallable, Category = "Bike|Camera")
+    void TogglePhotoMode();
+
+    UFUNCTION(BlueprintCallable, Category = "Bike|Camera")
+    void TakePhotoShot();
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    bool IsPhotoMode() const { return bPhotoMode; }
+
+    UFUNCTION(BlueprintPure, Category = "Bike|Camera")
+    bool ShouldShowPhotoSavedToast() const { return PhotoSavedToastTimer > 0.0f; }
+
     UFUNCTION(BlueprintPure, Category = "Bike|Crash")
     float GetRearSlipDeg() const { return RearSlipDeg; }
 
@@ -783,6 +795,9 @@ private:
     float IndicatorBlinkTimer = 0.0f;
     bool IndicatorBlinkOn = false;
     bool bShowTelemetryExtras = false;
+    bool bPhotoMode = false;
+    float PhotoSavedToastTimer = 0.0f;
+    float CurrentCamYawLeadDeg = 0.0f;
     bool bManualClutch = false; // Optional biting point & stalling (#12/#13)
     float ClutchEngage = 1.0f;  // 0=pulled, 1=engaged; 0.30..0.70 biting zone
     bool bEngineStalled = false;

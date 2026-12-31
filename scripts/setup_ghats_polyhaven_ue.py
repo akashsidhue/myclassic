@@ -302,13 +302,19 @@ def make_ph_asphalt(diff_t, nrm_t, rgh_t, noise_t):
     mel.connect_material_property(c1(0.02, 700, -40), "", unreal.MaterialProperty.MP_METALLIC)
 
     # Roughness parameters match GhatRoadActor::SetWetness dry endpoints (0.62f / 0.86f)
+    # G15: Wetness (0=dry, 1=monsoon) + T_SurfaceNoise puddle mask drops puddles to ~0.06 mirror sheen!
+    p_wet = sp("Wetness", 0.0, -320, 390)
     sr = tex(rgh_t, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv1, -640, 260)
-    r_lerp = lerp(sp("RoughnessMin", 0.62, -320, 200), sp("RoughnessMax", 0.86, -320, 280), mask(sr, True, False, False, False, -320, 340), -120, 240)
-    r_rut = op(unreal.MaterialExpressionSubtract, r_lerp, op(unreal.MaterialExpressionMultiply, rut_mask, c1(0.06, 140, 480), 260, 460), 100, 240)
-    r_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 260, 240)
-    r_clamp.set_editor_property("min_default", 0.08)
+    r_dry = lerp(sp("RoughnessMin", 0.62, -320, 200), sp("RoughnessMax", 0.86, -320, 280), mask(sr, True, False, False, False, -320, 340), -120, 240)
+    r_rut = op(unreal.MaterialExpressionSubtract, r_dry, op(unreal.MaterialExpressionMultiply, rut_mask, c1(0.06, 140, 480), 260, 460), 100, 240)
+    # Puddle mask: macro patches where n_r > 0.56 hold reflective rainwater sheets when Wetness > 0
+    pud_raw = clamp01(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, n_r, c1(0.54, -440, 360), -300, 460), c1(4.2, -300, 520), -160, 460), -20, 460)
+    pud_amt = op(unreal.MaterialExpressionMultiply, pud_raw, p_wet, 100, 390)
+    r_wet_mix = lerp(r_rut, c1(0.06, 100, 320), pud_amt, 230, 300)
+    r_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 370, 240)
+    r_clamp.set_editor_property("min_default", 0.05)
     r_clamp.set_editor_property("max_default", 0.98)
-    mel.connect_material_expressions(r_rut, "", r_clamp, "")
+    mel.connect_material_expressions(r_wet_mix, "", r_clamp, "")
     mel.connect_material_property(r_clamp, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -200, 420)
@@ -621,11 +627,33 @@ def main():
             a.light_component.set_editor_property("intensity", 9.5)
         elif isinstance(a, unreal.ExponentialHeightFog):
             fc = a.component
-            fc.set_editor_property("fog_density", 0.0095)
-            fc.set_editor_property("fog_height_falloff", 0.15)
-            fc.set_editor_property("start_distance", 4200.0)
-            fc.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(0.68, 0.56, 0.42, 1.0))
-            fc.set_editor_property("enable_volumetric_fog", False)  # keep GPU frame time fast on RTX 4060 Laptop
+            fc.set_editor_property("fog_density", 0.0082)
+            fc.set_editor_property("fog_height_falloff", 0.14)
+            fc.set_editor_property("start_distance", 3600.0)
+            fc.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(0.72, 0.58, 0.42, 1.0))
+            fc.set_editor_property("enable_volumetric_fog", True)
+            for prop, val in (
+                ("volumetric_fog_scattering_distribution", 0.62),
+                ("volumetric_fog_extinction_scale", 0.82),
+                ("volumetric_fog_distance", 16000.0),
+            ):
+                try:
+                    fc.set_editor_property(prop, val)
+                except Exception:
+                    pass
+            try:
+                fc.set_editor_property("volumetric_fog_albedo", unreal.Color(248, 224, 188, 255))
+            except Exception:
+                pass
+        elif a.get_actor_label() == "RoadEndBarrier" and isinstance(a, unreal.StaticMeshActor):
+            # Replace raw red cube with weathered concrete jersey barrier + B&Y hazard stripe material!
+            a.static_mesh_component.set_world_scale3d(unreal.Vector(0.95, 10.6, 1.15))
+            a.static_mesh_component.set_material(0, m_pyel)
+            a.static_mesh_component.set_collision_profile_name("BlockAll")
+        elif a.get_actor_label() == "ChaiTapriBulb" and isinstance(a, unreal.PointLight):
+            a.light_component.set_editor_property("intensity", 48.0)
+            a.light_component.set_editor_property("light_color", unreal.Color(255, 198, 108, 255))
+            a.light_component.set_editor_property("attenuation_radius", 950.0)
         elif a.get_actor_label() == "GhatsPostProcess":
             apply_color_grading(unreal, a, "ghats_golden_hour")
 
@@ -687,11 +715,11 @@ def main():
     specs = [
         ("TreeA", sm_tree_a, True, 0.0, [
             (165, 9.5, 115.0, (1.10, 1.75)),
-            (165, 115.0, 420.0, (1.55, 2.65)),
+            (225, 115.0, 420.0, (1.65, 2.85)),
         ], -28.0),
         ("TreeB", sm_tree_b, True, 0.0, [
             (160, 9.0, 110.0, (1.10, 1.70)),
-            (150, 110.0, 400.0, (1.45, 2.45)),
+            (210, 110.0, 400.0, (1.55, 2.65)),
         ], -25.0),
         ("ShrubA", sm_shrub_a, True, 26000.0, [
             (260, 5.2, 72.0, (0.90, 1.65)),

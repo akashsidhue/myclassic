@@ -281,8 +281,9 @@ def import_all() -> None:
     bb = base.get_bounding_box()
     length_cm = bb.max.x - bb.min.x
     unreal.log(f"Base bounds min=({bb.min.x:.1f},{bb.min.y:.1f},{bb.min.z:.1f}) max=({bb.max.x:.1f},{bb.max.y:.1f},{bb.max.z:.1f}) len={length_cm:.1f}cm")
-    if not (180.0 < length_cm < 250.0):
-        raise RuntimeError(f"Unexpected Classic 350 base length: {length_cm:.1f} cm (expected ~210cm)")
+    # After #33 fork split, SM_Classic350_Base spans ~158 cm (front fork adds ~52 cm).
+    if not (145.0 < length_cm < 250.0):
+        raise RuntimeError(f"Unexpected Classic 350 base length: {length_cm:.1f} cm (expected 145..250 cm)")
 
     # Assign per-mesh materials
     _assign_materials_by_slot(

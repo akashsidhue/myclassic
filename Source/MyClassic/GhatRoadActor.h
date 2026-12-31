@@ -62,6 +62,13 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Road")
     TObjectPtr<UStaticMesh> RoadMesh;
 
+    /** Optional parapet-free road segment override for the 0..BenchEndDistM benchmark stretch (replaced by scanned barriers). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Road")
+    TObjectPtr<UStaticMesh> BenchRoadMesh;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Road", meta = (ClampMin = "0.0"))
+    float BenchEndDistM = 0.0f;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Road", meta = (ClampMin = "0.1"))
     float WidthScale = 1.0f;
 

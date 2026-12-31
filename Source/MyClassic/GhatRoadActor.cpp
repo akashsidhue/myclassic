@@ -132,10 +132,14 @@ void AGhatRoadActor::SpawnTrafficAndAnimals()
             Roof->SetMobility(EComponentMobility::Movable);
             Roof->SetupAttachment(Body);
             Roof->SetStaticMesh(CubeMesh);
-            Roof->SetRelativeLocation(FVector(bAnimal ? 35.0f : 0.0f, 0.0f, RoofZOff));
+            // Seat cabin/head flush directly onto lower body (no floating gap!)
+            Roof->SetRelativeLocation(FVector(bAnimal ? 32.0f : -4.0f, 0.0f, RoofZOff));
             Roof->SetRelativeScale3D(RoofScale);
             Roof->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if (MatWhite) { Roof->SetMaterial(0, MatWhite); }
+            UMaterialInterface* CabinMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_ParapetBlack.M_ParapetBlack"));
+            if (bAnimal) { if (Mat) { Roof->SetMaterial(0, Mat); } }
+            else if (CabinMat) { Roof->SetMaterial(0, CabinMat); }
+            else if (MatWhite) { Roof->SetMaterial(0, MatWhite); }
             Roof->RegisterComponent();
             Unit.RoofComp = Roof;
         }
@@ -148,14 +152,16 @@ void AGhatRoadActor::SpawnTrafficAndAnimals()
         TrafficUnits.Add(Unit);
     };
 
-    // Indian left-hand traffic (#70): forward (+1) in -Y left lane, oncoming (-1) in +Y right lane.
-    AddUnit(13000.0f, 720.0f,  1, 185.0f, FVector(2.40f, 1.25f, 1.10f), FVector(0.75f, 0.90f, 0.50f), 65.0f, MatYellow, false); // Auto-rickshaw
-    AddUnit(24000.0f, 1050.0f, -1, 185.0f, FVector(3.85f, 1.68f, 0.86f), FVector(0.55f, 0.88f, 0.65f), 72.0f, MatWhite, false);  // Car
-    AddUnit(31500.0f, 680.0f,  1, 185.0f, FVector(5.60f, 2.15f, 1.90f), FVector(0.32f, 0.95f, 0.55f), 55.0f, MatWood, false);   // Cargo truck
-    AddUnit(41000.0f, 920.0f, -1, 185.0f, FVector(7.40f, 2.25f, 2.35f), FVector::ZeroVector, 0.0f, MatRed, false);              // State bus
-    // Occasional roadside cow & dog (#72)
-    AddUnit(16500.0f, 0.0f, 1, 265.0f, FVector(1.85f, 0.78f, 1.15f), FVector(0.34f, 0.58f, 0.42f), 45.0f, MatWhite, true);      // Cow
-    AddUnit(29500.0f, 0.0f, -1, 285.0f, FVector(0.95f, 0.36f, 0.55f), FVector(0.36f, 0.72f, 0.48f), 45.0f, MatWood, true);      // Dog
+    UMaterialInterface* MatDark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_CurbDark.M_CurbDark"));
+    UMaterialInterface* MatPYel = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environment/WesternGhats/Materials/M_ParapetYellow.M_ParapetYellow"));
+    // Indian left-hand traffic (#70): grounded low-slung silhouettes with flush cabins (zero floating yellow cubes!).
+    AddUnit(13000.0f, 720.0f,  1, 185.0f, FVector(2.35f, 1.25f, 0.92f), FVector(0.72f, 0.92f, 0.52f), 62.0f, MatPYel ? MatPYel : MatYellow, false); // Auto-rickshaw
+    AddUnit(24000.0f, 1050.0f, -1, 185.0f, FVector(3.85f, 1.68f, 0.72f), FVector(0.54f, 0.88f, 0.62f), 68.0f, MatWhite, false);  // Car
+    AddUnit(31500.0f, 680.0f,  1, 185.0f, FVector(5.40f, 2.10f, 1.55f), FVector(0.30f, 0.92f, 0.45f), 58.0f, MatDark ? MatDark : MatWood, false);   // Cargo truck
+    AddUnit(41000.0f, 920.0f, -1, 185.0f, FVector(7.20f, 2.20f, 2.05f), FVector::ZeroVector, 0.0f, MatRed, false);              // State bus
+    // Occasional roadside cow & dog seated flush on shoulder edge (#72)
+    AddUnit(16500.0f, 0.0f, 1, 295.0f, FVector(1.65f, 0.68f, 0.95f), FVector(0.32f, 0.54f, 0.36f), 42.0f, MatWhite, true);      // Cow
+    AddUnit(29500.0f, 0.0f, -1, 315.0f, FVector(0.85f, 0.34f, 0.46f), FVector(0.34f, 0.66f, 0.40f), 40.0f, MatWood, true);      // Dog
 
     UE_LOG(LogTemp, Log, TEXT("GhatTraffic BeginPlay: spawned=%d"), TrafficUnits.Num());
 }
@@ -358,7 +364,8 @@ void AGhatRoadActor::OnConstruction(const FTransform& Transform)
         USplineMeshComponent* Seg = NewObject<USplineMeshComponent>(this);
         Seg->SetMobility(EComponentMobility::Movable);
         Seg->SetupAttachment(RoadSpline);
-        Seg->SetStaticMesh(RoadMesh);
+        UStaticMesh* SegMesh = (BenchRoadMesh && D0 < BenchEndDistM * 100.0f) ? BenchRoadMesh.Get() : RoadMesh.Get();
+        Seg->SetStaticMesh(SegMesh);
         Seg->SetForwardAxis(ESplineMeshAxis::X);
         Seg->SetCollisionProfileName(TEXT("BlockAll"));
         Seg->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -530,7 +537,9 @@ void AGhatRoadActor::SetWetness(float Wetness)
         // #14: Richer dry asphalt sheen/aggregate contrast synced with M_Asphalt (myclassic-checks #20).
         WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMin"), FMath::Lerp(0.62f, 0.18f, W));
         WetAsphaltMID->SetScalarParameterValue(TEXT("RoughnessMax"), FMath::Lerp(0.86f, 0.36f, W));
-        // G15: darken asphalt albedo & boost macro patch contrast so rain forms visible wet puddles.
+        // G15: drive puddle mirror mask + darker wet bitumen sheen in Monsoon (R).
+        WetAsphaltMID->SetScalarParameterValue(TEXT("Wetness"), W);
+        WetAsphaltMID->SetVectorParameterValue(TEXT("Tint"), FLinearColor::LerpUsingHSV(FLinearColor(0.58f, 0.56f, 0.54f), FLinearColor(0.30f, 0.30f, 0.32f), W));
         WetAsphaltMID->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor::LerpUsingHSV(FLinearColor(0.046f, 0.048f, 0.054f), FLinearColor(0.017f, 0.019f, 0.023f), W));
         WetAsphaltMID->SetScalarParameterValue(TEXT("ColorVarStrength"), FMath::Lerp(0.38f, 0.56f, W));
     }

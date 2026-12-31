@@ -248,6 +248,19 @@ void AGarageHUD::DrawHUD()
         }
 
         const bool bShowExtras = Bike->IsShowingTelemetryExtras();
+        if (Bike->IsPhotoMode())
+        {
+            const FString Bar = Bike->ShouldShowPhotoSavedToast()
+                ? TEXT("PHOTO SAVED!  |  Mouse: Orbit / Zoom  |  F12: Save PNG  |  C: Exit")
+                : TEXT("PHOTO MODE  |  Mouse: Orbit / Zoom  |  F12: Save PNG  |  C: Exit");
+            float PW = 0.0f, PH = 0.0f;
+            Canvas->StrLen(Font, Bar, PW, PH);
+            const float BX = (Canvas->SizeX - PW * UIScale) * 0.5f;
+            const float BY = Canvas->SizeY - 48.0f * UIScale;
+            DrawRect(FLinearColor(0.03f, 0.035f, 0.045f, 0.80f), BX - 18.0f * UIScale, BY - 8.0f * UIScale, PW * UIScale + 36.0f * UIScale, PH * UIScale + 16.0f * UIScale);
+            DrawText(Bar, Bike->ShouldShowPhotoSavedToast() ? Gold : FLinearColor(0.90f, 0.92f, 0.95f), BX, BY, Font, UIScale);
+            return;
+        }
         const FString GearStr = Bike->GetCurrentGear() == 0 ? TEXT("N") : FString::FromInt(Bike->GetCurrentGear());
         const FString AutoTag = Bike->IsAutoShiftEnabled() ? TEXT(" AUTO") : TEXT("");
         const FString ClutchTag = Bike->IsEngineStalled() ? TEXT(" STALL(I)") : (Bike->IsClutchHeld() ? TEXT(" CL") : TEXT(""));
@@ -277,7 +290,7 @@ void AGarageHUD::DrawHUD()
             }
             DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f), MX + 12.0f * UIScale, MY + 36.0f * UIScale, MW - 24.0f * UIScale, 7.0f * UIScale);
             DrawRect(RpmColor, MX + 12.0f * UIScale, MY + 36.0f * UIScale, (MW - 24.0f * UIScale) * RpmFrac, 7.0f * UIScale);
-            DrawText(FString::Printf(TEXT("RPM %.0f  |  Tab: Info  G: Mods"), Bike->GetEngineRpm()),
+            DrawText(FString::Printf(TEXT("RPM %.0f  |  Tab: Info  C: Photo  G: Mods"), Bike->GetEngineRpm()),
                 FLinearColor(0.76f, 0.80f, 0.86f), MX + 12.0f * UIScale, MY + 47.0f * UIScale, Font, 0.72f * UIScale);
         }
         else

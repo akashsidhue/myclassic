@@ -6,6 +6,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "UnrealClient.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -258,6 +259,8 @@ void ABikePawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     PlayerInputComponent->BindAction(TEXT("ToggleMirror"), IE_Pressed, this, &ABikePawn::ToggleMirror);
     PlayerInputComponent->BindAction(TEXT("ToggleMission"), IE_Pressed, this, &ABikePawn::ToggleMission);
     PlayerInputComponent->BindAction(TEXT("ToggleHudExtras"), IE_Pressed, this, &ABikePawn::ToggleTelemetryExtras);
+    PlayerInputComponent->BindAction(TEXT("TogglePhotoMode"), IE_Pressed, this, &ABikePawn::TogglePhotoMode);
+    PlayerInputComponent->BindAction(TEXT("TakePhotoShot"), IE_Pressed, this, &ABikePawn::TakePhotoShot);
     PlayerInputComponent->BindAction(TEXT("RecoverRoad"), IE_Pressed, this, &ABikePawn::ReturnToNearestRoad);
     PlayerInputComponent->BindAction(TEXT("PauseMenu"), IE_Pressed, this, &ABikePawn::TogglePauseMenu).bExecuteWhenPaused = true;
     PlayerInputComponent->BindAction(TEXT("ToggleGarage"), IE_Pressed, this, &ABikePawn::ToggleGarageMode);
@@ -392,6 +395,7 @@ bool ABikePawn::EquipPart(UBikePartData* Part)
             SlotComp->AttachToComponent(BaseBikeMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
         }
 
+        SlotComp->EmptyOverrideMaterials();
         SlotComp->SetStaticMesh(PartMesh);
         if (PartMat)
         {
@@ -550,6 +554,35 @@ void ABikePawn::ToggleTelemetryExtras()
     }
 }
 
+void ABikePawn::TogglePhotoMode()
+{
+    if (bGarageMode)
+    {
+        return;
+    }
+    bPhotoMode = !bPhotoMode;
+    if (Camera)
+    {
+        Camera->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = bPhotoMode;
+        Camera->PostProcessSettings.bOverride_DepthOfFieldFstop = bPhotoMode;
+        Camera->PostProcessSettings.DepthOfFieldFocalDistance = UserTargetArmLength;
+        Camera->PostProcessSettings.DepthOfFieldFstop = 4.0f;
+    }
+    UE_LOG(LogTemp, Log, TEXT("PhotoMode: %s"), bPhotoMode ? TEXT("ON") : TEXT("OFF"));
+}
+
+void ABikePawn::TakePhotoShot()
+{
+    if (!bPhotoMode)
+    {
+        return;
+    }
+    const FString FileName = FString::Printf(TEXT("MyClassicPhoto_%s.png"), *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+    FScreenshotRequest::RequestScreenshot(FileName, true, false);
+    PhotoSavedToastTimer = 2.2f;
+    UE_LOG(LogTemp, Log, TEXT("PhotoMode saved: %s"), *FileName);
+}
+
 FName ABikePawn::GetEquippedPartId(EBikePartSlot Slot) const
 {
     if (const TObjectPtr<UBikePartData>* Found = EquippedParts.Find(Slot))
@@ -650,6 +683,15 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         CurrentSpeedMps = 0.0f;
         VerticalVelMps = 0.0f;
         CurrentLeanDeg = 0.0f;
+        CurrentPitchDeg = 0.0f;
+        VisualSteerYawDeg = 0.0f;
+        RampedThrottle = 0.0f;
+        RampedSteer = 0.0f;
+        bFrontBraking = false;
+        ShiftPitchDipDeg = 0.0f;
+        DownshiftJudderTimer = 0.0f;
+        LastFrontTravelM = 0.0f;
+        LastRearTravelM = 0.0f;
         FrontBrakeForce = 0.0f;
         RearBrakeForce = 0.0f;
         GripUsage = 0.0f;
@@ -668,43 +710,13 @@ void ABikePawn::SetGarageMode(bool bEnabled)
         BikeDirt = 0.0f; // G17: dirt & wetness clear cleanly in the garage
         BikeWetness = 0.0f;
         bCrashReplayActive = false;
-    ResetRiderRagdoll();
+        ResetRiderRagdoll();
     }
     else if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         PC->SetControlRotation(FRotator(-10.0f, GetActorRotation().Yaw, 0.0f));
     }
     ApplyInputMode();
-    InitVfxPool();
-    InitLayeredAudio();
-    if (RiggedRiderMesh && !RiggedRiderMesh->GetSkeletalMeshAsset())
-    {
-        USkeletalMesh* LoadedRider = RiggedRiderAsset.Get()
-            ? RiggedRiderAsset.Get()
-            : LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Bikes/classic_350/Rider/SK_Rider_MPFB.SK_Rider_MPFB"));
-        if (LoadedRider)
-        {
-            RiggedRiderAsset = LoadedRider;
-            RiggedRiderMesh->SetSkeletalMesh(LoadedRider);
-            RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
-            RiggedRiderMesh->InitAnim(true);
-            UE_LOG(LogTemp, Log, TEXT("Rider Init: rigged=%s pa=%s anim=%s"),
-                *LoadedRider->GetName(),
-                LoadedRider->GetPhysicsAsset() ? *LoadedRider->GetPhysicsAsset()->GetName() : TEXT("NONE"),
-                RiggedRiderMesh->GetAnimInstance() ? *RiggedRiderMesh->GetAnimInstance()->GetName() : TEXT("NONE"));
-        }
-    }
-    SetRiderVisibilitySynced(!bGarageMode && !bFirstPersonView);
-    if (UWorld* World = GetWorld())
-    {
-        MirrorRenderTarget = NewObject<UTextureRenderTarget2D>(this);
-        MirrorRenderTarget->InitCustomFormat(160, 96, EPixelFormat::PF_B8G8R8A8, true);
-        MirrorRenderTarget->UpdateResourceImmediate(true);
-        if (MirrorCapture)
-        {
-            MirrorCapture->TextureTarget = MirrorRenderTarget;
-        }
-    }
 }
 
 void ABikePawn::TravelToLevel(FName LevelName, bool bStartInRide)
@@ -873,8 +885,6 @@ void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& 
     {
         TriggerRiderRagdoll(ImpactKmh, SlideDir);
     }
-    UE_LOG(LogTemp, Log, TEXT("BikeCrash Enter: speed=%.1f km/h lean=%.1f abs=%d surf=%d dmg=%.2f ragdoll=%d"),
-        ImpactKmh, CurrentLeanDeg, bAbsEnabled ? 1 : 0, static_cast<int32>(CurrentSurface), BikeDamage, bRiderRagdollActive ? 1 : 0);
     // C16: scale crash impact, metal & glass sounds by impact speed (JBL-safe, capped <= 1.0 * EffectsVolume).
     if (!bGarageMode && EffectsVolume > 0.01f)
     {
@@ -890,6 +900,8 @@ void ABikePawn::EnterCrashState(float SideSign, float ImpactKmh, const FVector& 
         Dmg *= 0.35f;
     }
     BikeDamage = FMath::Clamp(BikeDamage + Dmg, 0.0f, 1.0f);
+    UE_LOG(LogTemp, Log, TEXT("BikeCrash Enter: speed=%.1f km/h lean=%.1f abs=%d surf=%d dmg=%.2f ragdoll=%d"),
+        ImpactKmh, CurrentLeanDeg, bAbsEnabled ? 1 : 0, static_cast<int32>(CurrentSurface), BikeDamage, bRiderRagdollActive ? 1 : 0);
 }
 
 void ABikePawn::RepairBike()
@@ -1088,13 +1100,22 @@ void ABikePawn::Tick(float DeltaTime)
         return;
     }
 
-    // Smooth substepping (<= 1/120 s per substep): eliminates 140 FPS vs 120 Hz beat-frequency jitter while keeping 30/60/120 FPS determinism (F5, C10).
-    constexpr float MaxSubDt = 1.0f / 120.0f;
-    const int32 SubSteps = FMath::Max(1, FMath::CeilToInt(SafeDt / MaxSubDt));
-    const float SubDt = SafeDt / static_cast<float>(SubSteps);
-    for (int32 i = 0; i < SubSteps; ++i)
+    if (PhotoSavedToastTimer > 0.0f)
     {
-        StepPhysics(SubDt);
+        PhotoSavedToastTimer = FMath::Max(0.0f, PhotoSavedToastTimer - SafeDt);
+    }
+
+    // Photo Mode freezes physics while keeping smooth free orbit, zoom & subtle cinematic DoF active.
+    if (!bPhotoMode)
+    {
+        // Smooth substepping (<= 1/120 s per substep): eliminates 140 FPS vs 120 Hz beat-frequency jitter while keeping 30/60/120 FPS determinism (F5, C10).
+        constexpr float MaxSubDt = 1.0f / 120.0f;
+        const int32 SubSteps = FMath::Max(1, FMath::CeilToInt(SafeDt / MaxSubDt));
+        const float SubDt = SafeDt / static_cast<float>(SubSteps);
+        for (int32 i = 0; i < SubSteps; ++i)
+        {
+            StepPhysics(SubDt);
+        }
     }
 
     // Terrain-only chase camera clearance probe (#20), subtle lean (F8), FOV (F7), shake/vibration (F10, F17) & crash cam (C15).
@@ -1263,12 +1284,14 @@ void ABikePawn::Tick(float DeltaTime)
             const FVector BaseSock = FVector(0.0f, ShakeX, (bCrashing ? 115.0f : 72.0f) + VibOffsetZ + ShakeZ);
             SpringArm->SocketOffset = FMath::VInterpTo(SpringArm->SocketOffset, BaseSock, SafeDt, 8.0f);
 
-            const float TargetCamLean = (bCameraLeanEnabled && !bCrashing) ? FMath::Clamp(CurrentLeanDeg * 0.25f, -10.0f, 10.0f) : 0.0f;
+            const float TargetCamLean = (bCameraLeanEnabled && !bCrashing && !bPhotoMode) ? FMath::Clamp(CurrentLeanDeg * 0.25f, -10.0f, 10.0f) : 0.0f;
+            const float TargetYawLead = (!bCrashing && !bPhotoMode && !bGarageMode) ? FMath::Clamp(CurrentLeanDeg * 0.22f, -6.5f, 6.5f) : 0.0f;
             CurrentCamLeanDeg = FMath::FInterpTo(CurrentCamLeanDeg, TargetCamLean, SafeDt, 7.0f);
-            // Apply subtle camera lean on Camera itself so SpringArm never fights bUsePawnControlRotation (F5, F8).
+            CurrentCamYawLeadDeg = FMath::FInterpTo(CurrentCamYawLeadDeg, TargetYawLead, SafeDt, 5.5f);
+            // Apply subtle camera lean & hairpin look-ahead yaw on Camera so SpringArm never fights bUsePawnControlRotation (F5, F8).
             if (Camera)
             {
-                Camera->SetRelativeRotation(FRotator(0.0f, 0.0f, CurrentCamLeanDeg));
+                Camera->SetRelativeRotation(FRotator(0.0f, CurrentCamYawLeadDeg, CurrentCamLeanDeg));
             }
             const FVector Pivot = SpringArm->GetComponentLocation() + SpringArm->SocketOffset;
             const FVector CamDir = -SpringArm->GetTargetRotation().Vector();
@@ -1287,7 +1310,7 @@ void ABikePawn::Tick(float DeltaTime)
     // Smooth time-of-day & monsoon atmosphere transitions (#53).
     if (GetWorld() && GetWorld()->GetMapName().Contains(TEXT("WesternGhats")))
     {
-        ApplyAtmosphere(FMath::Clamp(DeltaTime * 1.4f, 0.0f, 1.0f));
+        ApplyAtmosphere(FMath::Clamp(SafeDt * 1.4f, 0.0f, 1.0f));
     }
 
     // G16/C17 zero-asset VFX particle pool update
@@ -1581,7 +1604,6 @@ void ABikePawn::StepPhysics(float Dt)
     bWasAirborne = !bGrounded;
 
     float SlopePitchDeg = CurrentPitchDeg;
-    float PitchBiasCm = 0.0f;
     if (bFrontHit && bRearHit)
     {
         const float RawSlopeDeg = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(FrontZ - RearZ, WheelbaseM * 100.0f)), -32.0f, 32.0f);
@@ -1589,9 +1611,8 @@ void ABikePawn::StepPhysics(float Dt)
         SlopePitchDeg = FMath::Abs(FrontZ - RearZ) > 35.0f
             ? FMath::FInterpConstantTo(CurrentPitchDeg, RawSlopeDeg, Dt, 28.0f)
             : RawSlopeDeg;
-        // Raise chassis by half-wheelbase * |sin(susp_pitch)| so neither tire sinks during squat or braking dive.
-        PitchBiasCm = 69.5f * FMath::Abs(FMath::Sin(FMath::DegreesToRadians(CurrentPitchDeg - SlopePitchDeg)));
-        const float TargetGroundZ = 0.5f * (FrontZ + RearZ) + GroundClearanceCm + PitchBiasCm;
+        // Keep chassis centered at exact road midpoint; wheel Z offsets below cancel chassis pitch so both tyres stay planted.
+        const float TargetGroundZ = 0.5f * (FrontZ + RearZ) + GroundClearanceCm;
         Location.Z = FMath::FInterpTo(Location.Z, TargetGroundZ, Dt, 14.0f);
         VerticalVelMps = 0.0f;
     }
@@ -1996,20 +2017,21 @@ void ABikePawn::StepPhysics(float Dt)
         FrontWheelAngleDeg = FMath::Fmod(FrontWheelAngleDeg + FMath::RadiansToDegrees((CurrentSpeedMps * Dt) / 0.340f), 360.0f);
         RearWheelAngleDeg = FMath::Fmod(RearWheelAngleDeg + FMath::RadiansToDegrees((CurrentSpeedMps * Dt) / 0.330f), 360.0f);
     }
+    // Exact pitch compensation keeps BOTH tyres planted on the road during braking dive, squat, and shifts (F6, F19, #34).
+    // Old code added raw LastFrontTravelM (+6.5 cm) / LastRearTravelM (-4.5 cm) on top of Pitch, floating the front tyre while braking.
+    const float PitchCompCm = bGarageMode ? 0.0f : 69.5f * FMath::Sin(FMath::DegreesToRadians(CurrentPitchDeg - SlopePitchDeg));
     if (UStaticMeshComponent* FW = EquippedPartMeshes.FindRef(EBikePartSlot::FrontWheel))
     {
         FW->SetRelativeRotation(FRotator(-FrontWheelAngleDeg, 0.0f, 0.0f));
-        // Visible front fork compression clamped to factory +-65 mm (#34), relative to SteeringPivot (#33).
         const FVector BaseOff = (SteeringPivot && BaseBikeMesh && BaseBikeMesh->DoesSocketExist(TEXT("socket_front_wheel")))
             ? (BaseBikeMesh->GetSocketTransform(TEXT("socket_front_wheel"), RTS_Component).GetLocation() - SteeringPivot->GetRelativeLocation())
             : FVector(30.5f, 0.0f, -56.0f);
-        FW->SetRelativeLocation(BaseOff + FVector(0.0f, 0.0f, LastFrontTravelM * 100.0f));
+        FW->SetRelativeLocation(BaseOff + FVector(0.0f, 0.0f, FMath::Clamp(-PitchCompCm, -6.5f, 6.5f)));
     }
     if (UStaticMeshComponent* RW = EquippedPartMeshes.FindRef(EBikePartSlot::RearWheel))
     {
         RW->SetRelativeRotation(FRotator(-RearWheelAngleDeg, 0.0f, 0.0f));
-        // Visible rear shock compression clamped to factory +-45 mm (#34).
-        RW->SetRelativeLocation(FVector(0.0f, 0.0f, LastRearTravelM * 100.0f));
+        RW->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Clamp(PitchCompCm, -4.5f, 4.5f)));
     }
     // F20: visible handlebar angle larger at low speed (26 deg), tiny at speed (3.5 deg), plus brief countersteer pulse.
     const float SpeedKmhNow = FMath::Abs(CurrentSpeedMps) * 3.6f;
@@ -2472,6 +2494,10 @@ void ABikePawn::ResetRiderRagdoll()
         RiggedRiderMesh->AttachToComponent(RootComponent, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
         RiggedRiderMesh->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
         RiggedRiderMesh->SetAnimInstanceClass(URiderAnimInstance::StaticClass());
+        if (!RiggedRiderMesh->GetAnimInstance())
+        {
+            RiggedRiderMesh->InitAnim(true);
+        }
         bRiderRagdollActive = false;
     }
     UpdateRiggedRiderPose(0.0f);
@@ -2915,6 +2941,10 @@ void ABikePawn::UpdateVfxPool(float Dt)
 
 void ABikePawn::InitLayeredAudio()
 {
+    if (ExhaustLowAudio || ExhaustMidAudio || WindAudio)
+    {
+        return;
+    }
     auto MakeLoop = [&](const TCHAR* AssetPath) -> UAudioComponent*
     {
         USoundBase* SW = LoadObject<USoundBase>(nullptr, AssetPath);
@@ -3187,13 +3217,13 @@ void ABikePawn::ApplyAtmosphere(float Alpha)
         return;
     }
 
-    // Matches GRADING_PRESETS in scripts/color_grading_ue.py.
-    float SunPitch = -16.0f, SunYaw = -58.0f, SunIntensity = 8.5f, SkyIntensity = 1.0f;
-    FLinearColor SunColor(1.0f, 0.878f, 0.698f);
-    FLinearColor SkyColor(1.0f, 0.96f, 0.90f);
-    float FogDensity = 0.0055f;
-    FLinearColor FogColor(0.55f, 0.46f, 0.34f);
-    float WhiteTemp = 7250.0f, ExposureBias = 0.55f;
+    // Matches golden-hour benchmark preset in scripts/setup_bench_200m_ue.py & GRADING_PRESETS.
+    float SunPitch = -8.5f, SunYaw = -42.0f, SunIntensity = 11.5f, SkyIntensity = 2.45f;
+    FLinearColor SunColor(1.0f, 0.776f, 0.518f);
+    FLinearColor SkyColor(1.0f, 0.933f, 0.855f);
+    float FogDensity = 0.0145f;
+    FLinearColor FogColor(1.0f, 0.68f, 0.36f);
+    float WhiteTemp = 7650.0f, ExposureBias = 1.15f;
     FVector4 GainHi(1.10, 1.03, 0.90, 1.0), GainSh(0.91, 0.96, 1.07, 1.0);
     FVector4 Sat(1.08, 1.04, 1.02, 1.0);
     float Wetness = 0.0f;
